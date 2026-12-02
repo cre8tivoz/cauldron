@@ -1,0 +1,66 @@
+/*
+ * Tailwind v4 entry for the Cauldron renderer.
+ *
+ * Layer order is declared before the import so three things hold at once:
+ *   1. `legacy` (src/index.css) beats Tailwind's preflight, which the app's own
+ *      reset already covers and which would otherwise re-style long-standing UI.
+ *   2. `legacy` stays below `utilities`, so utility classes on the new shadcn
+ *      components win over the legacy element rules (`button { padding: 0 }`, ...).
+ *   3. `theme` keeps the Ink & Violet tokens in one place for both modes.
+ * src/index.css is imported after this file in src/renderer.tsx.
+ */
+@layer base, legacy, theme, components, utilities;
+
+@import 'tailwindcss';
+
+/*
+ * Ink & Violet (WDL-272). Every value below reads a token declared in
+ * src/index.css, so light/dark switching stays driven by one source of truth.
+ */
+@theme inline {
+  /* Raw Cauldron tokens. */
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-panel-sunken: var(--panel-sunken);
+  --color-panel-raised: var(--panel-raised);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-hairline: var(--hairline);
+  --color-violet: var(--accent);
+  --color-violet-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+
+  /* shadcn semantic slots, mapped onto the Cauldron palette. */
+  --color-background: var(--panel);
+  --color-foreground: var(--text);
+  --color-card: var(--card);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--panel-raised);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-text);
+  --color-secondary: var(--panel-sunken);
+  --color-secondary-foreground: var(--text);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--primary-text);
+  --color-border: var(--hairline);
+  --color-input: var(--hairline);
+  --color-ring: var(--accent);
+
+  /* Precision radii: 4px badges, 6px buttons, 12px cards. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --font-sans:
+    'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:
+    'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

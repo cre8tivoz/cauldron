@@ -1,5 +1,6 @@
 import { PlayIcon, StopIcon } from './Icons';
 import { formatPreviewHost, formatStatusMessage } from '../status-bar';
+import { StatusPill } from './ui/primitives';
 
 type Props = {
   message: string;
@@ -27,41 +28,32 @@ export function StatusBar({
       <span className="spacer" />
       <span className="status-right">
         {site ? (
-          running ? (
-            <span className="status-live">
-              <span className="status-dot green" aria-hidden="true">
-                ●
-              </span>
+          <StatusPill running={running}>
+            {running ? (
               <span>Preview · {host}</span>
-              <button
-                type="button"
-                className="status-action-btn"
-                onClick={onTogglePreview}
-                disabled={busy}
-                title="Stop preview server"
-              >
-                <StopIcon size={10} />
-                <span>Stop</span>
-              </button>
-            </span>
-          ) : (
-            <span className="status-live">
-              <span className="status-dot muted" aria-hidden="true">
-                ○
-              </span>
+            ) : (
               <span>Preview stopped</span>
-              <button
-                type="button"
-                className="status-action-btn"
-                onClick={onTogglePreview}
-                disabled={busy}
-                title="Start preview server"
-              >
-                <PlayIcon size={10} />
-                <span>Start preview</span>
-              </button>
-            </span>
-          )
+            )}
+            <button
+              type="button"
+              className="status-action-btn"
+              onClick={onTogglePreview}
+              disabled={busy}
+              title={running ? 'Stop preview server' : 'Start preview server'}
+            >
+              {running ? (
+                <>
+                  <StopIcon size={10} />
+                  <span>Stop</span>
+                </>
+              ) : (
+                <>
+                  <PlayIcon size={10} />
+                  <span>Start preview</span>
+                </>
+              )}
+            </button>
+          </StatusPill>
         ) : null}
       </span>
     </footer>
