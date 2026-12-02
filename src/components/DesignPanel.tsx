@@ -17,7 +17,9 @@ type Props = {
 
 export function DesignPanel({ site, current, onChosen, onBack }: Props) {
   const [directions, setDirections] = useState<CauldronDirectionSummary[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
   const [url, setUrl] = useState('');
   const [measuring, setMeasuring] = useState(false);
 
@@ -42,10 +44,16 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
   const choose = async (direction: CauldronDirectionSummary) => {
     const result = await window.cauldron.setDirection(direction.id);
     if (!result.ok) {
-      setMessage(result.problem ?? 'That direction could not be saved.');
+      setNotice({
+        ok: false,
+        text: result.problem ?? 'That direction could not be saved.',
+      });
       return;
     }
-    setMessage(`${direction.name} is now this site's design direction.`);
+    setNotice({
+      ok: true,
+      text: `${direction.name} is now this site's design direction.`,
+    });
     onChosen(direction);
   };
 
@@ -79,14 +87,15 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
         onSubmit={async (event) => {
           event.preventDefault();
           setMeasuring(true);
-          setMessage(null);
+          setNotice(null);
           try {
             const result = await window.cauldron.referenceDirection(url);
             if (result.ok && result.direction) onChosen(result.direction);
             else
-              setMessage(
-                result.problem ?? 'The reference could not be measured.',
-              );
+              setNotice({
+                ok: false,
+                text: result.problem ?? 'The reference could not be measured.',
+              });
           } finally {
             setMeasuring(false);
           }
@@ -108,9 +117,13 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
         </Button>
       </form>
 
-      {message ? (
-        <div className="notice good" style={{ marginTop: 12 }}>
-          {message}
+      {notice ? (
+        <div
+          className={notice.ok ? 'notice good' : 'notice bad'}
+          role={notice.ok ? 'status' : 'alert'}
+          style={{ marginTop: 12 }}
+        >
+          {notice.text}
         </div>
       ) : null}
 
