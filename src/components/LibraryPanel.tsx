@@ -4,7 +4,7 @@ import {
   filterLibraryPieces,
   libraryCardAspect,
 } from '../library-filter';
-import { ChevronDownIcon } from './Icons';
+import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { LibrarySpecimen } from './LibrarySpecimen';
@@ -155,7 +155,7 @@ export function LibraryPanel({ site, onBack }: Props) {
                   </option>
                 ))}
               </select>
-              <ChevronDownIcon size={12} />
+              <ChevronDown size={12} />
             </div>
           </div>
 

@@ -28,6 +28,20 @@
     --danger: #b3261e;
     --danger-soft: rgba(179, 38, 30, 0.1);
     --ok: #1f7a45;
+    /*
+     * Space scale (Camillo's rule: the token layer exists before any
+     * primitive consumes it). Two-pixel half-steps under an eight-point
+     * rhythm; the Tailwind spacing unit is wired to --space-2 in
+     * src/design/tailwind.css so every utility spacing resolves here too.
+     */
+    --space-1: 2px; /* hairline gaps, icon-to-label */
+    --space-2: 4px; /* base grid unit */
+    --space-3: 6px; /* control padding-tight */
+    --space-4: 8px; /* control padding */
+    --space-5: 12px; /* card padding */
+    --space-6: 16px; /* section padding */
+    --space-7: 24px; /* panel padding */
+    --space-8: 32px; /* panel padding-loose */
     font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     font-synthesis: none;
@@ -514,6 +528,35 @@
   .splitter:hover,
   .splitter.dragging {
     background: var(--accent-soft);
+  }
+
+  /* Canva-style grip: three dots at 40% opacity until hovered or dragged. */
+  .splitter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .splitter-grip {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    pointer-events: none;
+  }
+
+  .splitter-grip i {
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--text);
+    opacity: 0.4;
+    transition: opacity 0.12s ease;
+  }
+
+  .splitter:hover .splitter-grip i,
+  .splitter.dragging .splitter-grip i,
+  .splitter:focus-visible .splitter-grip i {
+    opacity: 1;
   }
 
   .stage-wrap {

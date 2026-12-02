@@ -12,6 +12,7 @@ import {
   type ItemRect,
 } from '../canvas-drag';
 import { normalizeSiteRoute } from '../status-bar';
+import { Button } from './ui/button';
 
 type Props = {
   site: CauldronSite | null;
@@ -443,20 +444,20 @@ export function PageOutline({
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {quickPieces.map((piece) => (
-              <button
+              <Button
                 key={piece.id}
+                variant="outline"
                 type="button"
-                className="button"
                 style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => void insert(slotIndex, piece.id)}
               >
                 {piece.label}
-              </button>
+              </Button>
             ))}
             {onNavigateToLibrary && (
-              <button
+              <Button
+                variant="outline"
                 type="button"
-                className="button"
                 style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => {
                   setInsertingAtIndex(null);
@@ -464,7 +465,7 @@ export function PageOutline({
                 }}
               >
                 From library…
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -830,14 +831,14 @@ export function PageOutline({
                         color: 'inherit',
                       }}
                     />
-                    <button
+                    <Button
+                      variant="outline"
                       type="button"
-                      className="button"
                       style={{ fontSize: 10, padding: '2px 6px' }}
                       onClick={() => void saveAnchor(idx)}
                     >
                       Save #
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -849,10 +850,10 @@ export function PageOutline({
       </div>
 
       {onNavigateToLibrary && (
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={() => onNavigateToLibrary(page)}
-          className="button"
           style={{
             fontSize: 11,
             display: 'flex',
@@ -864,7 +865,7 @@ export function PageOutline({
           }}
         >
           <span>+ Add component from library</span>
-        </button>
+        </Button>
       )}
       <div className="sr-only" role="status" aria-live="polite">
         {liveAnnouncement}

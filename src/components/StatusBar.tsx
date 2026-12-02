@@ -1,4 +1,5 @@
-import { PlayIcon, StopIcon } from './Icons';
+import { StopIcon } from './Icons';
+import { Play } from 'lucide-react';
 import { formatPreviewHost, formatStatusMessage } from '../status-bar';
 import { StatusPill } from './ui/primitives';
 
@@ -48,7 +49,7 @@ export function StatusBar({
                 </>
               ) : (
                 <>
-                  <PlayIcon size={10} />
+                  <Play size={10} />
                   <span>Start preview</span>
                 </>
               )}

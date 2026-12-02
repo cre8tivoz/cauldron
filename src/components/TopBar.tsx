@@ -1,19 +1,19 @@
+import { PublishingIcon, SelectIcon } from './Icons';
 import {
-  ChevronDownIcon,
-  OpenSiteIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  PublishingIcon,
-  RedoIcon,
-  SelectIcon,
-  UndoIcon,
-} from './Icons';
+  ChevronDown,
+  ExternalLink,
+  PanelLeft,
+  PanelRight,
+  Redo2,
+  Undo2,
+} from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from './ui/tooltip';
+import { Button } from './ui/button';
 
 export type WorkspaceView =
   | 'projects'
@@ -75,7 +75,7 @@ export function TopBar({
           title="Switch project"
         >
           <span className="site-name">{site ? site.name : 'No site open'}</span>
-          <ChevronDownIcon size={12} />
+          <ChevronDown size={12} />
         </button>
 
         {site ? (
@@ -95,20 +95,24 @@ export function TopBar({
             aria-label="Workspace panels"
           >
             {showAgentToggle ? (
-              <button
-                className="button quiet panel-toggle-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="panel-toggle-btn"
                 type="button"
                 onClick={onToggleAgent}
                 aria-pressed={!agentCollapsed}
                 title={agentCollapsed ? 'Show Agent panel' : 'Hide Agent panel'}
               >
-                <PanelLeftIcon size={14} />
+                <PanelLeft size={14} />
                 <span>Agent</span>
-              </button>
+              </Button>
             ) : null}
             {showInspectorToggle ? (
-              <button
-                className="button quiet panel-toggle-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="panel-toggle-btn"
                 type="button"
                 onClick={onToggleInspector}
                 aria-pressed={!inspectorCollapsed}
@@ -118,9 +122,9 @@ export function TopBar({
                     : 'Hide Element panel'
                 }
               >
-                <PanelRightIcon size={14} />
+                <PanelRight size={14} />
                 <span>Element</span>
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
@@ -130,29 +134,31 @@ export function TopBar({
             <div className="button-group" role="group" aria-label="History">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button
-                    className="button icon-btn"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     type="button"
                     onClick={onUndo}
                     disabled={!canUndo}
                     aria-label="Undo"
                   >
-                    <UndoIcon size={14} />
-                  </button>
+                    <Undo2 size={14} />
+                  </Button>
                 </TooltipTrigger>
                 <TooltipContent>Undo (⌘Z)</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button
-                    className="button icon-btn"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     type="button"
                     onClick={onRedo}
                     disabled={!canRedo}
                     aria-label="Redo"
                   >
-                    <RedoIcon size={14} />
-                  </button>
+                    <Redo2 size={14} />
+                  </Button>
                 </TooltipTrigger>
                 <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
               </Tooltip>
@@ -174,25 +180,25 @@ export function TopBar({
         ) : null}
 
         {site ? (
-          <button
-            className="button primary publish-cta-btn"
+          <Button
+            className="publish-cta-btn"
             type="button"
             onClick={onPublish}
             aria-current={view === 'publish' ? 'page' : undefined}
           >
             <PublishingIcon size={14} />
             <span>Publish</span>
-          </button>
+          </Button>
         ) : (
-          <button
-            className="button primary open-site-btn"
+          <Button
+            className="open-site-btn"
             type="button"
             onClick={onOpen}
             disabled={busy}
           >
-            <OpenSiteIcon size={13} />
+            <ExternalLink size={13} />
             <span>Open site</span>
-          </button>
+          </Button>
         )}
       </div>
     </header>

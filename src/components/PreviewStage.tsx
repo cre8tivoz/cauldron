@@ -6,7 +6,7 @@ import {
   computeCompareFrames,
   minimumStageWidth,
 } from '../preview-compare';
-import { PlusIcon, ReloadIcon } from './Icons';
+import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { normalizeSiteRoute } from '../status-bar';
@@ -180,7 +180,7 @@ export function PreviewStage({
                 title="Create a new page"
                 onClick={() => setMakingPage((open) => !open)}
               >
-                <PlusIcon size={13} />
+                <Plus size={13} />
               </button>
             </div>
 
@@ -221,7 +221,7 @@ export function PreviewStage({
                 aria-label="Reload preview"
                 title="Reload preview"
               >
-                <ReloadIcon size={14} />
+                <RotateCw size={14} />
               </button>
             </div>
           </div>

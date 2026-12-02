@@ -53,8 +53,10 @@ type PreviewState = { running: boolean; url: string | null };
 
 const AGENT_MIN = 320;
 const AGENT_MAX = 620;
+const AGENT_DEFAULT = 400;
 const INSPECTOR_MIN = 260;
 const INSPECTOR_MAX = 460;
+const INSPECTOR_DEFAULT = 310;
 
 function isTextInputFocused(): boolean {
   if (!document.hasFocus()) return false;
@@ -196,8 +198,8 @@ export function App() {
   const [installError, setInstallError] = useState<string | null>(null);
   const installRequestIdRef = useRef(0);
   const [busy, setBusy] = useState(false);
-  const [agentWidth, setAgentWidth] = useState(400);
-  const [inspectorWidth, setInspectorWidth] = useState(310);
+  const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+  const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_DEFAULT);
   const [agentCollapsed, setAgentCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [agentTool, setAgentTool] = useState<AgentTool>('claude');
@@ -1330,6 +1332,10 @@ export function App() {
                 </div>
                 <Splitter
                   label="Resize agent column"
+                  value={agentWidth}
+                  min={AGENT_MIN}
+                  max={AGENT_MAX}
+                  onReset={() => setAgentWidth(AGENT_DEFAULT)}
                   onResize={(delta) =>
                     setAgentWidth((width) =>
                       Math.min(AGENT_MAX, Math.max(AGENT_MIN, width + delta)),
@@ -1373,6 +1379,10 @@ export function App() {
                   <>
                     <Splitter
                       label="Resize element panel"
+                      value={inspectorWidth}
+                      min={INSPECTOR_MIN}
+                      max={INSPECTOR_MAX}
+                      onReset={() => setInspectorWidth(INSPECTOR_DEFAULT)}
                       onResize={(delta) =>
                         setInspectorWidth((width) =>
                           Math.min(

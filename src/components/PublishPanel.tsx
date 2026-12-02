@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GitBranchIcon } from './Icons';
+import { GitBranch } from 'lucide-react';
 import { Button } from './ui/button';
 
 type Props = {
@@ -366,7 +366,7 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
             {/* Status bar */}
             <div className="publish-repo-status-bar">
               <span className="repo-branch-pill">
-                <GitBranchIcon size={14} />
+                <GitBranch size={14} />
                 <strong>{state.branch}</strong>
               </span>
 
