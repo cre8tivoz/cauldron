@@ -8,6 +8,12 @@ import {
   SelectIcon,
   UndoIcon,
 } from './Icons';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from './ui/tooltip';
 
 export type WorkspaceView =
   | 'projects'
@@ -120,28 +126,38 @@ export function TopBar({
         ) : null}
 
         {site ? (
-          <div className="button-group" role="group" aria-label="History">
-            <button
-              className="button icon-btn"
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              title="Undo (⌘Z)"
-              aria-label="Undo"
-            >
-              <UndoIcon size={14} />
-            </button>
-            <button
-              className="button icon-btn"
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo}
-              title="Redo (⇧⌘Z)"
-              aria-label="Redo"
-            >
-              <RedoIcon size={14} />
-            </button>
-          </div>
+          <TooltipProvider delayDuration={250}>
+            <div className="button-group" role="group" aria-label="History">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    className="button icon-btn"
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    aria-label="Undo"
+                  >
+                    <UndoIcon size={14} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Undo (⌘Z)</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    className="button icon-btn"
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    aria-label="Redo"
+                  >
+                    <RedoIcon size={14} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
+              </Tooltip>
+            </div>
+          </TooltipProvider>
         ) : null}
 
         {site && view === 'build' ? (

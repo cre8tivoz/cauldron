@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PageOutline } from './PageOutline';
 import { AssetTray } from './AssetTray';
+import { MousePointer2 } from 'lucide-react';
+import { EmptyState, PanelSection } from './ui/primitives';
 import {
   STYLE_TOKEN_GROUPS,
   describeTokenValue,
@@ -170,15 +172,10 @@ export function Inspector({
             <span className="inspector-eyebrow">ELEMENT</span>
           </div>
           <div className="pane-body">
-            <div className="inspector-empty-state">
-              <span className="inspector-empty-icon" aria-hidden="true">
-                ↖
-              </span>
-              <p className="hint">
-                Click any element in the live preview to inspect and edit its
-                typography, spacing, tokens, and content.
-              </p>
-            </div>
+            <EmptyState
+              icon={<MousePointer2 size={20} />}
+              hint="Click any element in the live preview to inspect and edit its typography, spacing, tokens, and content."
+            />
           </div>
         </>
       ) : (
@@ -223,19 +220,7 @@ export function Inspector({
             ) : null}
 
             {/* Text Section */}
-            <section className="inspector-accordion-section">
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  color: 'var(--text)',
-                  marginBottom: 8,
-                }}
-              >
-                Text
-              </div>
+            <PanelSection title="Text">
               <div className="inspector-section-content">
                 {selection.textEditable ? (
                   <div className="field inspector-text-field">
@@ -272,7 +257,7 @@ export function Inspector({
                   </p>
                 )}
               </div>
-            </section>
+            </PanelSection>
 
             {/* Styles Section */}
             <section className="inspector-accordion-section">
