@@ -144,6 +144,7 @@ The full document is in cauldron/DESIGN.md and the CSS variables are in cauldron
 cauldron/tokens.css already loads the direction's Google Fonts stylesheet and defines var(--cauldron-font-display) and var(--cauldron-font-body)${direction.fonts.detail ? ' (and var(--cauldron-font-detail))' : ''}. Import cauldron/tokens.css in your CSS (for example @import '../../cauldron/tokens.css'; in src/styles/global.css) and use those CSS variables directly.
 Never import @fontsource/... or any other npm package not listed in package.json.
 Use the read_design action (not read_source) to read cauldron/DESIGN.md and cauldron/tokens.css.
+To check the site after a change, use the run_quality action: it builds the site and reports Cauldron's own findings for the touched pages. Do not install or launch a browser (Playwright, Puppeteer or similar) to check this site - run_quality already renders the real output on your behalf.
 Use var(--cauldron-c-…), var(--cauldron-size-…), var(--cauldron-space-…) and var(--cauldron-radius-…) for every colour, size,
 spacing and corner. Do not hard-code any of them.
 Sizes and spacing are rem against a 16px root: leave html font-size at its default and put size tokens on body and text elements, never on html.

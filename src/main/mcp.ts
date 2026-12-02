@@ -17,6 +17,9 @@ export type McpOptions = {
   run: (request: ActionRequest) => ActionResult;
   readSelection: () => unknown;
   readDesign: () => unknown;
+  /** Runs Cauldron's own site check (build + pages + axe) with no browser
+   *  spawning, so an agent never needs to launch its own. */
+  qualityRun: (payload: { pages?: string[] }) => Promise<unknown>;
   /** Harness hook: records every tool call an outside agent makes (ticket 18). */
   record?: (call: { name: string; args: Record<string, unknown> }) => void;
 };
@@ -126,6 +129,22 @@ export function toolsFor(siteName: string): ToolDefinition[] {
         type: 'object',
         properties: { page: { type: 'string', description: 'e.g. /about/' } },
         required: ['page'],
+      },
+    },
+    {
+      name: 'run_quality',
+      description:
+        "Build the site and run Cauldron's own quality check (structure, contrast, headings, link and image findings) on chosen pages. Do not install or launch a browser to check this site: this is the site's real rendered output, needs no install, and leaves nothing running.",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          pages: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'Pages to check, e.g. ["/"]. Defaults to the home page.',
+          },
+        },
       },
     },
     {
@@ -460,6 +479,35 @@ export function startMcpServer(options: McpOptions): Promise<McpHandle> {
                 },
               ],
             });
+            return;
+          }
+          if (name === 'run_quality') {
+            recordCall(name, true);
+            const pages = Array.isArray(args.pages)
+              ? args.pages.map((page) => String(page))
+              : undefined;
+            options
+              .qualityRun({ pages })
+              .then((report) =>
+                reply({
+                  content: [
+                    { type: 'text', text: JSON.stringify(report, null, 2) },
+                  ],
+                }),
+              )
+              .catch((error: unknown) =>
+                reply({
+                  content: [
+                    {
+                      type: 'text',
+                      text: `The quality check failed: ${
+                        error instanceof Error ? error.message : String(error)
+                      }`,
+                    },
+                  ],
+                  isError: true,
+                }),
+              );
             return;
           }
 
