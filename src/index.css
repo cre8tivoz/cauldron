@@ -8,7 +8,7 @@
   --card: #ffffff;
   --text: #141318;
   --muted: #5b5966;
-  --faint: #8e8c98;
+  --faint: #6f6d78;
   --hairline: #dedde3;
   --primary: #17151c;
   --primary-hover: #2e2b36;
@@ -35,7 +35,7 @@
     --card: #19191d;
     --text: #f1f0f3;
     --muted: #a3a1ab;
-    --faint: #6c6a74;
+    --faint: #85838e;
     --hairline: #27262c;
     --primary: #efedf5;
     --primary-hover: #ffffff;
@@ -1933,9 +1933,8 @@ textarea:focus-visible {
 }
 .direction-token-strip-fonts {
   margin-left: 6px;
-  /* Gallery metadata, not decoration: --faint measures 3.42:1 on the light
-     card, so it uses the secondary-text token, which clears 4.5:1 in both
-     themes. */
+  /* Gallery metadata is text: it holds the secondary-text token so the
+     faintest step never carries a label. */
   color: var(--muted);
   font-size: 11px;
   line-height: 1.35;
