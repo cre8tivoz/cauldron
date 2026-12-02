@@ -755,6 +755,8 @@ function keyProblem(error: unknown): { ok: false; problem: string } {
   };
 }
 
+let qualityInFlight: Promise<unknown> | null = null;
+
 /** The site check the outside-agent connection offers, so an agent can
  *  verify its work through Cauldron's own renderer instead of launching a
  *  browser that has no reason to exist on this machine. */
@@ -769,11 +771,29 @@ async function mcpQualityRun(
       buildLog: '',
       builtAt: '',
     };
-  return checkSite({
+  // One check at a time: two overlapping builds would delete the dist/
+  // output the other is measuring.
+  if (qualityInFlight)
+    return Promise.reject(
+      new Error(
+        'A quality check is already running on this site; wait for it to finish and try again.',
+      ),
+    );
+  // An empty page list would check nothing at all; the home page is the
+  // sensible default.
+  const pages =
+    payload?.pages && payload.pages.length > 0 ? payload.pages : ['/'];
+  const run = checkSite({
     root: state.site.root,
     direction: directionFor(state.site.root),
-    pages: payload?.pages ?? ['/'],
+    pages,
   });
+  qualityInFlight = run;
+  try {
+    return await run;
+  } finally {
+    qualityInFlight = null;
+  }
 }
 
 /** The local connection for outside agents, one per open site (plan 3.3). */
