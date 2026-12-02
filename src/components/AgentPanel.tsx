@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { Fragment } from 'react';
 import {
   AGENT_TOOL_LABELS,
   type AgentStreamState,
   type AgentTool,
+  type AgentTurn,
 } from '../agent-stream';
 import {
   CheckCircleIcon,
@@ -32,6 +34,43 @@ type Props = {
   installingPackages?: boolean;
   onInstallMissingPackages?: () => Promise<{ ok: boolean; problem?: string }>;
 };
+
+/** One completed exchange: the prompt the person sent and the agent's reply. */
+function TurnExchange({ turn }: { turn: AgentTurn }) {
+  return (
+    <div className="agent-turn">
+      <div className="chat-bubble-user">
+        <span className="bubble-avatar" aria-hidden="true">
+          👤
+        </span>
+        <div className="bubble-content">
+          <p>{turn.prompt}</p>
+        </div>
+      </div>
+      {turn.lines.length > 0 ? (
+        <div className="chat-bubble-agent">
+          <div className="agent-bubble-header">
+            <span className="agent-avatar" aria-hidden="true">
+              <SparkleIcon size={14} />
+            </span>
+            <strong>Finished</strong>
+          </div>
+          <div className="agent-transcript-lines">
+            {turn.lines.map((line, lineIndex) => (
+              <div
+                key={`${lineIndex}-${line.kind}`}
+                className={`agent-line line-${line.kind}`}
+              >
+                {line.kind === 'tool' ? '✓ ' : ''}
+                {line.text}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * The conversational agent column: run Claude Code, Codex, or Hermes with the
@@ -70,6 +109,10 @@ export function AgentPanel({
   };
 
   const { turns, lines, running, activePrompt, message } = stream;
+
+  // One chronological transcript: each run card renders its own exchange
+  // right after it when the stream kept one. Pairing runs in render order.
+  const spent = new Set<AgentTurn>();
 
   useEffect(() => {
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
@@ -213,6 +256,10 @@ export function AgentPanel({
           ) : null}
 
           {runs.map((run) => {
+            const pairedTurn = turns.find(
+              (turn) => turn.prompt === run.prompt && !spent.has(turn),
+            );
+            if (pairedTurn) spent.add(pairedTurn);
             const hasClashes = run.problems && run.problems.length > 0;
             const isFailed = run.status === 'failed' || hasClashes;
             const deletedFiles = new Set(run.deletedFiles ?? []);
@@ -229,196 +276,175 @@ export function AgentPanel({
               backupMissing;
 
             return (
-              <div
-                key={run.id}
-                className={`run-card ${isFailed ? 'run-card-error' : ''}`}
-              >
-                {/* Run summary badge */}
-                <div className="run-card-header">
-                  <span className="run-status-icon">
-                    {isFailed ? (
-                      <WarningTriangleIcon size={16} />
-                    ) : (
-                      <CheckCircleIcon size={16} />
-                    )}
-                  </span>
-                  <div className="run-title-group">
-                    <strong>
-                      {run.note ||
-                        `${AGENT_TOOL_LABELS[run.tool as AgentTool] || run.tool} run`}
-                    </strong>
-                    <span className="run-meta-text">
-                      {run.status} · {run.files.length} file
-                      {run.files.length === 1 ? '' : 's'}
+              <Fragment key={run.id}>
+                <div className={`run-card ${isFailed ? 'run-card-error' : ''}`}>
+                  {/* Run summary badge */}
+                  <div className="run-card-header">
+                    <span className="run-status-icon">
+                      {isFailed ? (
+                        <WarningTriangleIcon size={16} />
+                      ) : (
+                        <CheckCircleIcon size={16} />
+                      )}
                     </span>
-                  </div>
-                </div>
-
-                {hasClashes ? (
-                  <div className="notice bad" role="alert">
-                    <strong>Problems encountered:</strong>
-                    <ul>
-                      {run.problems?.map((p, i) => (
-                        <li key={i}>{p}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {run.directEdits && run.directEdits.length > 0 ? (
-                  <div className="notice" role="status">
-                    Edited outside Cauldron’s checked actions (
-                    <span className="mono">{run.directEdits.join(', ')}</span>)
-                    — stale-file guards were skipped for{' '}
-                    {run.directEdits.length === 1 ? 'that file' : 'those files'}
-                    .
-                  </div>
-                ) : null}
-
-                {/* Changed file pills (including deleted whole files) */}
-                {run.files.length > 0 ? (
-                  <div className="run-file-pills">
-                    {run.files.map((file) => (
-                      <span
-                        key={file}
-                        className={`file-pill${deletedFiles.has(file) ? ' file-pill-removed' : ''}`}
-                      >
-                        <FileIcon size={13} />
-                        {deletedFiles.has(file) ? <span>Deleted:</span> : null}
-                        <span className="mono">{file}</span>
+                    <div className="run-title-group">
+                      <strong>
+                        {run.note ||
+                          `${AGENT_TOOL_LABELS[run.tool as AgentTool] || run.tool} run`}
+                      </strong>
+                      <span className="run-meta-text">
+                        {run.status} · {run.files.length} file
+                        {run.files.length === 1 ? '' : 's'}
                       </span>
-                    ))}
+                    </div>
                   </div>
-                ) : null}
 
-                {/* Highlighted removed elements */}
-                {run.highlighted.some((item) => item.removed) ? (
-                  <ul className="hint removed-elements-list">
-                    {run.highlighted
-                      .filter((item) => item.removed)
-                      .map((item, index) => (
-                        <li key={`${item.file}:${item.loc}:${index}`}>
-                          {item.label}
+                  {hasClashes ? (
+                    <div className="notice bad" role="alert">
+                      <strong>Problems encountered:</strong>
+                      <ul>
+                        {run.problems?.map((p, i) => (
+                          <li key={i}>{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {run.directEdits && run.directEdits.length > 0 ? (
+                    <div className="notice" role="status">
+                      Edited outside Cauldron’s checked actions (
+                      <span className="mono">{run.directEdits.join(', ')}</span>
+                      ) — stale-file guards were skipped for{' '}
+                      {run.directEdits.length === 1
+                        ? 'that file'
+                        : 'those files'}
+                      .
+                    </div>
+                  ) : null}
+
+                  {/* Changed file pills (including deleted whole files) */}
+                  {run.files.length > 0 ? (
+                    <div className="run-file-pills">
+                      {run.files.map((file) => (
+                        <span
+                          key={file}
+                          className={`file-pill${deletedFiles.has(file) ? ' file-pill-removed' : ''}`}
+                        >
+                          <FileIcon size={13} />
+                          {deletedFiles.has(file) ? (
+                            <span>Deleted:</span>
+                          ) : null}
+                          <span className="mono">{file}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* Highlighted removed elements */}
+                  {run.highlighted.some((item) => item.removed) ? (
+                    <ul className="hint removed-elements-list">
+                      {run.highlighted
+                        .filter((item) => item.removed)
+                        .map((item, index) => (
+                          <li key={`${item.file}:${item.loc}:${index}`}>
+                            {item.label}
+                          </li>
+                        ))}
+                    </ul>
+                  ) : null}
+
+                  {/* Stylesheet and Astro CSS rule changes */}
+                  {cssChanges.length > 0 ? (
+                    <ul className="hint run-css-changes-list">
+                      {cssChanges.map((change, index) => (
+                        <li key={`${change.file}:${change.selector}:${index}`}>
+                          <span className="mono">{change.file}</span> ·{' '}
+                          <code className="mono">{change.selector}</code> (
+                          {change.status})
                         </li>
                       ))}
-                  </ul>
-                ) : null}
+                    </ul>
+                  ) : null}
 
-                {/* Stylesheet and Astro CSS rule changes */}
-                {cssChanges.length > 0 ? (
-                  <ul className="hint run-css-changes-list">
-                    {cssChanges.map((change, index) => (
-                      <li key={`${change.file}:${change.selector}:${index}`}>
-                        <span className="mono">{change.file}</span> ·{' '}
-                        <code className="mono">{change.selector}</code> (
-                        {change.status})
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+                  {/* Other changed pages with quick open buttons */}
+                  {otherPages.length > 0 ? (
+                    <div className="run-other-pages">
+                      <span className="run-meta-text">
+                        Other pages changed:
+                      </span>
+                      {otherPages.map((entry) => (
+                        <button
+                          key={entry.page}
+                          type="button"
+                          className="button quiet-pill-btn"
+                          onClick={() => void openChangedPage(entry.page)}
+                        >
+                          Open {entry.page}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
 
-                {/* Other changed pages with quick open buttons */}
-                {otherPages.length > 0 ? (
-                  <div className="run-other-pages">
-                    <span className="run-meta-text">Other pages changed:</span>
-                    {otherPages.map((entry) => (
+                  {/* Missing packages action */}
+                  {site?.missingPackages && site.missingPackages.length > 0 ? (
+                    <div className="notice-actions" style={{ marginBottom: 6 }}>
                       <button
-                        key={entry.page}
+                        className="button primary"
                         type="button"
-                        className="button quiet-pill-btn"
-                        onClick={() => void openChangedPage(entry.page)}
+                        disabled={installingPackages}
+                        onClick={async () => {
+                          if (!onInstallMissingPackages) return;
+                          const result = await onInstallMissingPackages();
+                          if (!result.ok && result.problem) {
+                            onMessage(result.problem);
+                          }
+                        }}
                       >
-                        Open {entry.page}
+                        {installingPackages
+                          ? 'Installing…'
+                          : `Install missing packages (${site.missingPackages.join(', ')})`}
                       </button>
-                    ))}
-                  </div>
-                ) : null}
+                    </div>
+                  ) : null}
 
-                {/* Missing packages action */}
-                {site?.missingPackages && site.missingPackages.length > 0 ? (
-                  <div className="notice-actions" style={{ marginBottom: 6 }}>
+                  {/* Action buttons */}
+                  <div className="run-actions-row">
                     <button
-                      className="button primary"
+                      className="button quiet-pill-btn"
                       type="button"
-                      disabled={installingPackages}
-                      onClick={async () => {
-                        if (!onInstallMissingPackages) return;
-                        const result = await onInstallMissingPackages();
-                        if (!result.ok && result.problem) {
-                          onMessage(result.problem);
-                        }
-                      }}
+                      onClick={() => void toggle(run)}
+                      aria-pressed={showing === run.id}
+                      disabled={run.highlighted.length === 0}
                     >
-                      {installingPackages
-                        ? 'Installing…'
-                        : `Install missing packages (${site.missingPackages.join(', ')})`}
+                      {showing === run.id ? 'Hide changes' : 'Show changes'}
+                    </button>
+                    <button
+                      className="button quiet-pill-btn"
+                      type="button"
+                      onClick={() => void undoRun(run)}
+                      disabled={undoDisabled}
+                      title={
+                        backupMissing
+                          ? 'Pre-run backup is not available for this run.'
+                          : undefined
+                      }
+                    >
+                      Undo this run
                     </button>
                   </div>
-                ) : null}
-
-                {/* Action buttons */}
-                <div className="run-actions-row">
-                  <button
-                    className="button quiet-pill-btn"
-                    type="button"
-                    onClick={() => void toggle(run)}
-                    aria-pressed={showing === run.id}
-                    disabled={run.highlighted.length === 0}
-                  >
-                    {showing === run.id ? 'Hide changes' : 'Show changes'}
-                  </button>
-                  <button
-                    className="button quiet-pill-btn"
-                    type="button"
-                    onClick={() => void undoRun(run)}
-                    disabled={undoDisabled}
-                    title={
-                      backupMissing
-                        ? 'Pre-run backup is not available for this run.'
-                        : undefined
-                    }
-                  >
-                    Undo this run
-                  </button>
                 </div>
-              </div>
+                {pairedTurn ? <TurnExchange turn={pairedTurn} /> : null}
+              </Fragment>
             );
           })}
         </div>
-        {/* Completed exchanges, oldest first */}
-        {turns.map((turn, index) => (
-          <div key={`turn-${index}`} className="agent-turn">
-            <div className="chat-bubble-user">
-              <span className="bubble-avatar" aria-hidden="true">
-                👤
-              </span>
-              <div className="bubble-content">
-                <p>{turn.prompt}</p>
-              </div>
-            </div>
-            {turn.lines.length > 0 ? (
-              <div className="chat-bubble-agent">
-                <div className="agent-bubble-header">
-                  <span className="agent-avatar" aria-hidden="true">
-                    <SparkleIcon size={14} />
-                  </span>
-                  <strong>Finished</strong>
-                </div>
-                <div className="agent-transcript-lines">
-                  {turn.lines.map((line, lineIndex) => (
-                    <div
-                      key={`${lineIndex}-${line.kind}`}
-                      className={`agent-line line-${line.kind}`}
-                    >
-                      {line.kind === 'tool' ? '✓ ' : ''}
-                      {line.text}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ))}
+        {/* Exchanges whose run card has not rendered yet (or that never
+            produced a run) still belong at the end of the transcript. */}
+        {turns
+          .filter((turn) => !spent.has(turn))
+          .map((turn, index) => (
+            <TurnExchange key={`turn-${index}`} turn={turn} />
+          ))}
 
         {/* Live / Active run output */}
         {activePrompt ? (
