@@ -4,10 +4,19 @@ import {
   filterLibraryPieces,
   libraryCardAspect,
 } from '../library-filter';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, LayoutGrid, List } from 'lucide-react';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { LibrarySpecimen } from './LibrarySpecimen';
+
+type LibraryView = 'grid' | 'list';
 
 type Props = {
   site: CauldronSite | null;
@@ -36,6 +45,7 @@ export function LibraryPanel({ site, onBack }: Props) {
     setNotice({ ok, text });
   };
   const [busy, setBusy] = useState<string | null>(null);
+  const [sections, setSections] = useState<CauldronPageSection[]>([]);
   const [replaceTag, setReplaceTag] = useState('');
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [category, setCategory] = useState('Featured');
@@ -43,6 +53,15 @@ export function LibraryPanel({ site, onBack }: Props) {
   const [selected, setSelected] = useState('');
   const [mobile, setMobile] = useState(false);
   const [replay, setReplay] = useState(0);
+  // Grid is the default; the list is the dense mode and the choice sticks.
+  const [view, setView] = useState<LibraryView>(() => {
+    const saved = window.localStorage.getItem('cauldron:library-view');
+    return saved === 'list' ? 'list' : 'grid';
+  });
+  const changeView = (next: LibraryView) => {
+    setView(next);
+    window.localStorage.setItem('cauldron:library-view', next);
+  };
 
   useEffect(() => {
     window.cauldron
@@ -78,6 +97,24 @@ export function LibraryPanel({ site, onBack }: Props) {
       });
   }, [site?.root]);
 
+  // The replace target comes from the page itself, so a person picks the
+  // section they can see rather than typing an internal component tag.
+  useEffect(() => {
+    if (!site || !page) return;
+    let cancelled = false;
+    window.cauldron
+      .pageSections(page)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok && result.sections) setSections(result.sections);
+        else setSections([]);
+      })
+      .catch(() => setSections([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [site, page]);
+
   const add = async (
     pieceId: string,
     pieceName: string,
@@ -96,7 +133,7 @@ export function LibraryPanel({ site, onBack }: Props) {
         pieceId,
         page,
         mode,
-        replaceSelector: mode === 'replace' ? replaceTag.trim() : undefined,
+        replaceSelector: mode === 'replace' ? replaceTag : undefined,
       });
       if (!result.ok) {
         setMessage(result.problem ?? 'That piece could not be added.');
@@ -191,14 +228,46 @@ export function LibraryPanel({ site, onBack }: Props) {
           aria-label="Search sections"
           className="library-search-input"
         />
+        <ToggleGroup
+          type="single"
+          value={view}
+          onValueChange={(next) => {
+            if (next) changeView(next as LibraryView);
+          }}
+          aria-label="Library view"
+        >
+          <ToggleGroupItem value="grid" aria-label="Grid view">
+            <LayoutGrid size={13} />
+          </ToggleGroupItem>
+          <ToggleGroupItem value="list" aria-label="List view">
+            <List size={13} />
+          </ToggleGroupItem>
+        </ToggleGroup>
         <label className="replace-tag-label">
-          <span>Replace component tag (for example Editorialintro):</span>
-          <input
-            value={replaceTag}
-            onChange={(event) => setReplaceTag(event.target.value)}
-            placeholder="Editorialintro"
-            className="replace-tag-input"
-          />
+          <span>Section to replace:</span>
+          <Select
+            value={replaceTag || undefined}
+            onValueChange={(value) => setReplaceTag(value)}
+            disabled={!sections.length}
+          >
+            <SelectTrigger
+              className="replace-tag-input"
+              aria-label="Section to replace"
+            >
+              <SelectValue
+                placeholder={
+                  sections.length ? 'Choose a section…' : 'No sections yet'
+                }
+              />
+            </SelectTrigger>
+            <SelectContent>
+              {sections.map((section) => (
+                <SelectItem key={section.index} value={section.tag}>
+                  {section.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </label>
 
         {lastRun ? (
@@ -234,39 +303,60 @@ export function LibraryPanel({ site, onBack }: Props) {
       <div className="library-browser">
         <nav className="library-index" aria-label="Components">
           <p className="library-count" role="status">
-            {displayPieces.length}{' '}
-            {displayPieces.length === 1 ? 'component' : 'components'}
+            {displayPieces.length} of {pieceList.length}{' '}
+            {pieceList.length === 1 ? 'component' : 'components'}
           </p>
-          <ul className="library-card-grid">
-            {displayPieces.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="library-card"
-                  data-selected={item.id === piece?.id}
-                  aria-pressed={item.id === piece?.id}
-                  onClick={() => setSelected(item.id)}
-                >
-                  <span
-                    className="library-card-frame"
-                    style={{ aspectRatio: libraryCardAspect(item.category) }}
+          {view === 'grid' ? (
+            <ul className="library-card-grid">
+              {displayPieces.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="library-card"
+                    data-selected={item.id === piece?.id}
+                    aria-pressed={item.id === piece?.id}
+                    onClick={() => setSelected(item.id)}
                   >
-                    <LibrarySpecimen
-                      html={item.previewHtml}
-                      title={`${item.name} preview`}
-                      width={640}
-                      height={400}
-                      passive
-                    />
-                  </span>
-                  <span className="library-card-meta">
-                    <span className="library-card-name">{item.name}</span>
-                    <span className="library-card-cat">{item.category}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <span
+                      className="library-card-frame"
+                      style={{ aspectRatio: libraryCardAspect(item.category) }}
+                    >
+                      <LibrarySpecimen
+                        html={item.previewHtml}
+                        title={`${item.name} preview`}
+                        width={640}
+                        height={400}
+                        passive
+                      />
+                    </span>
+                    <span className="library-card-meta">
+                      <span className="library-card-name">{item.name}</span>
+                      <span className="library-card-cat">{item.category}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="library-row-list">
+              {displayPieces.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={`library-row${
+                      item.id === piece?.id ? ' selected' : ''
+                    }`}
+                    aria-pressed={item.id === piece?.id}
+                    onClick={() => setSelected(item.id)}
+                  >
+                    <span className="library-row-name">{item.name}</span>
+                    <span className="library-row-cat">{item.category}</span>
+                    <span className="library-row-desc">{item.description}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </nav>
         {piece ? (
           <section className="library-detail" aria-label={piece.name}>

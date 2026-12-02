@@ -2268,6 +2268,66 @@
   }
 
   /* Library: an index beside one rendered specimen, without nested card chrome. */
+  /* Dense list mode: the same index as rows, no specimens. */
+  .library-row-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .library-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .library-row:hover {
+    background: var(--panel-sunken);
+  }
+
+  .library-row.selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+  }
+
+  .library-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .library-row-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+
+  .library-row-cat {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+
+  .library-row-desc {
+    font-size: 11.5px;
+    color: var(--muted);
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .library-browser {
     display: grid;
     grid-template-columns: minmax(175px, 0.85fr) minmax(0, 3fr);
