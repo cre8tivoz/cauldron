@@ -3582,6 +3582,7 @@
 
   .cauldron-dialog:modal {
     overscroll-behavior: contain;
+    margin: auto;
   }
 
   .cauldron-dialog::backdrop {
