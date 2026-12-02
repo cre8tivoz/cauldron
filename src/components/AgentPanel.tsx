@@ -111,7 +111,10 @@ export function AgentPanel({
   const { turns, lines, running, activePrompt, message } = stream;
 
   // One chronological transcript: each run card renders its own exchange
-  // right after it when the stream kept one. Pairing runs in render order.
+  // right after it when the stream kept one.  arrives newest first
+  // (RunStore.list reverses), so the transcript reverses it to read
+  // oldest to newest, matching issue #84.
+  const chronologicalRuns = [...runs].reverse();
   const spent = new Set<AgentTurn>();
 
   useEffect(() => {
@@ -255,7 +258,7 @@ export function AgentPanel({
             </div>
           ) : null}
 
-          {runs.map((run) => {
+          {chronologicalRuns.map((run) => {
             const pairedTurn = turns.find(
               (turn) => turn.prompt === run.prompt && !spent.has(turn),
             );
