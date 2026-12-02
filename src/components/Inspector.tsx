@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PageOutline } from './PageOutline';
 import { AssetTray } from './AssetTray';
+import { SelectIcon } from './Icons';
+import { CountBadge, EmptyState, PanelSection } from './ui/Primitives';
 import {
   STYLE_TOKEN_GROUPS,
   describeTokenValue,
@@ -170,15 +172,10 @@ export function Inspector({
             <span className="inspector-eyebrow">ELEMENT</span>
           </div>
           <div className="pane-body">
-            <div className="inspector-empty-state">
-              <span className="inspector-empty-icon" aria-hidden="true">
-                ↖
-              </span>
-              <p className="hint">
-                Click any element in the live preview to inspect and edit its
-                typography, spacing, tokens, and content.
-              </p>
-            </div>
+            <EmptyState icon={<SelectIcon size={20} />}>
+              Click any element in the live preview to inspect and edit its
+              typography, spacing, tokens, and content.
+            </EmptyState>
           </div>
         </>
       ) : (
@@ -223,19 +220,7 @@ export function Inspector({
             ) : null}
 
             {/* Text Section */}
-            <section className="inspector-accordion-section">
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  color: 'var(--text)',
-                  marginBottom: 8,
-                }}
-              >
-                Text
-              </div>
+            <PanelSection title="Text">
               <div className="inspector-section-content">
                 {selection.textEditable ? (
                   <div className="field inspector-text-field">
@@ -272,7 +257,7 @@ export function Inspector({
                   </p>
                 )}
               </div>
-            </section>
+            </PanelSection>
 
             {/* Styles Section */}
             <section className="inspector-accordion-section">
@@ -305,7 +290,10 @@ export function Inspector({
                       >
                         <span>{layer.shortLabel}</span>
                         {count > 0 ? (
-                          <span className="inspector-layer-count">{count}</span>
+                          <CountBadge
+                            count={count}
+                            label={`${count} overrides`}
+                          />
                         ) : null}
                       </button>
                     );

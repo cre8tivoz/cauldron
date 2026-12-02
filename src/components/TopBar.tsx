@@ -8,6 +8,7 @@ import {
   SelectIcon,
   UndoIcon,
 } from './Icons';
+import { DropdownMenu, Tooltip } from './ui/panel-providers';
 
 export type WorkspaceView =
   | 'projects'
@@ -62,15 +63,21 @@ export function TopBar({
   return (
     <header className="topbar" aria-label="Application toolbar">
       <div className="topbar-left">
-        <button
-          className="topbar-project-btn"
-          type="button"
-          onClick={onProjects}
-          title="Switch project"
-        >
-          <span className="site-name">{site ? site.name : 'No site open'}</span>
-          <ChevronDownIcon size={12} />
-        </button>
+        <DropdownMenu
+          label="Switch project"
+          trigger={
+            <button className="topbar-project-btn" type="button">
+              <span className="site-name">
+                {site ? site.name : 'No site open'}
+              </span>
+              <ChevronDownIcon size={12} />
+            </button>
+          }
+          items={[
+            { label: 'All projects', onSelect: onProjects },
+            { label: 'Open another site…', onSelect: onOpen },
+          ]}
+        />
 
         {site ? (
           <span className="site-meta-badge">
@@ -121,26 +128,28 @@ export function TopBar({
 
         {site ? (
           <div className="button-group" role="group" aria-label="History">
-            <button
-              className="button icon-btn"
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              title="Undo (⌘Z)"
-              aria-label="Undo"
-            >
-              <UndoIcon size={14} />
-            </button>
-            <button
-              className="button icon-btn"
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo}
-              title="Redo (⇧⌘Z)"
-              aria-label="Redo"
-            >
-              <RedoIcon size={14} />
-            </button>
+            <Tooltip label="Undo" shortcut="⌘Z">
+              <button
+                className="button icon-btn"
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="Undo"
+              >
+                <UndoIcon size={14} />
+              </button>
+            </Tooltip>
+            <Tooltip label="Redo" shortcut="⇧⌘Z">
+              <button
+                className="button icon-btn"
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo"
+              >
+                <RedoIcon size={14} />
+              </button>
+            </Tooltip>
           </div>
         ) : null}
 

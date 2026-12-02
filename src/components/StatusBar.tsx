@@ -1,4 +1,5 @@
 import { PlayIcon, StopIcon } from './Icons';
+import { StatusPill } from './ui/Primitives';
 import { formatPreviewHost, formatStatusMessage } from '../status-bar';
 
 type Props = {
@@ -29,10 +30,7 @@ export function StatusBar({
         {site ? (
           running ? (
             <span className="status-live">
-              <span className="status-dot green" aria-hidden="true">
-                ●
-              </span>
-              <span>Preview · {host}</span>
+              <StatusPill tone="live">Preview · {host}</StatusPill>
               <button
                 type="button"
                 className="status-action-btn"
@@ -46,10 +44,7 @@ export function StatusBar({
             </span>
           ) : (
             <span className="status-live">
-              <span className="status-dot muted" aria-hidden="true">
-                ○
-              </span>
-              <span>Preview stopped</span>
+              <StatusPill tone="off">Preview stopped</StatusPill>
               <button
                 type="button"
                 className="status-action-btn"
