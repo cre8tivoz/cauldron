@@ -47,7 +47,7 @@ function ToggleGroup({
       data-size={size}
       orientation={orientation}
       className={cn(
-        'group/toggle-group flex w-fit flex-col data-[orientation=vertical]:flex-col items-center gap-0.5 rounded-md data-[variant=outline]:border data-[variant=outline]:border-border data-[variant=outline]:p-0.5',
+        'group/toggle-group flex w-fit data-[orientation=vertical]:flex-col items-center gap-0.5 rounded-md data-[variant=outline]:border data-[variant=outline]:border-border data-[variant=outline]:p-0.5',
         className,
       )}
       {...props}
