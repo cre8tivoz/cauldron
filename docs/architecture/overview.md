@@ -1,6 +1,6 @@
 # Cauldron architecture: the running app
 
-Cauldron is an Electron + React + TypeScript Mac desktop app (version 0.151.0, MIT) for building real Astro sites. This document describes the shape of the running app: which context owns what, how a change travels from the interface to a file, and where a developer should make a change. `AGENTS.md` and `docs/adr/` hold the working rules and the decisions behind them; this document describes the code as it stands.
+Cauldron is an Electron + React + TypeScript Mac desktop app (version 0.152.0, MIT) for building real Astro sites. This document describes the shape of the running app: which context owns what, how a change travels from the interface to a file, and where a developer should make a change. `AGENTS.md` and `docs/adr/` hold the working rules and the decisions behind them; this document describes the code as it stands.
 
 Read `docs/architecture/data-and-files.md` alongside it for the files themselves.
 
