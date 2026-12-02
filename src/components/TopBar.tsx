@@ -14,6 +14,9 @@ import {
   TooltipTrigger,
 } from './ui/tooltip';
 import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { VersionDrawer } from './VersionDrawer';
 
 export type WorkspaceView =
   | 'projects'
@@ -25,6 +28,8 @@ export type WorkspaceView =
   | 'quality'
   | 'publish';
 
+export type StageMode = 'edit' | 'preview';
+
 type Props = {
   site: CauldronSite | null;
   view: WorkspaceView;
@@ -34,6 +39,11 @@ type Props = {
   canRedo: boolean;
   agentCollapsed: boolean;
   inspectorCollapsed: boolean;
+  stageMode: StageMode;
+  runs: CauldronRun[];
+  onStageModeChange: (mode: StageMode) => void;
+  onUndoRun: (id: string) => void;
+  onRefreshRuns: () => void;
   onOpen: () => void;
   onProjects: () => void;
   onPublish: () => void;
@@ -53,6 +63,11 @@ export function TopBar({
   canRedo,
   agentCollapsed,
   inspectorCollapsed,
+  stageMode,
+  runs,
+  onStageModeChange,
+  onUndoRun,
+  onRefreshRuns,
   onOpen,
   onProjects,
   onPublish,
@@ -64,6 +79,7 @@ export function TopBar({
 }: Props) {
   const showAgentToggle = view === 'build' || view === 'quality';
   const showInspectorToggle = view === 'build';
+  const showStageModes = view === 'build' || view === 'quality';
 
   return (
     <header className="topbar" aria-label="Application toolbar">
@@ -129,6 +145,28 @@ export function TopBar({
           </div>
         ) : null}
 
+        {showStageModes && site ? (
+          <ToggleGroup
+            type="single"
+            value={stageMode}
+            onValueChange={(next) => {
+              if (next) onStageModeChange(next as StageMode);
+            }}
+            aria-label="Stage mode"
+          >
+            <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
+            <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+          </ToggleGroup>
+        ) : null}
+
+        {site ? (
+          <VersionDrawer
+            runs={runs}
+            onUndo={onUndoRun}
+            onRefresh={onRefreshRuns}
+          />
+        ) : null}
+
         {site ? (
           <TooltipProvider delayDuration={250}>
             <div className="button-group" role="group" aria-label="History">
@@ -167,16 +205,15 @@ export function TopBar({
         ) : null}
 
         {site && view === 'build' ? (
-          <button
-            className={`button ${picking ? 'active-tool' : ''}`}
-            type="button"
-            onClick={onTogglePick}
-            aria-pressed={picking}
+          <Toggle
+            variant="outline"
+            pressed={picking}
+            onPressedChange={() => onTogglePick()}
             title="Click an element in the preview to edit it"
           >
             <SelectIcon size={13} />
             <span>Select</span>
-          </button>
+          </Toggle>
         ) : null}
 
         {site ? (

@@ -46,6 +46,8 @@
   --color-secondary-foreground: var(--text);
   --color-muted-foreground: var(--muted);
   --color-accent: var(--accent-soft);
+  --color-accent-strong: var(--accent);
+  --color-accent-border: var(--accent-border);
   --color-accent-foreground: var(--text);
   --color-destructive: var(--danger);
   --color-destructive-foreground: var(--primary-text);
