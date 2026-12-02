@@ -45,8 +45,25 @@ export function LibraryPanel({ site, onBack }: Props) {
     setNotice({ ok, text });
   };
   const [busy, setBusy] = useState<string | null>(null);
-  const [sections, setSections] = useState<CauldronPageSection[]>([]);
+  const [catalogueRevision, refreshCatalogue] = useState(0);
+  const [catalogue, setCatalogue] = useState<{
+    root: string;
+    page: string;
+    revision: number;
+    sections: CauldronPageSection[];
+  } | null>(null);
+  const root = site?.root;
+  const sections =
+    catalogue &&
+    catalogue.root === root &&
+    catalogue.page === page &&
+    catalogue.revision === catalogueRevision
+      ? catalogue.sections
+      : [];
   const [replaceTag, setReplaceTag] = useState('');
+  const replaceSelector = sections.some((section) => section.tag === replaceTag)
+    ? replaceTag
+    : '';
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [category, setCategory] = useState('Featured');
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,12 +72,21 @@ export function LibraryPanel({ site, onBack }: Props) {
   const [replay, setReplay] = useState(0);
   // Grid is the default; the list is the dense mode and the choice sticks.
   const [view, setView] = useState<LibraryView>(() => {
-    const saved = window.localStorage.getItem('cauldron:library-view');
-    return saved === 'list' ? 'list' : 'grid';
+    try {
+      if (window.localStorage.getItem('cauldron:library-view') === 'list')
+        return 'list';
+    } catch {
+      // The preference is optional when storage is unavailable.
+    }
+    return 'grid';
   });
   const changeView = (next: LibraryView) => {
     setView(next);
-    window.localStorage.setItem('cauldron:library-view', next);
+    try {
+      window.localStorage.setItem('cauldron:library-view', next);
+    } catch {
+      // The view still changes for this session.
+    }
   };
 
   useEffect(() => {
@@ -100,20 +126,29 @@ export function LibraryPanel({ site, onBack }: Props) {
   // The replace target comes from the page itself, so a person picks the
   // section they can see rather than typing an internal component tag.
   useEffect(() => {
-    if (!site || !page) return;
+    if (!root || !page) return;
     let cancelled = false;
+    const update = (sections: CauldronPageSection[]) => {
+      if (cancelled) return;
+      const targets = sections.filter((section) => section.libraryReplaceable);
+      setCatalogue({
+        root,
+        page,
+        revision: catalogueRevision,
+        sections: targets,
+      });
+      setReplaceTag((tag) =>
+        targets.some((section) => section.tag === tag) ? tag : '',
+      );
+    };
     window.cauldron
       .pageSections(page)
-      .then((result) => {
-        if (cancelled) return;
-        if (result.ok && result.sections) setSections(result.sections);
-        else setSections([]);
-      })
-      .catch(() => setSections([]));
+      .then((result) => update(result.ok ? (result.sections ?? []) : []))
+      .catch(() => update([]));
     return () => {
       cancelled = true;
     };
-  }, [site, page]);
+  }, [root, page, catalogueRevision]);
 
   const add = async (
     pieceId: string,
@@ -133,12 +168,13 @@ export function LibraryPanel({ site, onBack }: Props) {
         pieceId,
         page,
         mode,
-        replaceSelector: mode === 'replace' ? replaceTag : undefined,
+        replaceSelector: mode === 'replace' ? replaceSelector : undefined,
       });
       if (!result.ok) {
         setMessage(result.problem ?? 'That piece could not be added.');
         return;
       }
+      refreshCatalogue((revision) => revision + 1);
       setLastRun(result.runId ?? null);
       const fileNote = result.componentFile ? ` (${result.componentFile})` : '';
       setMessage(
@@ -246,7 +282,7 @@ export function LibraryPanel({ site, onBack }: Props) {
         <label className="replace-tag-label">
           <span>Section to replace:</span>
           <Select
-            value={replaceTag || undefined}
+            value={replaceSelector}
             onValueChange={(value) => setReplaceTag(value)}
             disabled={!sections.length}
           >
@@ -256,7 +292,9 @@ export function LibraryPanel({ site, onBack }: Props) {
             >
               <SelectValue
                 placeholder={
-                  sections.length ? 'Choose a section…' : 'No sections yet'
+                  sections.length
+                    ? 'Choose a section…'
+                    : 'No replaceable sections'
                 }
               />
             </SelectTrigger>
@@ -282,7 +320,10 @@ export function LibraryPanel({ site, onBack }: Props) {
                   : (result.problem ?? 'Undo refused.'),
                 result.ok,
               );
-              if (result.ok) setLastRun(null);
+              if (result.ok) {
+                refreshCatalogue((revision) => revision + 1);
+                setLastRun(null);
+              }
             }}
           >
             Undo library change
@@ -366,7 +407,7 @@ export function LibraryPanel({ site, onBack }: Props) {
                 <p>{piece.description}</p>
               </div>
               <div className="component-btn-group">
-                {replaceTag.trim() && (
+                {replaceSelector && (
                   <Button
                     variant="outline"
                     type="button"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Props = {
   onResize: (delta: number) => void;
+  onSetWidth: (width: number) => void;
   label: string;
   /** Current pane width in px, announced to assistive tech. */
   value: number;
@@ -12,7 +13,15 @@ type Props = {
 };
 
 /** Drag to resize the pane beside it. Keyboard arrows do the same job. */
-export function Splitter({ onResize, label, value, min, max, onReset }: Props) {
+export function Splitter({
+  onResize,
+  onSetWidth,
+  label,
+  value,
+  min,
+  max,
+  onReset,
+}: Props) {
   const dragging = useRef(false);
   const lastX = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -78,11 +87,11 @@ export function Splitter({ onResize, label, value, min, max, onReset }: Props) {
         if (event.key === 'ArrowRight') onResize(16);
         if (event.key === 'Home') {
           event.preventDefault();
-          onResize(-(value - min));
+          onSetWidth(min);
         }
         if (event.key === 'End') {
           event.preventDefault();
-          onResize(max - value);
+          onSetWidth(max);
         }
       }}
     >

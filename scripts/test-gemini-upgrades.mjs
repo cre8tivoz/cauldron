@@ -275,6 +275,55 @@ test('Phase 2: addPiece adds an extended catalogue piece to an Astro project', (
 // Phase 3: Page Outline AST Operations & Safety (Critical P1 Finding 5)
 // -----------------------------------------------------------------------------
 
+test('The library offers only sections its replacement action can target', () => {
+  const root = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'cauldron-library-targets-'),
+  );
+  try {
+    const page = path.join(root, 'src/pages/index.astro');
+    fs.mkdirSync(path.dirname(page), { recursive: true });
+    fs.writeFileSync(
+      page,
+      [
+        '<section>Keep this paired section</section>',
+        '<Card><p>Keep this paired component</p></Card>',
+        '<Card id="replace-this" />',
+        '<Card id="keep-this" />',
+        '<!-- <Aside /> -->',
+        '<Aside />',
+        '<Note title="A > B" />',
+      ].join('\n'),
+    );
+
+    const { sections } = readPageSections(root, '/');
+    assert.deepEqual(
+      sections.map(({ tag }) => tag),
+      ['section', 'Card', 'Card', 'Card', 'Aside', 'Note'],
+    );
+    const targets = sections.filter(
+      ({ libraryReplaceable }) => libraryReplaceable,
+    );
+    assert.deepEqual(
+      targets.map(({ anchorId }) => anchorId),
+      ['replace-this'],
+    );
+    const result = addPiece(root, {
+      pieceId: 'editorial-intro',
+      page: '/',
+      mode: 'replace',
+      replaceSelector: targets[0].tag,
+    });
+    assert.equal(result.ok, true);
+    const updated = fs.readFileSync(page, 'utf8');
+    assert.match(updated, /<Editorialintro \/>/);
+    assert.doesNotMatch(updated, /replace-this/);
+    assert.match(updated, /<Card><p>Keep this paired component<\/p><\/Card>/);
+    assert.match(updated, /<Card id="keep-this" \/>/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('Phase 3 (P1 Finding 5): Reorder safety, stale hash rejection, and byte-for-byte outside preservation', () => {
   const tmpParent = fs.mkdtempSync(
     path.join(os.tmpdir(), 'cauldron-outline-safety-'),

@@ -44,6 +44,8 @@ type Props = {
   onStageModeChange: (mode: StageMode) => void;
   onUndoRun: (id: string) => void;
   onRefreshRuns: () => void;
+  versionHistoryOpen: boolean;
+  onVersionHistoryOpenChange: (open: boolean) => void;
   onOpen: () => void;
   onProjects: () => void;
   onPublish: () => void;
@@ -68,6 +70,8 @@ export function TopBar({
   onStageModeChange,
   onUndoRun,
   onRefreshRuns,
+  versionHistoryOpen,
+  onVersionHistoryOpenChange,
   onOpen,
   onProjects,
   onPublish,
@@ -164,6 +168,8 @@ export function TopBar({
             runs={runs}
             onUndo={onUndoRun}
             onRefresh={onRefreshRuns}
+            open={versionHistoryOpen}
+            onOpenChange={onVersionHistoryOpenChange}
           />
         ) : null}
 

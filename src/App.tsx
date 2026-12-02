@@ -350,6 +350,7 @@ export function App() {
   // publishing can refuse them (plan 5.1).
   const [unsavedEdits, setUnsavedEdits] = useState(0);
   const [contentUnsaved, setContentUnsaved] = useState(false);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [confirmDiscardDrafts, setConfirmDiscardDrafts] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState<{ root: string } | null>(null);
   const [draftResetVersion, setDraftResetVersion] = useState(0);
@@ -429,6 +430,7 @@ export function App() {
       }
       setConflict(null);
       if (isNewSite || !next.site) {
+        setVersionHistoryOpen(false);
         setEditingLayer('base');
         setInstallError(null);
         setAgentStream(INITIAL_AGENT_STREAM);
@@ -634,7 +636,9 @@ export function App() {
     }
   }, [refreshSitePages, site?.root]);
 
-  const modalBlockingPreview = Boolean(confirmOpen || confirmDiscardDrafts);
+  const modalBlockingPreview = Boolean(
+    confirmOpen || confirmDiscardDrafts || versionHistoryOpen,
+  );
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
   useEffect(() => {
@@ -1144,7 +1148,9 @@ export function App() {
           runs={agentRuns}
           onStageModeChange={setStageMode}
           onUndoRun={(id) => void undoRunById(id)}
-          onRefreshRuns={() => void refreshAgentRuns()}
+          onRefreshRuns={refreshAgentRuns}
+          versionHistoryOpen={versionHistoryOpen}
+          onVersionHistoryOpenChange={setVersionHistoryOpen}
           onOpen={openSite}
           onProjects={() => setView('projects')}
           onPublish={() => setView('publish')}
@@ -1366,6 +1372,7 @@ export function App() {
                   value={agentWidth}
                   min={AGENT_MIN}
                   max={AGENT_MAX}
+                  onSetWidth={setAgentWidth}
                   onReset={() => setAgentWidth(AGENT_DEFAULT)}
                   onResize={(delta) =>
                     setAgentWidth((width) =>
@@ -1413,6 +1420,7 @@ export function App() {
                       value={inspectorWidth}
                       min={INSPECTOR_MIN}
                       max={INSPECTOR_MAX}
+                      onSetWidth={setInspectorWidth}
                       onReset={() => setInspectorWidth(INSPECTOR_DEFAULT)}
                       onResize={(delta) =>
                         setInspectorWidth((width) =>

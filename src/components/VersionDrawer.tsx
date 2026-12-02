@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { History, Undo2 } from 'lucide-react';
 import { Button } from './ui/button';
 import {
@@ -14,6 +14,8 @@ type Props = {
   runs: CauldronRun[];
   onUndo: (id: string) => void;
   onRefresh: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 function formatAt(epochMs: number | undefined): string {
@@ -27,22 +29,27 @@ function formatAt(epochMs: number | undefined): string {
 }
 
 /**
- * Version history: every run that changed files is a version of the site,
+ * Version history: every finished run that changed files is a version of the site,
  * newest first. Maps Framer's Version History drawer onto Cauldron's runs.
  * A failed run is never listed as a version; it reads as a run, not a state.
  */
-export function VersionDrawer({ runs, onUndo, onRefresh }: Props) {
-  const [open, setOpen] = useState(false);
+export function VersionDrawer({
+  runs,
+  onUndo,
+  onRefresh,
+  open,
+  onOpenChange,
+}: Props) {
   useEffect(() => {
     if (open) onRefresh();
   }, [open, onRefresh]);
 
   const versions = runs.filter(
-    (run) => run.status !== 'running' && (run.files?.length ?? 0) > 0,
+    (run) => run.status === 'finished' && (run.files?.length ?? 0) > 0,
   );
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <Button
           variant="ghost"
@@ -71,15 +78,8 @@ export function VersionDrawer({ runs, onUndo, onRefresh }: Props) {
               <li key={run.id} className="version-item">
                 <div className="version-item-head">
                   <span className="version-at">{formatAt(run.startedAt)}</span>
-                  <span
-                    className={
-                      'version-status ' +
-                      (run.status === 'finished'
-                        ? 'version-status-ok'
-                        : 'version-status-failed')
-                    }
-                  >
-                    {run.status === 'finished' ? 'Saved' : 'Failed'}
+                  <span className="version-status version-status-ok">
+                    Saved
                   </span>
                 </div>
                 <p className="version-prompt">{run.prompt}</p>
