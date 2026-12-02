@@ -69,11 +69,11 @@ export function AgentPanel({
     composerRef.current?.focus();
   };
 
-  const { lines, running, activePrompt, message } = stream;
+  const { turns, lines, running, activePrompt, message } = stream;
 
   useEffect(() => {
     transcript.current?.scrollTo({ top: transcript.current.scrollHeight });
-  }, [lines, running]);
+  }, [turns.length, lines, running]);
 
   const send = async () => {
     if (!site || request.trim() === '' || running) return;
@@ -178,7 +178,10 @@ export function AgentPanel({
 
         {/* Existing Runs list rendered as conversational cards */}
         <div className="runs-section">
-          {runs.length === 0 && !running && !activePrompt ? (
+          {runs.length === 0 &&
+          turns.length === 0 &&
+          !running &&
+          !activePrompt ? (
             <div className="agent-welcome-card">
               <span className="welcome-sparkle">✳</span>
               <h4>Ask Cauldron’s Agent</h4>
@@ -382,6 +385,41 @@ export function AgentPanel({
             );
           })}
         </div>
+        {/* Completed exchanges, oldest first */}
+        {turns.map((turn, index) => (
+          <div key={`turn-${index}`} className="agent-turn">
+            <div className="chat-bubble-user">
+              <span className="bubble-avatar" aria-hidden="true">
+                👤
+              </span>
+              <div className="bubble-content">
+                <p>{turn.prompt}</p>
+              </div>
+            </div>
+            {turn.lines.length > 0 ? (
+              <div className="chat-bubble-agent">
+                <div className="agent-bubble-header">
+                  <span className="agent-avatar" aria-hidden="true">
+                    <SparkleIcon size={14} />
+                  </span>
+                  <strong>Finished</strong>
+                </div>
+                <div className="agent-transcript-lines">
+                  {turn.lines.map((line, lineIndex) => (
+                    <div
+                      key={`${lineIndex}-${line.kind}`}
+                      className={`agent-line line-${line.kind}`}
+                    >
+                      {line.kind === 'tool' ? '✓ ' : ''}
+                      {line.text}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ))}
+
         {/* Live / Active run output */}
         {activePrompt ? (
           <div className="chat-bubble-user">

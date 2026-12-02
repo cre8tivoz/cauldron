@@ -300,7 +300,9 @@ export function LibraryPanel({ site, onBack }: Props) {
               <ToggleGroup
                 type="single"
                 value={mobile ? 'phone' : 'desktop'}
-                onValueChange={(next) => setMobile(next === 'phone')}
+                onValueChange={(next) => {
+                  if (next) setMobile(next === 'phone');
+                }}
                 aria-label="Preview width"
               >
                 <ToggleGroupItem value="desktop">Desktop</ToggleGroupItem>

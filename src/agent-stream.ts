@@ -12,7 +12,14 @@ export type AgentStreamLine = {
   text: string;
 };
 
+export type AgentTurn = {
+  prompt: string;
+  lines: AgentStreamLine[];
+};
+
 export type AgentStreamState = {
+  /** Completed exchanges, oldest first. The live fields below hold the turn in flight. */
+  turns: AgentTurn[];
   lines: AgentStreamLine[];
   running: boolean;
   activePrompt: string | null;
@@ -20,6 +27,7 @@ export type AgentStreamState = {
 };
 
 export const INITIAL_AGENT_STREAM: AgentStreamState = {
+  turns: [],
   lines: [],
   running: false,
   activePrompt: null,
@@ -27,8 +35,12 @@ export const INITIAL_AGENT_STREAM: AgentStreamState = {
 };
 
 /** Resets live stream state when a new agent request starts. */
-export function beginAgentStream(promptText: string): AgentStreamState {
+export function beginAgentStream(
+  state: AgentStreamState,
+  promptText: string,
+): AgentStreamState {
   return {
+    turns: state.turns,
     lines: [],
     running: true,
     activePrompt: promptText,
@@ -94,8 +106,12 @@ export function finishAgentStream(
   state: AgentStreamState,
   note: string,
 ): AgentStreamState {
+  const turn: AgentTurn | null = state.activePrompt
+    ? { prompt: state.activePrompt, lines: state.lines }
+    : null;
   return {
     ...state,
+    turns: turn ? [...state.turns, turn] : state.turns,
     running: false,
     lines: [],
     activePrompt: null,
