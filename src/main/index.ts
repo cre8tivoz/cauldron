@@ -755,6 +755,27 @@ function keyProblem(error: unknown): { ok: false; problem: string } {
   };
 }
 
+/** The site check the outside-agent connection offers, so an agent can
+ *  verify its work through Cauldron's own renderer instead of launching a
+ *  browser that has no reason to exist on this machine. */
+async function mcpQualityRun(
+  payload: { pages?: string[] } | undefined,
+): Promise<unknown> {
+  if (!state.site)
+    return {
+      built: false,
+      findings: [],
+      measured: [],
+      buildLog: '',
+      builtAt: '',
+    };
+  return checkSite({
+    root: state.site.root,
+    direction: directionFor(state.site.root),
+    pages: payload?.pages ?? ['/'],
+  });
+}
+
 /** The local connection for outside agents, one per open site (plan 3.3). */
 async function startMcp(site: Site): Promise<void> {
   state.mcp?.close();
@@ -767,6 +788,7 @@ async function startMcp(site: Site): Promise<void> {
       run: (request) => sharedAction(request, true),
       readSelection: () => selectionView(),
       readDesign: () => designView(),
+      qualityRun: (payload) => mcpQualityRun(payload),
       record: (call) => recordMcpToolCall(call),
     });
     status(`Outside agents can connect on ${state.mcp.url}`);

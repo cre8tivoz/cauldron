@@ -2833,6 +2833,19 @@ test('27/28 & WDL-193: catalogue matches served MCP tools and includes bounded s
   }
 });
 
+test('83: the agent connection offers run_quality so agents do not launch a browser', () => {
+  if (mcpModule.error) return;
+  const tools = mcpModule.toolsFor('Catalogue Site');
+  const quality = tools.find((tool) => tool.name === 'run_quality');
+  assert.ok(quality, 'run_quality is not offered to agents');
+  assert.match(quality.description, /do not install or launch a browser/i);
+  assert.equal(
+    mcpModule.toRequest('run_quality', {}),
+    null,
+    'run_quality is answered directly by the connection, not routed as an action request',
+  );
+});
+
 test('27/28 readSource returns the exact bytes and hash of a page', () => {
   const bytes = '---\nconst x = "  keep  ";\n---\n<h1>  Hi  </h1>\n';
   fs.writeFileSync(sourceFile, bytes);
