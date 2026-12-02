@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LIBRARY_CATEGORIES, filterLibraryPieces } from '../library-filter';
+import {
+  LIBRARY_CATEGORIES,
+  filterLibraryPieces,
+  libraryCardAspect,
+} from '../library-filter';
 import { ChevronDownIcon } from './Icons';
+import { Button } from './ui/button';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { LibrarySpecimen } from './LibrarySpecimen';
 
 type Props = {
@@ -153,13 +159,9 @@ export function LibraryPanel({ site, onBack }: Props) {
             </div>
           </div>
 
-          <button
-            className="button back-to-site-btn"
-            type="button"
-            onClick={onBack}
-          >
+          <Button variant="ghost" size="sm" onClick={onBack}>
             ← Back to the site
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -200,9 +202,9 @@ export function LibraryPanel({ site, onBack }: Props) {
         </label>
 
         {lastRun ? (
-          <button
-            className="button quiet-pill-btn"
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={async () => {
               const result = await window.cauldron.undoRun(lastRun);
               setMessage(
@@ -215,7 +217,7 @@ export function LibraryPanel({ site, onBack }: Props) {
             }}
           >
             Undo library change
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -235,15 +237,32 @@ export function LibraryPanel({ site, onBack }: Props) {
             {displayPieces.length}{' '}
             {displayPieces.length === 1 ? 'component' : 'components'}
           </p>
-          <ul className="library-piece-list">
+          <ul className="library-card-grid">
             {displayPieces.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
+                  className="library-card"
+                  data-selected={item.id === piece?.id}
                   aria-pressed={item.id === piece?.id}
                   onClick={() => setSelected(item.id)}
                 >
-                  {item.name}
+                  <span
+                    className="library-card-frame"
+                    style={{ aspectRatio: libraryCardAspect(item.category) }}
+                  >
+                    <LibrarySpecimen
+                      html={item.previewHtml}
+                      title={`${item.name} preview`}
+                      width={640}
+                      height={400}
+                      passive
+                    />
+                  </span>
+                  <span className="library-card-meta">
+                    <span className="library-card-name">{item.name}</span>
+                    <span className="library-card-cat">{item.category}</span>
+                  </span>
                 </button>
               </li>
             ))}
@@ -258,55 +277,46 @@ export function LibraryPanel({ site, onBack }: Props) {
               </div>
               <div className="component-btn-group">
                 {replaceTag.trim() && (
-                  <button
-                    className="button replace-comp-btn"
+                  <Button
+                    variant="outline"
                     type="button"
                     onClick={() => void add(piece.id, piece.name, 'replace')}
                     disabled={!site || !pages.length || busy !== null}
                   >
                     Replace on page
-                  </button>
+                  </Button>
                 )}
-                <button
-                  className="button primary add-to-page-btn"
+                <Button
                   type="button"
                   onClick={() => void add(piece.id, piece.name)}
                   disabled={!site || !pages.length || busy !== null}
                 >
                   {busy === piece.id ? 'Adding…' : 'Add to page'}
-                </button>
+                </Button>
               </div>
             </header>
             <div className="library-specimen-toolbar">
               <span>Shown in {piece.directionName}</span>
-              <div
-                className="library-viewport"
-                role="group"
+              <ToggleGroup
+                type="single"
+                value={mobile ? 'phone' : 'desktop'}
+                onValueChange={(next) => {
+                  if (next) setMobile(next === 'phone');
+                }}
                 aria-label="Preview width"
               >
-                <button
-                  type="button"
-                  aria-pressed={!mobile}
-                  onClick={() => setMobile(false)}
+                <ToggleGroupItem value="desktop">Desktop</ToggleGroupItem>
+                <ToggleGroupItem value="phone">Phone</ToggleGroupItem>
+              </ToggleGroup>
+              {piece.id === 'heading-reveal' && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setReplay((value) => value + 1)}
                 >
-                  Desktop
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mobile}
-                  onClick={() => setMobile(true)}
-                >
-                  Phone
-                </button>
-                {piece.id === 'heading-reveal' && (
-                  <button
-                    type="button"
-                    onClick={() => setReplay((value) => value + 1)}
-                  >
-                    Replay reveal
-                  </button>
-                )}
-              </div>
+                  Replay reveal
+                </Button>
+              )}
             </div>
             <div
               className={`library-canvas${mobile ? ' library-canvas-phone' : ''}`}

@@ -7,6 +7,8 @@ import {
   minimumStageWidth,
 } from '../preview-compare';
 import { PlusIcon, ReloadIcon } from './Icons';
+import { Button } from './ui/button';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { normalizeSiteRoute } from '../status-bar';
 
 type Props = {
@@ -183,28 +185,21 @@ export function PreviewStage({
             </div>
 
             <div className="stage-toolbar-center">
-              <div
-                className="stage-viewport-switch"
-                role="group"
+              <ToggleGroup
+                type="single"
+                value={viewport}
+                onValueChange={(next) => {
+                  if (next) onViewportChange(next as PreviewViewport);
+                }}
+                disabled={compare}
                 aria-label="Preview width"
               >
                 {PREVIEW_VIEWPORTS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={
-                      viewport === preset.id
-                        ? 'stage-viewport-btn active'
-                        : 'stage-viewport-btn'
-                    }
-                    aria-pressed={viewport === preset.id}
-                    disabled={compare}
-                    onClick={() => onViewportChange(preset.id)}
-                  >
+                  <ToggleGroupItem key={preset.id} value={preset.id}>
                     {preset.label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
               <button
                 type="button"
                 className={
@@ -260,20 +255,17 @@ export function PreviewStage({
                 onChange={(event) => setPageTitle(event.target.value)}
                 aria-label="Page title"
               />
-              <button
-                className="button primary"
-                type="submit"
-                disabled={pagePath.trim() === ''}
-              >
+              <Button type="submit" disabled={pagePath.trim() === ''}>
                 Add page
-              </button>
-              <button
-                className="button quiet"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 type="button"
                 onClick={() => setMakingPage(false)}
               >
                 Cancel
-              </button>
+              </Button>
             </form>
           ) : null}
         </>
@@ -291,9 +283,9 @@ export function PreviewStage({
                 : 'Open an Astro folder to begin.'}
             </p>
             {!site ? (
-              <button className="button primary" type="button" onClick={onOpen}>
+              <Button type="button" onClick={onOpen}>
                 Open site
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}

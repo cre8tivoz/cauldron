@@ -3812,7 +3812,10 @@ test('WDL-213 & WDL-251 mergeDraftsList, removeDraftKeys, and planBatchDraftRest
 
 test('WDL-212 agent stream reducer preserves progress across events', () => {
   assert.ok(agentStream);
-  let state = agentStream.beginAgentStream('Fix button contrast');
+  let state = agentStream.beginAgentStream(
+    agentStream.INITIAL_AGENT_STREAM,
+    'Fix button contrast',
+  );
   assert.equal(state.running, true);
   assert.equal(state.activePrompt, 'Fix button contrast');
   assert.deepEqual(state.lines, []);
@@ -3856,14 +3859,14 @@ test('WDL-212 agent stream reducer preserves progress across events', () => {
   assert.equal(finished.message, 'Updated 1 file.');
 
   const errored = agentStream.applyAgentStreamEvent(
-    agentStream.beginAgentStream('Retry'),
+    agentStream.beginAgentStream(agentStream.INITIAL_AGENT_STREAM, 'Retry'),
     { type: 'error', text: 'Process exited' },
   );
   assert.equal(errored.running, false);
   assert.deepEqual(errored.lines, [{ kind: 'error', text: 'Process exited' }]);
 
   const failedStart = agentStream.failAgentStream(
-    agentStream.beginAgentStream('Bad'),
+    agentStream.beginAgentStream(agentStream.INITIAL_AGENT_STREAM, 'Bad'),
     'No tool found.',
   );
   assert.equal(failedStart.running, false);

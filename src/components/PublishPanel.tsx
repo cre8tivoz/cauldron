@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GitBranchIcon } from './Icons';
+import { Button } from './ui/button';
 
 type Props = {
   site: CauldronSite | null;
@@ -194,72 +195,39 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
       </p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <button
-          type="button"
-          className="button"
+        <Button
+          variant="outline"
           disabled={exporting || deploying}
           onClick={handleExportStatic}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            fontSize: 12,
-          }}
         >
           {exporting ? 'Building dist/…' : 'Build Static Site (dist/)'}
-        </button>
-        <button
-          type="button"
-          className="button primary"
+        </Button>
+        <Button
           disabled={exporting || deploying}
           onClick={() => void handleDeployHost('cloudflare')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            fontSize: 12,
-          }}
         >
           {deployingHost === 'cloudflare'
             ? 'Deploying to Cloudflare…'
             : 'Deploy to Cloudflare Pages'}
-        </button>
-        <button
-          type="button"
-          className="button"
+        </Button>
+        <Button
+          variant="outline"
           disabled={exporting || deploying}
           onClick={() => void handleDeployHost('vercel')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            fontSize: 12,
-          }}
         >
           {deployingHost === 'vercel'
             ? 'Deploying to Vercel…'
             : 'Deploy to Vercel'}
-        </button>
-        <button
-          type="button"
-          className="button"
+        </Button>
+        <Button
+          variant="outline"
           disabled={exporting || deploying}
           onClick={() => void handleDeployHost('github')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            fontSize: 12,
-          }}
         >
           {deployingHost === 'github'
             ? 'Deploying to GitHub Pages…'
             : 'Deploy to GitHub Pages'}
-        </button>
+        </Button>
       </div>
 
       {deployResult && (
@@ -364,13 +332,9 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
             you ask.
           </span>
         </div>
-        <button
-          className="button back-to-site-btn"
-          type="button"
-          onClick={onBack}
-        >
+        <Button variant="ghost" size="sm" onClick={onBack}>
           ← Back to the site
-        </button>
+        </Button>
       </div>
 
       {!site ? (
@@ -495,27 +459,24 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
                 />
 
                 <div className="commit-actions-row">
-                  <button
-                    className="button commit-local-btn"
-                    type="button"
+                  <Button
+                    variant="outline"
                     disabled={
                       busy || unsavedBuffers > 0 || message.trim() === ''
                     }
                     onClick={() => void send(false)}
                   >
                     Commit
-                  </button>
+                  </Button>
 
-                  <button
-                    className="button primary commit-push-btn"
-                    type="button"
+                  <Button
                     disabled={
                       busy || unsavedBuffers > 0 || message.trim() === ''
                     }
                     onClick={() => void send(true)}
                   >
                     Commit and push
-                  </button>
+                  </Button>
                 </div>
 
                 <p className="commit-caption-text">
@@ -531,14 +492,12 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
                 </p>
                 <div className="commit-actions-row">
                   {state.hasRemote ? (
-                    <button
-                      className="button primary commit-push-btn"
-                      type="button"
+                    <Button
                       disabled={busy || unsavedBuffers > 0}
                       onClick={() => void send(true)}
                     >
                       Upload commits
-                    </button>
+                    </Button>
                   ) : (
                     <p className="hint">
                       Add a remote in Git before uploading.

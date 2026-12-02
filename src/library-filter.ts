@@ -25,6 +25,26 @@ export const FEATURED_IDS = [
   'pricing-ticket',
 ] as const;
 
+/**
+ * Card aspect ratio by category: sections need room to read, strips stay
+ * short, squares tile. Used by the library grid so a category's cards share
+ * one frame shape.
+ */
+export function libraryCardAspect(category: string): string {
+  switch (category) {
+    case 'Navigation':
+    case 'Buttons':
+    case 'Text effects':
+      return '5 / 1';
+    case 'Backgrounds':
+    case 'Cards':
+    case 'Galleries':
+      return '1 / 1';
+    default:
+      return '16 / 10';
+  }
+}
+
 export function filterLibraryPieces<
   T extends {
     id: string;

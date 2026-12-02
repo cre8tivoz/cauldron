@@ -290,7 +290,7 @@ export function App() {
       if (!promptText) return { ok: false, problem: 'Enter a request first.' };
       setAgentTool(selectedTool);
       setAgentCollapsed(false);
-      setAgentStream(beginAgentStream(promptText));
+      setAgentStream((current) => beginAgentStream(current, promptText));
       try {
         const result = await window.cauldron.agentSend({
           tool: selectedTool,

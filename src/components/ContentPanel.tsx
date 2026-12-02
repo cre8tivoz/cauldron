@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon } from './Icons';
+import { Button } from './ui/button';
 import { contentDraftValue } from '../draft-restore';
 
 type Props = {
@@ -203,13 +204,9 @@ export function ContentPanel({
             Forms built from this site's own content definitions.
           </span>
         </div>
-        <button
-          className="button back-to-site-btn"
-          type="button"
-          onClick={onBack}
-        >
+        <Button variant="ghost" size="sm" onClick={onBack}>
           ← Back to the site
-        </button>
+        </Button>
       </div>
 
       {!site ? <p className="hint">Open a site first.</p> : null}
@@ -231,20 +228,10 @@ export function ContentPanel({
           <strong>Changed on disk.</strong> This entry changed since the form
           was opened. Nothing was overwritten.
           <div className="notice-actions">
-            <button
-              className="button primary"
-              type="button"
-              onClick={() => void save(conflict, true)}
-            >
-              Keep mine
-            </button>
-            <button
-              className="button"
-              type="button"
-              onClick={() => void useDisk()}
-            >
+            <Button onClick={() => void save(conflict, true)}>Keep mine</Button>
+            <Button variant="outline" onClick={() => void useDisk()}>
               Use the disk version
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -348,13 +335,9 @@ export function ContentPanel({
                     aria-label="Entry text"
                   />
                   <div className="notice-actions" style={{ marginTop: 12 }}>
-                    <button
-                      className="button primary"
-                      type="button"
-                      onClick={() => void save({ text: asText })}
-                    >
+                    <Button onClick={() => void save({ text: asText })}>
                       Save the text
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -432,17 +415,16 @@ export function ContentPanel({
                         {/* Column 3: Save Button */}
                         <div className="field-row-action">
                           {plainTextOnly ? (
-                            <button
-                              className="button content-save-pill-btn"
-                              type="button"
+                            <Button
+                              variant="outline"
+                              size="sm"
                               onClick={() => setAsText(entry.text)}
                             >
                               Edit as plain text
-                            </button>
+                            </Button>
                           ) : (
-                            <button
-                              className="button primary content-save-pill-btn"
-                              type="button"
+                            <Button
+                              size="sm"
                               onClick={() =>
                                 void save({
                                   field: field.name,
@@ -451,7 +433,7 @@ export function ContentPanel({
                               }
                             >
                               Save {field.name}
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
