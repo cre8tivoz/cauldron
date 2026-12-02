@@ -794,18 +794,23 @@ window.addEventListener('DOMContentLoaded', () => {
     'keydown',
     (event) => {
       if (!event.isTrusted) return;
-      if (activeDrag && event.key === 'Escape') {
-        event.preventDefault();
-        cancelCanvasDrag();
+      if (event.key === 'Escape') {
+        if (activeDrag) {
+          event.preventDefault();
+          cancelCanvasDrag();
+        } else if (editingEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          finishInlineEdit(false);
+        } else if (!event.repeat) {
+          ipcRenderer.send('preview:report', {
+            kind: 'exit-preview',
+            payload: null,
+          });
+        }
         return;
       }
       if (!editingEl) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        finishInlineEdit(false);
-        return;
-      }
       const isSingleLine = SINGLE_LINE_TAGS.has(
         editingEl.tagName.toLowerCase(),
       );

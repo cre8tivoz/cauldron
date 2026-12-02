@@ -3133,11 +3133,15 @@ function registerPreviewIpc(): void {
       } catch {
         return;
       }
+      if (report.kind === 'exit-preview') {
+        send('cauldron:exit-preview', null);
+        return;
+      }
       if (report.kind === 'pick') {
         handlePick(report.payload);
         return;
       }
-      // Compare frames only report click-to-select picks.
+      // Compare frames only report click-to-select picks for editing.
       if (!isMainPreview) return;
       if (report.kind === 'height') {
         send('cauldron:preview-height', report.payload);

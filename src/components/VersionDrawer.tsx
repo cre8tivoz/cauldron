@@ -74,31 +74,43 @@ export function VersionDrawer({
           </p>
         ) : (
           <ol className="version-list" reversed>
-            {versions.map((run) => (
-              <li key={run.id} className="version-item">
-                <div className="version-item-head">
-                  <span className="version-at">{formatAt(run.startedAt)}</span>
-                  <span className="version-status version-status-ok">
-                    Saved
-                  </span>
-                </div>
-                <p className="version-prompt">{run.prompt}</p>
-                <p className="version-files">
-                  {(run.files?.length ?? 0) === 1
-                    ? '1 file'
-                    : `${run.files?.length ?? 0} files`}
-                  {' · '}
-                  {run.tool}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onUndo(run.id)}
-                >
-                  <Undo2 size={13} /> Undo this change
-                </Button>
-              </li>
-            ))}
+            {versions.map((run) => {
+              const undone = run.note.includes('Undone.');
+              return (
+                <li key={run.id} className="version-item">
+                  <div className="version-item-head">
+                    <span className="version-at">
+                      {formatAt(run.startedAt)}
+                    </span>
+                    <span
+                      className={
+                        undone
+                          ? 'version-status'
+                          : 'version-status version-status-ok'
+                      }
+                    >
+                      {undone ? 'Undone' : 'Saved'}
+                    </span>
+                  </div>
+                  <p className="version-prompt">{run.prompt}</p>
+                  <p className="version-files">
+                    {(run.files?.length ?? 0) === 1
+                      ? '1 file'
+                      : `${run.files?.length ?? 0} files`}
+                    {' · '}
+                    {run.tool}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={undone || run.undoAvailable === false}
+                    onClick={() => onUndo(run.id)}
+                  >
+                    <Undo2 size={13} /> Undo this change
+                  </Button>
+                </li>
+              );
+            })}
           </ol>
         )}
       </DialogContent>

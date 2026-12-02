@@ -247,8 +247,14 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setStageMode('edit');
     };
+    const offPreviewEscape = window.cauldron.on('cauldron:exit-preview', () =>
+      setStageMode('edit'),
+    );
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      offPreviewEscape();
+    };
   }, [stageMode]);
 
   const undoRunById = useCallback(
@@ -1345,11 +1351,15 @@ export function App() {
           </div>
         ) : view === 'quality' || view === 'build' ? (
           <div className="panes">
-            {agentCollapsed || stageMode === 'preview' ? null : (
+            {agentCollapsed ? null : (
               <>
                 <div
                   className="agent-pane"
-                  style={{ width: agentWidth, flex: `0 0 ${agentWidth}px` }}
+                  style={{
+                    display: stageMode === 'preview' ? 'none' : undefined,
+                    width: agentWidth,
+                    flex: `0 0 ${agentWidth}px`,
+                  }}
                 >
                   <AgentPanel
                     site={site}
@@ -1367,19 +1377,21 @@ export function App() {
                     onInstallMissingPackages={installMissingPackages}
                   />
                 </div>
-                <Splitter
-                  label="Resize agent column"
-                  value={agentWidth}
-                  min={AGENT_MIN}
-                  max={AGENT_MAX}
-                  onSetWidth={setAgentWidth}
-                  onReset={() => setAgentWidth(AGENT_DEFAULT)}
-                  onResize={(delta) =>
-                    setAgentWidth((width) =>
-                      Math.min(AGENT_MAX, Math.max(AGENT_MIN, width + delta)),
-                    )
-                  }
-                />
+                {stageMode === 'edit' ? (
+                  <Splitter
+                    label="Resize agent column"
+                    value={agentWidth}
+                    min={AGENT_MIN}
+                    max={AGENT_MAX}
+                    onSetWidth={setAgentWidth}
+                    onReset={() => setAgentWidth(AGENT_DEFAULT)}
+                    onResize={(delta) =>
+                      setAgentWidth((width) =>
+                        Math.min(AGENT_MAX, Math.max(AGENT_MIN, width + delta)),
+                      )
+                    }
+                  />
+                ) : null}
               </>
             )}
 
