@@ -16,6 +16,7 @@ export function readFile(file: string): { text: string; hash: string } {
 export function writeFileAtomic(
   file: string,
   content: string | Uint8Array,
+  options?: { mode?: number },
 ): string {
   const dir = path.dirname(file);
   const base = path.basename(file);
@@ -27,9 +28,16 @@ export function writeFileAtomic(
     );
     try {
       if (typeof content === 'string') {
-        fs.writeFileSync(candidate, content, { encoding: 'utf8', flag: 'wx' });
+        fs.writeFileSync(candidate, content, {
+          encoding: 'utf8',
+          flag: 'wx',
+          ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+        });
       } else {
-        fs.writeFileSync(candidate, content, { flag: 'wx' });
+        fs.writeFileSync(candidate, content, {
+          flag: 'wx',
+          ...(options?.mode !== undefined ? { mode: options.mode } : {}),
+        });
       }
       temp = candidate;
       break;

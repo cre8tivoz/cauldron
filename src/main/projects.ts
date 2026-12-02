@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DIRECTIONS, writeDirection } from './directions';
+import { writeFileAtomic } from './files';
 import { resolveToolPath } from './runtime';
 import {
   getTemplateFiles,
@@ -69,10 +70,8 @@ export function loadRecents(storePath: string): RecentLibrary {
 }
 
 function saveRecents(storePath: string, projects: RecentProject[]): void {
-  const temp = `${storePath}.cauldron-tmp`;
   fs.mkdirSync(path.dirname(storePath), { recursive: true });
-  fs.writeFileSync(temp, JSON.stringify(projects, null, 2));
-  fs.renameSync(temp, storePath);
+  writeFileAtomic(storePath, JSON.stringify(projects, null, 2));
 }
 
 /** The canonical, symlink-resolved form used to dedupe the same folder. */

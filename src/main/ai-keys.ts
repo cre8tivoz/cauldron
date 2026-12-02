@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './files';
 
 /**
  * Bring your own AI key (WDL-243): which provider and model the built-in chat
@@ -180,7 +181,5 @@ export class KeyStore {
 }
 
 function writeAtomic(file: string, data: string | Buffer): void {
-  const temp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, data, { mode: 0o600 });
-  fs.renameSync(temp, file);
+  writeFileAtomic(file, data, { mode: 0o600 });
 }
