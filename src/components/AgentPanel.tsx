@@ -12,6 +12,7 @@ import {
   WarningTriangleIcon,
 } from './Icons';
 import { AiKeySettings } from './AiKeySettings';
+import { Button } from './ui/button';
 
 type Props = {
   site: CauldronSite | null;
@@ -175,44 +176,6 @@ export function AgentPanel({
           </div>
         ) : null}
 
-        {/* Live / Active run output */}
-        {activePrompt ? (
-          <div className="chat-bubble-user">
-            <span className="bubble-avatar" aria-hidden="true">
-              👤
-            </span>
-            <div className="bubble-content">
-              <p>{activePrompt}</p>
-            </div>
-          </div>
-        ) : null}
-
-        {running || lines.length > 0 ? (
-          <div className="chat-bubble-agent">
-            <div className="agent-bubble-header">
-              <span className="agent-avatar" aria-hidden="true">
-                <SparkleIcon size={14} />
-              </span>
-              <strong>{AGENT_TOOL_LABELS[tool] || 'Agent'}</strong>
-              <span className="agent-state-pill">
-                {running ? 'Thinking…' : 'Finished'}
-              </span>
-            </div>
-
-            <div className="agent-transcript-lines">
-              {lines.map((line, index) => (
-                <div
-                  key={`${index}-${line.kind}`}
-                  className={`agent-line line-${line.kind}`}
-                >
-                  {line.kind === 'tool' ? '✓ ' : ''}
-                  {line.text}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
         {/* Existing Runs list rendered as conversational cards */}
         <div className="runs-section">
           {runs.length === 0 && !running && !activePrompt ? (
@@ -231,14 +194,15 @@ export function AgentPanel({
                   aria-label="Suggested prompts"
                 >
                   {AGENT_STARTER_PROMPTS.map((suggestion) => (
-                    <button
+                    <Button
                       key={suggestion}
-                      type="button"
-                      className="agent-starter-chip"
+                      variant="outline"
+                      size="sm"
+                      className="justify-start"
                       onClick={() => prefillPrompt(suggestion)}
                     >
                       {suggestion}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : null}
@@ -418,6 +382,43 @@ export function AgentPanel({
             );
           })}
         </div>
+        {/* Live / Active run output */}
+        {activePrompt ? (
+          <div className="chat-bubble-user">
+            <span className="bubble-avatar" aria-hidden="true">
+              👤
+            </span>
+            <div className="bubble-content">
+              <p>{activePrompt}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {running || lines.length > 0 ? (
+          <div className="chat-bubble-agent">
+            <div className="agent-bubble-header">
+              <span className="agent-avatar" aria-hidden="true">
+                <SparkleIcon size={14} />
+              </span>
+              <strong>{AGENT_TOOL_LABELS[tool] || 'Agent'}</strong>
+              <span className="agent-state-pill">
+                {running ? 'Thinking…' : 'Finished'}
+              </span>
+            </div>
+
+            <div className="agent-transcript-lines">
+              {lines.map((line, index) => (
+                <div
+                  key={`${index}-${line.kind}`}
+                  className={`agent-line line-${line.kind}`}
+                >
+                  {line.kind === 'tool' ? '✓ ' : ''}
+                  {line.text}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* 3. Docked Bottom Composer */}
@@ -451,24 +452,22 @@ export function AgentPanel({
 
         <div className="composer-actions-bar">
           {running ? (
-            <button
-              className="button cancel-btn"
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void window.cauldron.agentCancel()}
             >
               Cancel
-            </button>
+            </Button>
           ) : null}
           <span className="spacer" />
-          <button
-            className="button primary agent-send-btn"
-            type="button"
+          <Button
             onClick={() => void send()}
             disabled={!direction || running || request.trim() === ''}
           >
-            <span>➤</span>
+            <span aria-hidden="true">➤</span>
             <span>{running ? 'Working…' : 'Send to agent'}</span>
-          </button>
+          </Button>
         </div>
       </div>
     </div>

@@ -97,6 +97,8 @@ export function finishAgentStream(
   return {
     ...state,
     running: false,
+    lines: [],
+    activePrompt: null,
     message: note,
   };
 }

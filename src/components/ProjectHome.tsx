@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LibrarySpecimen } from './LibrarySpecimen';
 import { CloseIcon, PlusIcon } from './Icons';
+import { Button } from './ui/button';
 
 type Props = {
   busy: boolean;
@@ -523,14 +524,13 @@ export function ProjectHome({
           aria-label="Location for the new project folder"
           onChange={(event) => setParent(event.target.value)}
         />
-        <button
-          className="button"
-          type="button"
+        <Button
+          variant="outline"
           disabled={!canFormEdit}
           onClick={() => void browseParent()}
         >
           Browse…
-        </button>
+        </Button>
       </div>
       <div
         style={{
@@ -608,22 +608,17 @@ export function ProjectHome({
         globally).
       </p>
       <div className="home-dialog-actions">
-        <button
-          className="button primary"
-          type="button"
-          disabled={!canCreate}
-          onClick={() => void create()}
-        >
+        <Button disabled={!canCreate} onClick={() => void create()}>
           {creating ? 'Creating…' : 'Create and prepare'}
-        </button>
+        </Button>
         {hasRecents ? (
-          <button
-            className="button quiet"
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setNewDialogOpen(false)}
           >
             Cancel
-          </button>
+          </Button>
         ) : null}
       </div>
     </>
@@ -658,14 +653,13 @@ export function ProjectHome({
           aria-label="Path of the existing project folder"
           onChange={(event) => setExistingPath(event.target.value)}
         />
-        <button
-          className="button"
-          type="button"
+        <Button
+          variant="outline"
           disabled={!canFormEdit || existingPath.trim() === ''}
           onClick={() => void open(existingPath.trim())}
         >
           Open by path
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -675,15 +669,14 @@ export function ProjectHome({
       <h2 style={{ fontSize: 14, margin: '0 0 10px' }}>
         Your projects
         {!hasRecents ? (
-          <button
-            className="button"
-            type="button"
-            style={{ marginLeft: 12 }}
+          <Button
+            variant="outline"
+            className="ml-3"
             onClick={onOpenExisting}
             disabled={busy}
           >
             Open existing project…
-          </button>
+          </Button>
         ) : null}
       </h2>
       {recents.length === 0 ? (
@@ -726,35 +719,32 @@ export function ProjectHome({
                 <div className="project-card-actions">
                   {!recent.missing ? (
                     <>
-                      <button
-                        className="button primary"
-                        type="button"
+                      <Button
                         disabled={busy || busyRoot === recent.path}
                         onClick={() => void open(recent.path)}
                       >
                         {busyRoot === recent.path ? 'Opening…' : 'Open'}
-                      </button>
+                      </Button>
                       {!recent.prepared ? (
-                        <button
-                          className="button"
-                          type="button"
+                        <Button
+                          variant="outline"
                           disabled={
                             busy || busyRoot === recent.path || !!prepare
                           }
                           onClick={() => void installFor(recent.path, true)}
                         >
                           Install dependencies
-                        </button>
+                        </Button>
                       ) : null}
                     </>
                   ) : null}
-                  <button
-                    className="button quiet"
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => void remove(recent.path)}
                   >
                     Remove from list
-                  </button>
+                  </Button>
                 </div>
               </div>
             </li>
@@ -784,9 +774,7 @@ export function ProjectHome({
             >
               Open existing project…
             </button>
-            <button
-              className="button primary"
-              type="button"
+            <Button
               disabled={!canFormEdit}
               onClick={() => {
                 setFormProblem(null);
@@ -795,7 +783,7 @@ export function ProjectHome({
             >
               <PlusIcon size={14} />
               <span>New project</span>
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
@@ -850,9 +838,7 @@ export function ProjectHome({
             </div>
           ) : null}
           <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              className="button primary"
-              type="button"
+            <Button
               disabled={busy || busyRoot === pendingExisting.root || !!prepare}
               onClick={() => {
                 const root = pendingExisting.root;
@@ -863,14 +849,10 @@ export function ProjectHome({
               {busyRoot === pendingExisting.root
                 ? 'Starting…'
                 : 'Install dependencies and open'}
-            </button>
-            <button
-              className="button"
-              type="button"
-              onClick={onDismissExisting}
-            >
+            </Button>
+            <Button variant="outline" onClick={onDismissExisting}>
               Cancel
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -905,17 +887,11 @@ export function ProjectHome({
             {prepare.lines.slice(-12).join('\n') || 'Starting…'}
           </pre>
           {!prepare.done ? (
-            <button
-              className="button"
-              type="button"
-              onClick={() => void cancelPrepare()}
-            >
+            <Button variant="outline" onClick={() => void cancelPrepare()}>
               Cancel install
-            </button>
+            </Button>
           ) : prepare.ok ? (
-            <button
-              className="button primary"
-              type="button"
+            <Button
               onClick={() => {
                 const root = prepare.root;
                 setPrepare(null);
@@ -923,12 +899,11 @@ export function ProjectHome({
               }}
             >
               Open project
-            </button>
+            </Button>
           ) : (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                className="button"
-                type="button"
+              <Button
+                variant="outline"
                 onClick={() => {
                   const problem = prepare.problem;
                   setPrepare(null);
@@ -939,10 +914,8 @@ export function ProjectHome({
                 }}
               >
                 Dismiss
-              </button>
-              <button
-                className="button primary"
-                type="button"
+              </Button>
+              <Button
                 onClick={() => {
                   const root = prepare.root;
                   const thenOpen = prepare.thenOpen;
@@ -951,7 +924,7 @@ export function ProjectHome({
                 }}
               >
                 Try again
-              </button>
+              </Button>
             </div>
           )}
         </section>
@@ -975,14 +948,14 @@ export function ProjectHome({
               >
                 New Astro project
               </h1>
-              <button
-                type="button"
-                className="button quiet icon-btn"
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Close new project dialog"
                 onClick={() => setNewDialogOpen(false)}
               >
                 <CloseIcon size={14} />
-              </button>
+              </Button>
             </div>
             <div className="cauldron-dialog-body">{newProjectFormBody}</div>
           </dialog>
