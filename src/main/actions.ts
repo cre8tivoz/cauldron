@@ -1,6 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { ensureTokensImport, inlineLibraryPiece } from './library';
+import {
+  ensureTokensImport,
+  findLibraryReplacement,
+  inlineLibraryPiece,
+} from './library';
 import { toolsFor } from './mcp';
 import {
   cloneResponsiveIdsInMarkup,
@@ -321,6 +325,7 @@ export function readPageOutline(root: string, page: string): ActionResult {
 export type PageSection = {
   index: number;
   tag: string;
+  libraryReplaceable?: boolean;
   name: string;
   anchorId: string | null;
   line: number;
@@ -329,6 +334,7 @@ export type PageSection = {
 };
 
 type InternalSectionBlock = PageSection & {
+  selfClosing: boolean;
   start: number;
   end: number;
 };
@@ -587,6 +593,7 @@ function findSectionBlocks(text: string): InternalSectionBlock[] {
       line,
       column,
       preview,
+      selfClosing: tag.selfClosing,
       start: blockStart,
       end: blockEnd,
     });
@@ -606,7 +613,18 @@ export function readPageSections(
 
   const text = fs.readFileSync(file, 'utf8');
   const blocks = findSectionBlocks(text).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start, end, selfClosing, ...section }) => {
+      const match = selfClosing
+        ? findLibraryReplacement(text, section.tag)
+        : null;
+      return {
+        ...section,
+        // The replacement action targets the first matching tag, so never
+        // offer another occurrence or a match outside this section.
+        libraryReplaceable:
+          match?.index === start && match[0].length === end - start,
+      };
+    },
   );
   return {
     ok: true,
@@ -657,7 +675,7 @@ export function reorderPageSections(
   writeFileAtomic(file, newText);
 
   const updated = findSectionBlocks(newText).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start: _s, end: _e, selfClosing: _c, ...rest }) => rest,
   );
   return {
     ok: true,
@@ -692,7 +710,7 @@ export function deletePageSection(
   writeFileAtomic(file, newText);
 
   const updated = findSectionBlocks(newText).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start: _s, end: _e, selfClosing: _c, ...rest }) => rest,
   );
   return {
     ok: true,
@@ -757,7 +775,7 @@ export function setPageSectionAnchor(
   writeFileAtomic(file, newText);
 
   const updated = findSectionBlocks(newText).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start: _s, end: _e, selfClosing: _c, ...rest }) => rest,
   );
   return {
     ok: true,
@@ -796,7 +814,7 @@ export function duplicatePageSection(
   writeFileAtomic(file, newText);
 
   const updated = findSectionBlocks(newText).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start: _s, end: _e, selfClosing: _c, ...rest }) => rest,
   );
   return {
     ok: true,
@@ -887,7 +905,7 @@ export function insertPageSection(
   writeFileAtomic(file, newText);
 
   const updated = findSectionBlocks(newText).map(
-    ({ start: _s, end: _e, ...rest }) => rest,
+    ({ start: _s, end: _e, selfClosing: _c, ...rest }) => rest,
   );
   return {
     ok: true,

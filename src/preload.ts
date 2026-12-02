@@ -32,6 +32,7 @@ const EVENTS = [
   'cauldron:selection',
   'cauldron:history',
   'cauldron:preview-height',
+  'cauldron:exit-preview',
   'cauldron:drafts',
   'cauldron:agent-event',
   'cauldron:agent-done',

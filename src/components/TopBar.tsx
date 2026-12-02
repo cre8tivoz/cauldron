@@ -1,19 +1,22 @@
+import { PublishingIcon, SelectIcon } from './Icons';
 import {
-  ChevronDownIcon,
-  OpenSiteIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  PublishingIcon,
-  RedoIcon,
-  SelectIcon,
-  UndoIcon,
-} from './Icons';
+  ChevronDown,
+  ExternalLink,
+  PanelLeft,
+  PanelRight,
+  Redo2,
+  Undo2,
+} from 'lucide-react';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from './ui/tooltip';
+import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { VersionDrawer } from './VersionDrawer';
 
 export type WorkspaceView =
   | 'projects'
@@ -25,6 +28,8 @@ export type WorkspaceView =
   | 'quality'
   | 'publish';
 
+export type StageMode = 'edit' | 'preview';
+
 type Props = {
   site: CauldronSite | null;
   view: WorkspaceView;
@@ -34,6 +39,13 @@ type Props = {
   canRedo: boolean;
   agentCollapsed: boolean;
   inspectorCollapsed: boolean;
+  stageMode: StageMode;
+  runs: CauldronRun[];
+  onStageModeChange: (mode: StageMode) => void;
+  onUndoRun: (id: string) => void;
+  onRefreshRuns: () => void;
+  versionHistoryOpen: boolean;
+  onVersionHistoryOpenChange: (open: boolean) => void;
   onOpen: () => void;
   onProjects: () => void;
   onPublish: () => void;
@@ -53,6 +65,13 @@ export function TopBar({
   canRedo,
   agentCollapsed,
   inspectorCollapsed,
+  stageMode,
+  runs,
+  onStageModeChange,
+  onUndoRun,
+  onRefreshRuns,
+  versionHistoryOpen,
+  onVersionHistoryOpenChange,
   onOpen,
   onProjects,
   onPublish,
@@ -64,6 +83,7 @@ export function TopBar({
 }: Props) {
   const showAgentToggle = view === 'build' || view === 'quality';
   const showInspectorToggle = view === 'build';
+  const showStageModes = view === 'build' || view === 'quality';
 
   return (
     <header className="topbar" aria-label="Application toolbar">
@@ -75,7 +95,7 @@ export function TopBar({
           title="Switch project"
         >
           <span className="site-name">{site ? site.name : 'No site open'}</span>
-          <ChevronDownIcon size={12} />
+          <ChevronDown size={12} />
         </button>
 
         {site ? (
@@ -95,20 +115,24 @@ export function TopBar({
             aria-label="Workspace panels"
           >
             {showAgentToggle ? (
-              <button
-                className="button quiet panel-toggle-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="panel-toggle-btn"
                 type="button"
                 onClick={onToggleAgent}
                 aria-pressed={!agentCollapsed}
                 title={agentCollapsed ? 'Show Agent panel' : 'Hide Agent panel'}
               >
-                <PanelLeftIcon size={14} />
+                <PanelLeft size={14} />
                 <span>Agent</span>
-              </button>
+              </Button>
             ) : null}
             {showInspectorToggle ? (
-              <button
-                className="button quiet panel-toggle-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="panel-toggle-btn"
                 type="button"
                 onClick={onToggleInspector}
                 aria-pressed={!inspectorCollapsed}
@@ -118,11 +142,35 @@ export function TopBar({
                     : 'Hide Element panel'
                 }
               >
-                <PanelRightIcon size={14} />
+                <PanelRight size={14} />
                 <span>Element</span>
-              </button>
+              </Button>
             ) : null}
           </div>
+        ) : null}
+
+        {showStageModes && site ? (
+          <ToggleGroup
+            type="single"
+            value={stageMode}
+            onValueChange={(next) => {
+              if (next) onStageModeChange(next as StageMode);
+            }}
+            aria-label="Stage mode"
+          >
+            <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
+            <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+          </ToggleGroup>
+        ) : null}
+
+        {site ? (
+          <VersionDrawer
+            runs={runs}
+            onUndo={onUndoRun}
+            onRefresh={onRefreshRuns}
+            open={versionHistoryOpen}
+            onOpenChange={onVersionHistoryOpenChange}
+          />
         ) : null}
 
         {site ? (
@@ -130,29 +178,31 @@ export function TopBar({
             <div className="button-group" role="group" aria-label="History">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button
-                    className="button icon-btn"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     type="button"
                     onClick={onUndo}
                     disabled={!canUndo}
                     aria-label="Undo"
                   >
-                    <UndoIcon size={14} />
-                  </button>
+                    <Undo2 size={14} />
+                  </Button>
                 </TooltipTrigger>
                 <TooltipContent>Undo (⌘Z)</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button
-                    className="button icon-btn"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     type="button"
                     onClick={onRedo}
                     disabled={!canRedo}
                     aria-label="Redo"
                   >
-                    <RedoIcon size={14} />
-                  </button>
+                    <Redo2 size={14} />
+                  </Button>
                 </TooltipTrigger>
                 <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
               </Tooltip>
@@ -161,38 +211,37 @@ export function TopBar({
         ) : null}
 
         {site && view === 'build' ? (
-          <button
-            className={`button ${picking ? 'active-tool' : ''}`}
-            type="button"
-            onClick={onTogglePick}
-            aria-pressed={picking}
+          <Toggle
+            variant="outline"
+            pressed={picking}
+            onPressedChange={() => onTogglePick()}
             title="Click an element in the preview to edit it"
           >
             <SelectIcon size={13} />
             <span>Select</span>
-          </button>
+          </Toggle>
         ) : null}
 
         {site ? (
-          <button
-            className="button primary publish-cta-btn"
+          <Button
+            className="publish-cta-btn"
             type="button"
             onClick={onPublish}
             aria-current={view === 'publish' ? 'page' : undefined}
           >
             <PublishingIcon size={14} />
             <span>Publish</span>
-          </button>
+          </Button>
         ) : (
-          <button
-            className="button primary open-site-btn"
+          <Button
+            className="open-site-btn"
             type="button"
             onClick={onOpen}
             disabled={busy}
           >
-            <OpenSiteIcon size={13} />
+            <ExternalLink size={13} />
             <span>Open site</span>
-          </button>
+          </Button>
         )}
       </div>
     </header>

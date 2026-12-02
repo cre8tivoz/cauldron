@@ -28,6 +28,20 @@
     --danger: #b3261e;
     --danger-soft: rgba(179, 38, 30, 0.1);
     --ok: #1f7a45;
+    /*
+     * Space scale (Camillo's rule: the token layer exists before any
+     * primitive consumes it). Two-pixel half-steps under an eight-point
+     * rhythm; the Tailwind spacing unit is wired to --space-2 in
+     * src/design/tailwind.css so every utility spacing resolves here too.
+     */
+    --space-1: 2px; /* hairline gaps, icon-to-label */
+    --space-2: 4px; /* base grid unit */
+    --space-3: 6px; /* control padding-tight */
+    --space-4: 8px; /* control padding */
+    --space-5: 12px; /* card padding */
+    --space-6: 16px; /* section padding */
+    --space-7: 24px; /* panel padding */
+    --space-8: 32px; /* panel padding-loose */
     font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 14px;
     font-synthesis: none;
@@ -285,12 +299,6 @@
     gap: 8px;
   }
 
-  .topbar-page-form {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
   .button-group {
     display: inline-flex;
     align-items: center;
@@ -307,69 +315,6 @@
 
   .button-group .icon-btn:last-child {
     border-right: 0;
-  }
-
-  .button {
-    height: 30px;
-    padding: 0 12px;
-    border-radius: 6px;
-    border: 1px solid var(--hairline);
-    background: var(--panel-sunken);
-    color: var(--text);
-    font-size: 12.5px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-    transition: all 0.12s ease;
-  }
-
-  .button:hover:not(:disabled) {
-    background: var(--panel-raised);
-    border-color: var(--faint);
-  }
-
-  .button:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .button.primary {
-    background: var(--primary);
-    border-color: var(--primary);
-    color: var(--primary-text);
-    font-weight: 600;
-  }
-
-  .button.primary:hover:not(:disabled) {
-    background: var(--primary-hover);
-    border-color: var(--primary-hover);
-  }
-
-  .button.quiet {
-    background: transparent;
-    border-color: transparent;
-    color: var(--muted);
-  }
-
-  .button.quiet:hover:not(:disabled) {
-    background: var(--panel-sunken);
-    color: var(--text);
-  }
-
-  .button.icon-btn {
-    width: 30px;
-    height: 30px;
-    padding: 0;
-  }
-
-  .button.active-tool,
-  .button[aria-pressed='true'] {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
   }
 
   .open-site-btn,
@@ -516,6 +461,35 @@
     background: var(--accent-soft);
   }
 
+  /* Canva-style grip: three dots at 40% opacity until hovered or dragged. */
+  .splitter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .splitter-grip {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    pointer-events: none;
+  }
+
+  .splitter-grip i {
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--text);
+    opacity: 0.4;
+    transition: opacity 0.12s ease;
+  }
+
+  .splitter:hover .splitter-grip i,
+  .splitter.dragging .splitter-grip i,
+  .splitter:focus-visible .splitter-grip i {
+    opacity: 1;
+  }
+
   .stage-wrap {
     flex: 1;
     min-width: 0;
@@ -615,40 +589,6 @@
     font-size: 12.5px;
   }
 
-  .stage-viewport-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 8px;
-    background: var(--canvas);
-    border: 1px solid var(--hairline);
-  }
-
-  .stage-viewport-btn {
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 500;
-    min-block-size: 24px;
-    padding: 3px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-
-  .stage-viewport-btn:hover {
-    color: var(--text);
-  }
-
-  .stage-viewport-btn[aria-pressed='true'],
-  .stage-viewport-btn.active {
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-  }
-
   .stage {
     flex: 1;
     position: relative;
@@ -678,11 +618,6 @@
     background: var(--accent-soft);
     color: var(--accent);
     border-color: var(--accent-border);
-  }
-
-  .stage-viewport-btn:disabled {
-    cursor: default;
-    opacity: 0.45;
   }
 
   /*
@@ -1039,15 +974,6 @@
     font-size: 12.5px;
   }
 
-  .agent-line.line-error {
-    color: var(--danger);
-  }
-
-  .agent-line.line-tool,
-  .agent-line.line-status {
-    color: var(--muted);
-  }
-
   /* Runs Cards */
   .runs-section {
     display: flex;
@@ -1129,13 +1055,6 @@
     display: flex;
     gap: 8px;
     margin-top: 4px;
-  }
-
-  .quiet-pill-btn {
-    height: 26px;
-    font-size: 11.5px;
-    padding: 0 10px;
-    border-radius: 6px;
   }
 
   /* Docked Composer */
@@ -1318,14 +1237,6 @@
     align-items: center;
     gap: 6px;
     height: 30px;
-  }
-
-  .color-swatch-badge {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    border: 1px solid var(--hairline);
-    flex-shrink: 0;
   }
 
   .inspector-row-select,
@@ -2225,6 +2136,145 @@
   }
 
   /* Library: an index beside one rendered specimen, without nested card chrome. */
+  /* Dense list mode: the same index as rows, no specimens. */
+  .library-row-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .library-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .library-row:hover {
+    background: var(--panel-sunken);
+  }
+
+  .library-row.selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+  }
+
+  .library-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .library-row-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+
+  .library-row-cat {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+
+  .library-row-desc {
+    font-size: 11.5px;
+    color: var(--muted);
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Version history drawer (right-side dialog). */
+  .version-drawer {
+    gap: 12px;
+  }
+
+  .version-empty {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .version-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .version-item {
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+  }
+
+  .version-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .version-at {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .version-status {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+  }
+
+  .version-status-ok {
+    color: var(--ok);
+    background: rgba(31, 122, 69, 0.08);
+  }
+
+  .version-status-failed {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .version-prompt {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .version-files {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
   .library-browser {
     display: grid;
     grid-template-columns: minmax(175px, 0.85fr) minmax(0, 3fr);
@@ -2239,14 +2289,10 @@
     font-size: 13px;
     margin: 10px 0;
   }
-  .library-piece-list,
   .library-reference-list {
     list-style: none;
     padding: 0;
     margin: 0;
-  }
-  .library-piece-list li {
-    border-bottom: 1px solid var(--hairline);
   }
   .library-card-grid {
     display: grid;
@@ -2307,25 +2353,6 @@
     color: var(--muted);
   }
 
-  .library-piece-list button {
-    width: 100%;
-    text-align: left;
-    min-height: 40px;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: 3px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-  .library-piece-list button:hover {
-    background: var(--panel);
-  }
-  .library-piece-list button[aria-pressed='true'] {
-    background: var(--panel-sunken);
-    font-weight: 700;
-  }
   .library-detail {
     min-width: 0;
   }
@@ -2363,10 +2390,7 @@
     font-size: 13px;
     gap: 8px;
   }
-  .library-viewport {
-    display: flex;
-    gap: 4px;
-  }
+
   .library-viewport button {
     background: none;
     border: 0;
@@ -2460,43 +2484,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-
-  .links-shelf-title {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .links-shelf-subtitle {
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .links-shelf-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    align-items: center;
-    margin-top: 4px;
-  }
-
-  .link-shelf-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .link-shelf-anchor {
-    font-size: 12.5px;
-    color: var(--text);
-    text-decoration: underline;
-  }
-
-  .link-divider {
-    color: var(--hairline);
-    font-size: 12px;
   }
 
   /* ==========================================================================
@@ -2700,34 +2687,6 @@
     position: absolute;
     right: 12px;
     pointer-events: none;
-    color: var(--muted);
-  }
-
-  .content-save-pill-btn {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 8px;
-    background: var(--primary) !important;
-    color: var(--primary-text) !important;
-    border-color: var(--primary) !important;
-    font-size: 12.5px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .content-save-notice-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
-    border-radius: 8px;
-    background: var(--panel);
-    border: 1px solid var(--hairline);
-    margin-top: 14px;
-  }
-
-  .notice-text {
-    font-size: 12.5px;
     color: var(--muted);
   }
 
@@ -3167,19 +3126,6 @@
     gap: 10px;
   }
 
-  .commit-local-btn {
-    height: 34px;
-    padding: 0 16px;
-  }
-
-  .commit-push-btn {
-    background: var(--primary) !important;
-    color: var(--primary-text) !important;
-    border-color: var(--primary) !important;
-    height: 34px;
-    padding: 0 18px;
-  }
-
   .commit-caption-text {
     margin: 0;
     font-size: 11.5px;
@@ -3245,38 +3191,6 @@
     background: var(--panel);
     border: 1px solid var(--hairline);
     margin-top: 8px;
-  }
-
-  .mac-download-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .mac-download-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .mac-download-title {
-    font-size: 13.5px;
-    font-weight: 700;
-  }
-
-  .mac-download-subtitle {
-    font-size: 11.5px;
-    color: var(--muted);
-  }
-
-  .mac-download-middle {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .mac-download-right {
-    font-size: 12px;
-    color: var(--muted);
   }
 
   /* Crash recovery screen */

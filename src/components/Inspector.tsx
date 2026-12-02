@@ -14,6 +14,7 @@ import {
   layerStylesFor,
   type EditingLayer,
 } from '../responsive-layer';
+import { Button } from './ui/button';
 
 type Props = {
   site?: CauldronSite | null;
@@ -205,16 +206,12 @@ export function Inspector({
               <div className="notice bad" role="alert">
                 <strong>Changed on disk.</strong> {conflict.reason}
                 <div className="notice-actions">
-                  <button
-                    className="button primary"
-                    type="button"
-                    onClick={onKeepMine}
-                  >
+                  <Button type="button" onClick={onKeepMine}>
                     Keep mine
-                  </button>
-                  <button className="button" type="button" onClick={onUseDisk}>
+                  </Button>
+                  <Button variant="outline" type="button" onClick={onUseDisk}>
                     Use the disk version
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : null}
@@ -576,8 +573,8 @@ export function Inspector({
                       onChange={(event) => setNewValue(event.target.value)}
                       aria-label="Setting value"
                     />
-                    <button
-                      className="button"
+                    <Button
+                      variant="outline"
                       type="button"
                       disabled={newAttribute.trim() === ''}
                       onClick={() => {
@@ -587,7 +584,7 @@ export function Inspector({
                       }}
                     >
                       Add
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { TopBar } from './components/TopBar';
+import { TopBar, type StageMode } from './components/TopBar';
+import { Button } from './components/ui/button';
 import { AgentPanel } from './components/AgentPanel';
 import { Inspector } from './components/Inspector';
 import { PreviewStage } from './components/PreviewStage';
@@ -53,8 +54,10 @@ type PreviewState = { running: boolean; url: string | null };
 
 const AGENT_MIN = 320;
 const AGENT_MAX = 620;
+const AGENT_DEFAULT = 400;
 const INSPECTOR_MIN = 260;
 const INSPECTOR_MAX = 460;
+const INSPECTOR_DEFAULT = 310;
 
 function isTextInputFocused(): boolean {
   if (!document.hasFocus()) return false;
@@ -128,16 +131,16 @@ function ConfirmDialog({
           {body}
         </p>
         <div className="cauldron-dialog-footer">
-          <button
-            className="button primary"
+          <Button
+            variant="default"
             type="button"
             autoFocus
             onClick={() => dialogRef.current?.close('cancel')}
           >
             {cancelLabel}
-          </button>
-          <button
-            className="button"
+          </Button>
+          <Button
+            variant="outline"
             type="button"
             onClick={() => {
               dialogRef.current?.close('confirm');
@@ -145,7 +148,7 @@ function ConfirmDialog({
             }}
           >
             {confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </dialog>
@@ -196,10 +199,13 @@ export function App() {
   const [installError, setInstallError] = useState<string | null>(null);
   const installRequestIdRef = useRef(0);
   const [busy, setBusy] = useState(false);
-  const [agentWidth, setAgentWidth] = useState(400);
-  const [inspectorWidth, setInspectorWidth] = useState(310);
+  const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+  const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_DEFAULT);
   const [agentCollapsed, setAgentCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  // Edit shows the working rail; Preview is the site alone, with an exit
+  // affordance in the same toggle (and Escape) so nobody gets trapped.
+  const [stageMode, setStageMode] = useState<StageMode>('edit');
   const [agentTool, setAgentTool] = useState<AgentTool>('claude');
   const [agentRuns, setAgentRuns] = useState<CauldronRun[]>([]);
   const [agentStream, setAgentStream] =
@@ -235,6 +241,34 @@ export function App() {
     if (currentSiteRootRef.current !== targetRoot) return;
     setAgentRuns(fetchedRuns);
   }, []);
+
+  useEffect(() => {
+    if (stageMode !== 'preview') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setStageMode('edit');
+    };
+    const offPreviewEscape = window.cauldron.on('cauldron:exit-preview', () =>
+      setStageMode('edit'),
+    );
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      offPreviewEscape();
+    };
+  }, [stageMode]);
+
+  const undoRunById = useCallback(
+    async (id: string) => {
+      const result = await window.cauldron.undoRun(id);
+      if (!result.ok) {
+        setProblem(result.problem ?? 'That change could not be undone.');
+        return;
+      }
+      await refreshAgentRuns();
+      if (site?.root) void window.cauldron.reloadPreview();
+    },
+    [refreshAgentRuns, site?.root],
+  );
 
   const installMissingPackages = useCallback(async (): Promise<{
     ok: boolean;
@@ -322,6 +356,7 @@ export function App() {
   // publishing can refuse them (plan 5.1).
   const [unsavedEdits, setUnsavedEdits] = useState(0);
   const [contentUnsaved, setContentUnsaved] = useState(false);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [confirmDiscardDrafts, setConfirmDiscardDrafts] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState<{ root: string } | null>(null);
   const [draftResetVersion, setDraftResetVersion] = useState(0);
@@ -401,6 +436,7 @@ export function App() {
       }
       setConflict(null);
       if (isNewSite || !next.site) {
+        setVersionHistoryOpen(false);
         setEditingLayer('base');
         setInstallError(null);
         setAgentStream(INITIAL_AGENT_STREAM);
@@ -606,7 +642,9 @@ export function App() {
     }
   }, [refreshSitePages, site?.root]);
 
-  const modalBlockingPreview = Boolean(confirmOpen || confirmDiscardDrafts);
+  const modalBlockingPreview = Boolean(
+    confirmOpen || confirmDiscardDrafts || versionHistoryOpen,
+  );
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
   useEffect(() => {
@@ -1112,6 +1150,13 @@ export function App() {
           canRedo={canRedo}
           agentCollapsed={agentCollapsed}
           inspectorCollapsed={inspectorCollapsed}
+          stageMode={stageMode}
+          runs={agentRuns}
+          onStageModeChange={setStageMode}
+          onUndoRun={(id) => void undoRunById(id)}
+          onRefreshRuns={refreshAgentRuns}
+          versionHistoryOpen={versionHistoryOpen}
+          onVersionHistoryOpenChange={setVersionHistoryOpen}
           onOpen={openSite}
           onProjects={() => setView('projects')}
           onPublish={() => setView('publish')}
@@ -1131,13 +1176,13 @@ export function App() {
           >
             {problem}
             <div className="notice-actions">
-              <button
-                className="button"
+              <Button
+                variant="outline"
                 type="button"
                 onClick={() => setProblem(null)}
               >
                 Dismiss
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -1165,8 +1210,8 @@ export function App() {
             ) : null}
             <div className="notice-actions">
               {site.missingPackages && site.missingPackages.length > 0 ? (
-                <button
-                  className="button primary"
+                <Button
+                  variant="default"
                   type="button"
                   disabled={installingPackages}
                   onClick={() => void installMissingPackages()}
@@ -1174,24 +1219,24 @@ export function App() {
                   {installingPackages
                     ? 'Installing packages…'
                     : 'Install missing packages'}
-                </button>
+                </Button>
               ) : null}
               {installingPackages ? (
-                <button
-                  className="button"
+                <Button
+                  variant="outline"
                   type="button"
                   onClick={() => void window.cauldron.cancelInstallPackages()}
                 >
                   Cancel install
-                </button>
+                </Button>
               ) : null}
-              <button
-                className="button"
+              <Button
+                variant="outline"
                 type="button"
                 onClick={() => void window.cauldron.reloadPreview()}
               >
                 Reload preview
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -1205,8 +1250,8 @@ export function App() {
             <strong>{draftBanner.heading}</strong> {draftBanner.detail}
             <div className="notice-actions">
               {drafts.length > 1 ? (
-                <button
-                  className="button primary"
+                <Button
+                  variant="default"
                   type="button"
                   onClick={async () => {
                     const restoredKeys = drafts.map((draft) => draft.key);
@@ -1226,7 +1271,7 @@ export function App() {
                   }}
                 >
                   Restore all
-                </button>
+                </Button>
               ) : null}
               <button
                 className={drafts.length === 1 ? 'button primary' : 'button'}
@@ -1248,13 +1293,13 @@ export function App() {
               >
                 {drafts.length === 1 ? 'Restore' : 'Restore the first one'}
               </button>
-              <button
-                className="button"
+              <Button
+                variant="outline"
                 type="button"
                 onClick={() => setConfirmDiscardDrafts(true)}
               >
                 {drafts.length === 1 ? 'Discard' : 'Discard all'}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -1310,7 +1355,11 @@ export function App() {
               <>
                 <div
                   className="agent-pane"
-                  style={{ width: agentWidth, flex: `0 0 ${agentWidth}px` }}
+                  style={{
+                    display: stageMode === 'preview' ? 'none' : undefined,
+                    width: agentWidth,
+                    flex: `0 0 ${agentWidth}px`,
+                  }}
                 >
                   <AgentPanel
                     site={site}
@@ -1328,14 +1377,21 @@ export function App() {
                     onInstallMissingPackages={installMissingPackages}
                   />
                 </div>
-                <Splitter
-                  label="Resize agent column"
-                  onResize={(delta) =>
-                    setAgentWidth((width) =>
-                      Math.min(AGENT_MAX, Math.max(AGENT_MIN, width + delta)),
-                    )
-                  }
-                />
+                {stageMode === 'edit' ? (
+                  <Splitter
+                    label="Resize agent column"
+                    value={agentWidth}
+                    min={AGENT_MIN}
+                    max={AGENT_MAX}
+                    onSetWidth={setAgentWidth}
+                    onReset={() => setAgentWidth(AGENT_DEFAULT)}
+                    onResize={(delta) =>
+                      setAgentWidth((width) =>
+                        Math.min(AGENT_MAX, Math.max(AGENT_MIN, width + delta)),
+                      )
+                    }
+                  />
+                ) : null}
               </>
             )}
 
@@ -1369,10 +1425,15 @@ export function App() {
                   onOpen={openSite}
                 />
 
-                {inspectorCollapsed ? null : (
+                {inspectorCollapsed || stageMode === 'preview' ? null : (
                   <>
                     <Splitter
                       label="Resize element panel"
+                      value={inspectorWidth}
+                      min={INSPECTOR_MIN}
+                      max={INSPECTOR_MAX}
+                      onSetWidth={setInspectorWidth}
+                      onReset={() => setInspectorWidth(INSPECTOR_DEFAULT)}
                       onResize={(delta) =>
                         setInspectorWidth((width) =>
                           Math.min(

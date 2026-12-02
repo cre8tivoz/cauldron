@@ -44,17 +44,26 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  side = 'center',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  side?: 'center' | 'right';
 }) {
+  const sideClass =
+    side === 'right'
+      ? 'fixed top-0 right-0 z-50 grid h-full w-full max-w-md gap-4 overflow-y-auto border-l border-border bg-background p-5 text-foreground shadow-lg'
+      : 'fixed top-1/2 left-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-background p-5 text-foreground shadow-lg';
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-side={side}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-background p-5 text-foreground shadow-lg',
+          side === 'center'
+            ? 'fixed top-1/2 left-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-background p-5 text-foreground shadow-lg'
+            : sideClass,
           className,
         )}
         {...props}

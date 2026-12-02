@@ -46,6 +46,8 @@
   --color-secondary-foreground: var(--text);
   --color-muted-foreground: var(--muted);
   --color-accent: var(--accent-soft);
+  --color-accent-strong: var(--accent);
+  --color-accent-border: var(--accent-border);
   --color-accent-foreground: var(--text);
   --color-destructive: var(--danger);
   --color-destructive-foreground: var(--primary-text);
@@ -53,11 +55,15 @@
   --color-input: var(--hairline);
   --color-ring: var(--accent);
 
-  /* Precision radii: 4px badges, 6px buttons, 12px cards. */
+  /* Precision radii: 2px chips, 4px badges, 6px buttons, 12px cards. */
+  --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+
+  /* One Tailwind spacing unit = Cauldron's --space-2 grid. */
+  --spacing: var(--space-2);
 
   --font-sans:
     'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;

@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { normalizeSiteRoute } from '../status-bar';
+import { Button } from './ui/button';
 
 const TITLE_RECOMMENDED_MAX = 60;
 const DESCRIPTION_RECOMMENDED_MAX = 160;
@@ -250,13 +251,14 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
             own files — never a hidden store.
           </span>
         </div>
-        <button
-          className="button back-to-site-btn"
+        <Button
+          variant="outline"
+          className="back-to-site-btn"
           type="button"
           onClick={onBack}
         >
           ← Back to the site
-        </button>
+        </Button>
       </div>
 
       {problem ? (
@@ -265,13 +267,9 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
           {problem}
           {conflict && detail ? (
             <div className="notice-actions">
-              <button
-                className="button primary"
-                type="button"
-                onClick={() => void openEntry(detail.file)}
-              >
+              <Button type="button" onClick={() => void openEntry(detail.file)}>
                 Reload from disk
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -398,13 +396,13 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
                       {storageLabel(detail)}
                     </p>
                   </div>
-                  <button
+                  <Button
+                    variant="outline"
                     type="button"
-                    className="button"
                     onClick={() => void openEntry(detail.file)}
                   >
                     Reload
-                  </button>
+                  </Button>
                 </div>
 
                 <fieldset className="seo-fieldset">
@@ -605,13 +603,9 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
                 </fieldset>
 
                 <div className="seo-form-actions">
-                  <button
-                    type="submit"
-                    className="button primary"
-                    disabled={saving}
-                  >
+                  <Button type="submit" disabled={saving}>
                     {saving ? 'Saving…' : 'Save SEO changes'}
-                  </button>
+                  </Button>
                   {dirty ? <span className="hint">Unsaved changes</span> : null}
                 </div>
               </form>

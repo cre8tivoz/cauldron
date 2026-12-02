@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LibrarySpecimen } from './LibrarySpecimen';
-import { CloseIcon, PlusIcon } from './Icons';
+import { X, Plus } from 'lucide-react';
 import { Button } from './ui/button';
 
 type Props = {
@@ -766,14 +766,14 @@ export function ProjectHome({
         </div>
         {hasRecents ? (
           <div className="home-header-actions">
-            <button
-              className="button"
+            <Button
+              variant="outline"
               type="button"
               onClick={onOpenExisting}
               disabled={busy}
             >
               Open existing project…
-            </button>
+            </Button>
             <Button
               disabled={!canFormEdit}
               onClick={() => {
@@ -781,7 +781,7 @@ export function ProjectHome({
                 setNewDialogOpen(true);
               }}
             >
-              <PlusIcon size={14} />
+              <Plus size={14} />
               <span>New project</span>
             </Button>
           </div>
@@ -954,7 +954,7 @@ export function ProjectHome({
                 aria-label="Close new project dialog"
                 onClick={() => setNewDialogOpen(false)}
               >
-                <CloseIcon size={14} />
+                <X size={14} />
               </Button>
             </div>
             <div className="cauldron-dialog-body">{newProjectFormBody}</div>

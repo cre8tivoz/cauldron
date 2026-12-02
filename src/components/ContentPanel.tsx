@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDownIcon } from './Icons';
+import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { contentDraftValue } from '../draft-restore';
 
@@ -251,7 +251,7 @@ export function ContentPanel({
           {collections.map((collection) => (
             <div key={collection.name} className="collection-group">
               <div className="collection-group-title">
-                <ChevronDownIcon size={12} />
+                <ChevronDown size={12} />
                 <span>
                   {collection.name.charAt(0).toUpperCase() +
                     collection.name.slice(1)}
@@ -382,7 +382,7 @@ export function ContentPanel({
                                   </option>
                                 ))}
                               </select>
-                              <ChevronDownIcon size={12} />
+                              <ChevronDown size={12} />
                             </div>
                           ) : plainTextOnly ? (
                             <span className="hint">

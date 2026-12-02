@@ -112,6 +112,7 @@ export type CauldronPiece = {
 export type CauldronPageSection = {
   index: number;
   tag: string;
+  libraryReplaceable?: boolean;
   name: string;
   anchorId: string | null;
   line: number;

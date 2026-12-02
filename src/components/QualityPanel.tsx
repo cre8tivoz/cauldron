@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AGENT_TOOL_LABELS, type AgentTool } from '../agent-stream';
-import { CheckCircleIcon, ChevronDownIcon, WarningTriangleIcon } from './Icons';
+import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
+import { ChevronDown } from 'lucide-react';
+import { Button } from './ui/button';
 
 type Props = {
   site: CauldronSite | null;
@@ -133,22 +135,23 @@ export function QualityPanel({
         </div>
 
         <div className="quality-header-actions">
-          <button
-            className="button primary run-checks-btn"
+          <Button
+            className="run-checks-btn"
             type="button"
             onClick={() => void run()}
             disabled={!site || running}
           >
             <span>➤</span>
             <span>{running ? 'Checking…' : 'Run the checks'}</span>
-          </button>
-          <button
-            className="button back-to-site-btn"
+          </Button>
+          <Button
+            variant="outline"
+            className="back-to-site-btn"
             type="button"
             onClick={onBack}
           >
             ← Back to the site
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -163,9 +166,9 @@ export function QualityPanel({
           No design direction is set, so type, font and taste checks are
           skipped.
           <div className="notice-actions">
-            <button className="button" type="button" onClick={onOpenDesign}>
+            <Button variant="outline" type="button" onClick={onOpenDesign}>
               Choose a direction
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -243,7 +246,7 @@ export function QualityPanel({
                 className="passing-checks-details"
               >
                 <summary className="passing-checks-summary">
-                  <ChevronDownIcon size={12} />
+                  <ChevronDown size={12} />
                   <strong>Passing checks</strong>
                 </summary>
 
@@ -307,18 +310,19 @@ export function QualityPanel({
               </div>
 
               <div className="quality-feedback-actions-row">
-                <button
-                  className="button primary send-feedback-btn"
+                <Button
+                  className="send-feedback-btn"
                   type="button"
                   onClick={() => void sendFeedback()}
                   disabled={agentRunning || !feedback.trim()}
                 >
                   <span>➤</span>
                   <span>Send to the agent</span>
-                </button>
+                </Button>
 
-                <button
-                  className="button quiet-pill-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   type="button"
                   onClick={() =>
                     setFeedback(
@@ -334,7 +338,7 @@ export function QualityPanel({
                   }
                 >
                   Use the failing checks
-                </button>
+                </Button>
 
                 <div className="feedback-agent-picker">
                   <select
@@ -351,17 +355,18 @@ export function QualityPanel({
                     <option value="hermes">Hermes</option>
                     <option value="key">Your AI key</option>
                   </select>
-                  <ChevronDownIcon size={12} />
+                  <ChevronDown size={12} />
                 </div>
 
-                <button
-                  className="button quiet-pill-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   type="button"
                   onClick={() => void run()}
                   disabled={running}
                 >
                   Run the checks again
-                </button>
+                </Button>
               </div>
             </div>
           </div>

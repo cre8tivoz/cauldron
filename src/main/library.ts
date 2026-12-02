@@ -599,6 +599,17 @@ export function inlineLibraryPiece(pieceId: string): {
   };
 }
 
+function escapeReplacementTag(tag: string): string {
+  return tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function findLibraryReplacement(
+  text: string,
+  tag: string,
+): RegExpExecArray | null {
+  return new RegExp(`<${escapeReplacementTag(tag)}(\\s[^>]*)?/>`).exec(text);
+}
+
 /**
  * Copies the piece into the site as the site's own file, and places it on one page.
  * Touches only those two files (plan 4.3, check 1).
@@ -652,18 +663,18 @@ export function addPiece(
   next = ensureTokensImport(root, pageFile, next);
 
   if (options.mode === 'replace' && options.replaceSelector) {
-    const selector = options.replaceSelector.replace(
-      /[.*+?^${}()|[\]\\]/g,
-      '\\$&',
-    );
-    const tagPattern = new RegExp(`<${selector}(\\s[^>]*)?/>`, '');
-    if (!tagPattern.test(next)) {
+    const selector = escapeReplacementTag(options.replaceSelector);
+    const match = findLibraryReplacement(next, options.replaceSelector);
+    if (!match) {
       return {
         ok: false,
         problem: `I could not find <${options.replaceSelector} /> on that page to replace.`,
       };
     }
-    next = next.replace(tagPattern, `<${componentName} />`);
+    next =
+      next.slice(0, match.index) +
+      `<${componentName} />` +
+      next.slice(match.index + match[0].length);
     // Drop the import of the tag it replaced when nothing else uses it, so the
     // page does not keep importing a component it no longer renders.
     if (!new RegExp(`<${selector}[\\s/>]`).test(next)) {

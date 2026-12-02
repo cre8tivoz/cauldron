@@ -6,13 +6,8 @@ import {
   type AgentTool,
   type AgentTurn,
 } from '../agent-stream';
-import {
-  CheckCircleIcon,
-  ChevronDownIcon,
-  FileIcon,
-  SparkleIcon,
-  WarningTriangleIcon,
-} from './Icons';
+import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
+import { ChevronDown, File, Sparkles } from 'lucide-react';
 import { AiKeySettings } from './AiKeySettings';
 import { Button } from './ui/button';
 
@@ -51,7 +46,7 @@ function TurnExchange({ turn }: { turn: AgentTurn }) {
         <div className="chat-bubble-agent">
           <div className="agent-bubble-header">
             <span className="agent-avatar" aria-hidden="true">
-              <SparkleIcon size={14} />
+              <Sparkles size={14} />
             </span>
             <strong>Finished</strong>
           </div>
@@ -176,7 +171,7 @@ export function AgentPanel({
               <option value="hermes">Hermes</option>
               <option value="key">Your AI key</option>
             </select>
-            <ChevronDownIcon size={12} />
+            <ChevronDown size={12} />
           </div>
         </div>
 
@@ -333,7 +328,7 @@ export function AgentPanel({
                           key={file}
                           className={`file-pill${deletedFiles.has(file) ? ' file-pill-removed' : ''}`}
                         >
-                          <FileIcon size={13} />
+                          <File size={13} />
                           {deletedFiles.has(file) ? (
                             <span>Deleted:</span>
                           ) : null}
@@ -376,14 +371,15 @@ export function AgentPanel({
                         Other pages changed:
                       </span>
                       {otherPages.map((entry) => (
-                        <button
+                        <Button
                           key={entry.page}
+                          variant="ghost"
+                          size="sm"
                           type="button"
-                          className="button quiet-pill-btn"
                           onClick={() => void openChangedPage(entry.page)}
                         >
                           Open {entry.page}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   ) : null}
@@ -391,8 +387,7 @@ export function AgentPanel({
                   {/* Missing packages action */}
                   {site?.missingPackages && site.missingPackages.length > 0 ? (
                     <div className="notice-actions" style={{ marginBottom: 6 }}>
-                      <button
-                        className="button primary"
+                      <Button
                         type="button"
                         disabled={installingPackages}
                         onClick={async () => {
@@ -406,23 +401,25 @@ export function AgentPanel({
                         {installingPackages
                           ? 'Installing…'
                           : `Install missing packages (${site.missingPackages.join(', ')})`}
-                      </button>
+                      </Button>
                     </div>
                   ) : null}
 
                   {/* Action buttons */}
                   <div className="run-actions-row">
-                    <button
-                      className="button quiet-pill-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       type="button"
                       onClick={() => void toggle(run)}
                       aria-pressed={showing === run.id}
                       disabled={run.highlighted.length === 0}
                     >
                       {showing === run.id ? 'Hide changes' : 'Show changes'}
-                    </button>
-                    <button
-                      className="button quiet-pill-btn"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       type="button"
                       onClick={() => void undoRun(run)}
                       disabled={undoDisabled}
@@ -433,7 +430,7 @@ export function AgentPanel({
                       }
                     >
                       Undo this run
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 {pairedTurn ? <TurnExchange turn={pairedTurn} /> : null}
@@ -465,7 +462,7 @@ export function AgentPanel({
           <div className="chat-bubble-agent">
             <div className="agent-bubble-header">
               <span className="agent-avatar" aria-hidden="true">
-                <SparkleIcon size={14} />
+                <Sparkles size={14} />
               </span>
               <strong>{AGENT_TOOL_LABELS[tool] || 'Agent'}</strong>
               <span className="agent-state-pill">

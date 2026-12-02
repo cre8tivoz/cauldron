@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { Button } from './ui/button';
 
 type Props = {
   site: CauldronSite | null;
@@ -228,15 +229,15 @@ export function AssetTray({
                   color: 'inherit',
                 }}
               />
-              <button
-                type="button"
+              <Button
                 tabIndex={-1}
                 disabled
-                className="button"
+                variant="outline"
+                type="button"
                 style={{ fontSize: 11, padding: '4px 8px' }}
               >
                 Search
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -294,24 +295,23 @@ export function AssetTray({
                   style={{ width: '100%', height: 96, objectFit: 'cover' }}
                 />
                 <div style={{ padding: '8px 10px', display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
+                  <Button
                     tabIndex={-1}
                     disabled
-                    className="button"
+                    variant="outline"
+                    type="button"
                     style={{ flex: 1, fontSize: 10, padding: '3px 6px' }}
                     onClick={() => void handleSavePhotoToSite(photo)}
                   >
                     Save to /images/
-                  </button>
+                  </Button>
                   {selection &&
                     onApplyAttribute &&
                     selection.name === 'img' && (
-                      <button
-                        type="button"
+                      <Button
                         tabIndex={-1}
                         disabled
-                        className="button primary"
+                        type="button"
                         style={{ fontSize: 10, padding: '3px 6px' }}
                         onClick={() => {
                           onApplyAttribute('src', photo.fullUrl);
@@ -319,7 +319,7 @@ export function AssetTray({
                         }}
                       >
                         Set as img src
-                      </button>
+                      </Button>
                     )}
                 </div>
               </div>

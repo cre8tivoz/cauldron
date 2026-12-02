@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CauldronAiProvider, CauldronAiStatus } from '../cauldron-types';
+import { Button } from './ui/button';
 
 const PROVIDERS: Array<{
   id: CauldronAiProvider;
@@ -147,9 +148,8 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
 
       <div className="ai-key-actions">
         {takesKey ? (
-          <button
+          <Button
             type="button"
-            className="button primary"
             disabled={disabled || busy || !key.trim()}
             onClick={() =>
               void run(async () => {
@@ -160,11 +160,11 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
             }
           >
             Save key
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button
+          variant="outline"
           type="button"
-          className="button"
           disabled={disabled || busy || !saved}
           onClick={() =>
             void run(async () => {
@@ -178,11 +178,12 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
           }
         >
           {busy ? 'Working…' : 'Test'}
-        </button>
+        </Button>
         {takesKey && saved ? (
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             type="button"
-            className="button quiet"
             disabled={disabled || busy}
             onClick={() =>
               void run(async () =>
@@ -194,7 +195,7 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
             }
           >
             Remove key
-          </button>
+          </Button>
         ) : null}
       </div>
 

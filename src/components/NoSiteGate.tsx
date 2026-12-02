@@ -1,5 +1,7 @@
 import { SitesIcon } from './Icons';
 
+import { Button } from './ui/button';
+
 type Props = {
   /** What this screen does, in the person's words. */
   feature: string;
@@ -25,12 +27,12 @@ export function NoSiteGate({ feature, onOpenSite, onNewProject }: Props) {
         is changed while no project is open.
       </p>
       <div className="no-site-gate-actions">
-        <button className="button primary" type="button" onClick={onOpenSite}>
+        <Button type="button" onClick={onOpenSite}>
           Open a site
-        </button>
-        <button className="button quiet" type="button" onClick={onNewProject}>
+        </Button>
+        <Button variant="ghost" size="sm" type="button" onClick={onNewProject}>
           Start a new project
-        </button>
+        </Button>
       </div>
     </div>
   );
