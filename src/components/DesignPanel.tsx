@@ -17,7 +17,9 @@ type Props = {
 
 export function DesignPanel({ site, current, onChosen, onBack }: Props) {
   const [directions, setDirections] = useState<CauldronDirectionSummary[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
   const [url, setUrl] = useState('');
   const [measuring, setMeasuring] = useState(false);
 
@@ -40,12 +42,19 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
   }, []);
 
   const choose = async (direction: CauldronDirectionSummary) => {
+    setNotice(null);
     const result = await window.cauldron.setDirection(direction.id);
     if (!result.ok) {
-      setMessage(result.problem ?? 'That direction could not be saved.');
+      setNotice({
+        ok: false,
+        text: result.problem ?? 'That direction could not be saved.',
+      });
       return;
     }
-    setMessage(`${direction.name} is now this site's design direction.`);
+    setNotice({
+      ok: true,
+      text: `${direction.name} is now this site's design direction.`,
+    });
     onChosen(direction);
   };
 
@@ -79,14 +88,15 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
         onSubmit={async (event) => {
           event.preventDefault();
           setMeasuring(true);
-          setMessage(null);
+          setNotice(null);
           try {
             const result = await window.cauldron.referenceDirection(url);
             if (result.ok && result.direction) onChosen(result.direction);
             else
-              setMessage(
-                result.problem ?? 'The reference could not be measured.',
-              );
+              setNotice({
+                ok: false,
+                text: result.problem ?? 'The reference could not be measured.',
+              });
           } finally {
             setMeasuring(false);
           }
@@ -108,11 +118,43 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
         </Button>
       </form>
 
-      {message ? (
-        <div className="notice good" style={{ marginTop: 12 }}>
-          {message}
-        </div>
-      ) : null}
+      <div
+        className={notice?.ok ? 'notice good' : undefined}
+        role="status"
+        aria-live="polite"
+        style={
+          notice?.ok
+            ? { marginTop: 12 }
+            : {
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                overflow: 'hidden',
+                clipPath: 'inset(50%)',
+                whiteSpace: 'nowrap',
+              }
+        }
+      >
+        {notice?.ok ? notice.text : ''}
+      </div>
+      <div
+        className={notice && !notice.ok ? 'notice bad' : undefined}
+        role="alert"
+        style={
+          notice && !notice.ok
+            ? { marginTop: 12 }
+            : {
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                overflow: 'hidden',
+                clipPath: 'inset(50%)',
+                whiteSpace: 'nowrap',
+              }
+        }
+      >
+        {notice && !notice.ok ? notice.text : ''}
+      </div>
 
       {/* 4-Column Visual Hero Specimen Cards Grid */}
       <div className="directions-hero-grid">
