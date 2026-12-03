@@ -43,6 +43,11 @@ export function writeFileAtomic(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      try {
+        fs.unlinkSync(candidate);
+      } catch {
+        // Best-effort cleanup if the temp file was partially created.
+      }
       throw error;
     }
   }
