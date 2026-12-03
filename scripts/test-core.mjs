@@ -9397,4 +9397,44 @@ test('M4: test userData, mock keychain, and test AI base URL are gated behind TE
   );
 });
 
+test('Issue #94: library grid gives cards room for multiple columns and full-width frames', () => {
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const panel = fs.readFileSync(
+    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    panel.includes('<div className="library-browser" data-view={view}>'),
+    'LibraryPanel must expose data-view so grid and list size their columns cleanly',
+  );
+  assert.ok(
+    panel.includes('libraryCardDimensions('),
+    'LibraryPanel must size passive card specimens to match each card frame aspect ratio',
+  );
+  const gridBrowser = css.slice(
+    css.indexOf(".library-browser[data-view='grid']"),
+    css.indexOf('}', css.indexOf(".library-browser[data-view='grid']")),
+  );
+  assert.ok(
+    gridBrowser.includes('minmax(440px'),
+    'grid view must reserve enough width for multiple 190px+ columns',
+  );
+  const card = css.slice(
+    css.indexOf('.library-card {'),
+    css.indexOf('}', css.indexOf('.library-card {')),
+  );
+  assert.ok(
+    card.includes('width: 100%'),
+    '.library-card must stretch to fill its grid cell rather than shrink-wrapping',
+  );
+  const frame = css.slice(
+    css.indexOf('.library-card-frame {'),
+    css.indexOf('}', css.indexOf('.library-card-frame {')),
+  );
+  assert.ok(
+    frame.includes('overflow: hidden'),
+    '.library-card-frame must clip its passive specimen to the frame bounds',
+  );
+});
+
 process.exitCode = failures ? 1 : 0;

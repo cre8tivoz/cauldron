@@ -1998,6 +1998,7 @@
 
   .library-header-bar {
     display: flex;
+    flex-shrink: 0;
     align-items: baseline;
     justify-content: space-between;
   }
@@ -2092,6 +2093,7 @@
 
   .library-controls-bar {
     display: flex;
+    flex-shrink: 0;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
@@ -2277,11 +2279,15 @@
 
   .library-browser {
     display: grid;
-    grid-template-columns: minmax(175px, 0.85fr) minmax(0, 3fr);
-    gap: clamp(20px, 3vw, 44px);
+    grid-template-columns: minmax(220px, 0.85fr) minmax(0, 3fr);
+    gap: var(--space-7);
     align-items: start;
   }
+  .library-browser[data-view='grid'] {
+    grid-template-columns: minmax(440px, 1.15fr) minmax(0, 1fr);
+  }
   .library-index {
+    min-width: 0;
     border-top: 1px solid var(--hairline);
   }
   .library-count {
@@ -2296,16 +2302,21 @@
   }
   .library-card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: var(--space-4);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
+  .library-card-grid > li {
+    min-width: 0;
+  }
+
   .library-card {
     display: flex;
     flex-direction: column;
+    width: 100%;
     border: 1px solid var(--hairline);
     border-radius: 8px;
     background: var(--panel);
@@ -2324,8 +2335,10 @@
   }
 
   .library-card-frame {
+    display: block;
     position: relative;
     width: 100%;
+    overflow: hidden;
     border-bottom: 1px solid var(--hairline);
     background: var(--panel-sunken);
   }
@@ -2355,6 +2368,8 @@
 
   .library-detail {
     min-width: 0;
+    position: sticky;
+    top: 0;
   }
   .library-detail-head {
     display: flex;
