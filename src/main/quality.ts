@@ -731,10 +731,21 @@ export async function runAxe(
   if (!source) return null;
   try {
     await window.webContents.executeJavaScript(`(async () => {
-      await document.fonts.ready;
       await Promise.race([
-        Promise.allSettled(document.getAnimations().filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime)).map(animation => animation.finished)),
-        new Promise(resolve => setTimeout(resolve, 2000))
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      await Promise.race([
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((animation) => {
+              const endTime = animation.effect?.getComputedTiming().endTime;
+              return typeof endTime === 'number' && Number.isFinite(endTime);
+            })
+            .map((animation) => animation.finished),
+        ),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
       ]);
     })()`);
     await window.webContents.executeJavaScript(
