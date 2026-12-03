@@ -42,6 +42,7 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
   }, []);
 
   const choose = async (direction: CauldronDirectionSummary) => {
+    setNotice(null);
     const result = await window.cauldron.setDirection(direction.id);
     if (!result.ok) {
       setNotice({
@@ -117,15 +118,43 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
         </Button>
       </form>
 
-      {notice ? (
-        <div
-          className={notice.ok ? 'notice good' : 'notice bad'}
-          role={notice.ok ? 'status' : 'alert'}
-          style={{ marginTop: 12 }}
-        >
-          {notice.text}
-        </div>
-      ) : null}
+      <div
+        className={notice?.ok ? 'notice good' : undefined}
+        role="status"
+        aria-live="polite"
+        style={
+          notice?.ok
+            ? { marginTop: 12 }
+            : {
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                overflow: 'hidden',
+                clipPath: 'inset(50%)',
+                whiteSpace: 'nowrap',
+              }
+        }
+      >
+        {notice?.ok ? notice.text : ''}
+      </div>
+      <div
+        className={notice && !notice.ok ? 'notice bad' : undefined}
+        role="alert"
+        style={
+          notice && !notice.ok
+            ? { marginTop: 12 }
+            : {
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                overflow: 'hidden',
+                clipPath: 'inset(50%)',
+                whiteSpace: 'nowrap',
+              }
+        }
+      >
+        {notice && !notice.ok ? notice.text : ''}
+      </div>
 
       {/* 4-Column Visual Hero Specimen Cards Grid */}
       <div className="directions-hero-grid">
