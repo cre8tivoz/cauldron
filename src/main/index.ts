@@ -3729,7 +3729,8 @@ function createWindow(splash: Splash | null = null): BrowserWindow {
     title: 'Cauldron',
     backgroundColor: '#0b0b0c',
     titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 16 },
+    // Center the 52×12px macOS window controls inside the 68px rail × 48px top bar band.
+    trafficLightPosition: { x: 10, y: 18 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

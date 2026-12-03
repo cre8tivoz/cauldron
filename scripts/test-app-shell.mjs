@@ -207,6 +207,44 @@ try {
     JSON.stringify(home),
   );
 
+  // #95: The rail logo clears the macOS traffic lights (48px top band) and all
+  // rail buttons stay inside the viewport at both 1440×900 and 1280×800.
+  for (const [w, h] of [
+    [1440, 900],
+    [1280, 800],
+  ]) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: w,
+      height: h,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(250);
+    const geometry = await js(`(() => {
+      const nav = document.querySelector('.rail');
+      const mark = document.querySelector('.rail-mark-btn')?.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('.rail-button')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return { label: b.innerText.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom) };
+      });
+      return {
+        fits: nav.scrollHeight <= nav.clientHeight,
+        markTop: mark ? Math.round(mark.top) : 0,
+        maxBottom: Math.max(...buttons.map((b) => b.bottom)),
+        innerHeight: window.innerHeight,
+      };
+    })()`);
+    check(
+      `${w}×${h}: rail logo clears the macOS traffic-light band and buttons fit in window`,
+      geometry.fits &&
+        geometry.markTop >= 48 &&
+        geometry.maxBottom <= geometry.innerHeight,
+      JSON.stringify(geometry),
+    );
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
+  await sleep(200);
+
   // 1. Every site screen explains itself with no site open, and offers both
   // real actions.
   for (const [nav, copy] of [
