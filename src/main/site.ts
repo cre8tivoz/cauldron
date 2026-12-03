@@ -237,7 +237,7 @@ function readProcessIdentity(
       {
         encoding: 'utf8',
         timeout: 2000,
-        env: { ...process.env, TZ: 'UTC' },
+        env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' },
       },
     ).trim();
     return { args, startTime: startTime || null };

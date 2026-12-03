@@ -62,16 +62,31 @@ A disk conflict shows a `notice bad` with "Keep mine" and "Use the disk version"
 
 ## Tokens and theming
 
-`src/index.css` defines everything on `:root`, then overrides the same names inside `@media (prefers-color-scheme: dark)`. The base sets `color-scheme: light dark` and a 14px Source Sans 3 stack.
+`src/index.css` defines everything on `:root`, then overrides the same names inside `@media (prefers-color-scheme: dark)`. The base sets `color-scheme: light dark` and a 14px Source Sans 3 stack. The Tailwind theme in `src/design/tailwind.css` maps these names so utility classes resolve to the same tokens; its spacing unit is `--space-2`.
 
 | Group    | Tokens                                                              |
 | -------- | ------------------------------------------------------------------- |
 | Surfaces | `--canvas`, `--panel`, `--panel-sunken`, `--panel-raised`, `--card` |
 | Text     | `--text`, `--muted`, `--faint`                                      |
 | Lines    | `--hairline`                                                        |
+| Spacing  | `--space-1` (2px) through `--space-8` (32px)                        |
 | Actions  | `--primary`, `--primary-hover`, `--primary-text`                    |
 | Accent   | `--accent`, `--accent-text`, `--accent-soft`, `--accent-border`     |
 | Status   | `--danger`, `--danger-soft`, `--ok`                                 |
+
+**Use the spacing scale, don't hand-place pixels.** `--space-1..8` is the whole spacing vocabulary (2, 4, 6, 8, 12, 16, 24, 32). A new padding or gap that needs a number outside the scale is a design change, not a patch; raise it in an issue rather than adding a one-off.
+
+## The primitive kit
+
+Shared UI primitives live in `src/components/ui/` (Button, Toggle, ToggleGroup, Dialog, Tooltip, Select, DropdownMenu, Popover). These are Radix-based and styled through the Tailwind token mappings — the same tokens listed above, never raw hex.
+
+- **Never hand-roll a button.** Every button in the app is `Button` with a `variant` (`default`, `outline`, `ghost`, `destructive`) and a `size`. A new one-off `.button`-style class is a regression.
+- **Toggled controls use `Toggle` or `ToggleGroup`** so the pressed state is a real `aria-pressed`/`data-state`, not a class swap.
+- **Icons come from `lucide-react`, imported where they're used.** `src/components/Icons.tsx` holds only Cauldron's own marks (CauldronMark and app-identity glyphs); it is not a re-export layer for standard icons.
+- **When a surface migrates to the kit, its bespoke CSS block is deleted in the same commit.** Half-migrated CSS is worse than either system: the next panel author will pick whichever is closer to hand.
+- **Menus and popovers are Radix**, not native `<select>` chrome with an icon floating on top of it.
+
+The measurable exit criterion for kit work is `src/index.css` getting smaller, not the number of primitives existing.
 
 Use the pairs as they are used in the source: `--text`/`--muted` for text on `--panel` or `--canvas`; `--primary` with `--primary-text` for filled buttons; `--accent-soft` + `--accent-border` + `--accent` for selected and pressed states. Notices tint the whole box with `color-mix(in srgb, var(--danger) 7%, var(--panel-sunken))` rather than adding an edge stripe. Focus is a 2px `--accent` outline with a 1px offset. `--faint` is for non-text decoration; the CSS notes it measures 3.42:1 on a light card, so gallery metadata uses `--muted` instead.
 

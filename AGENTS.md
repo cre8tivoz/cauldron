@@ -36,6 +36,7 @@ The site stays ordinary Astro files in the person's own folder and must build wi
 7. **Current versions only.** Before adding a package, check its latest release.
 8. **The website preview can never reach the editor.** A site, or a script in one, gets no editing powers.
 9. **Tell the truth in the app and in the documents.** No placeholder text presented as real state. No "verified" without saying what was actually run, on which revision. If something was not checked, say so.
+10. **Build app chrome from the shared kit.** Buttons, toggles, dialogs, menus and tooltips come from `src/components/ui/`, icons from `lucide-react` at their call site, spacing from the `--space-1..8` scale — details in `docs/contributing/front-end.md`. Never hand-roll a control the kit already has, and when a surface migrates, delete its bespoke CSS in the same commit.
 
 ## Settled — do not reopen
 
