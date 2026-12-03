@@ -9437,4 +9437,36 @@ test('Issue #94: library grid gives cards room for multiple columns and full-wid
   );
 });
 
+test('Issue #95: macOS traffic lights stay inside the 68px rail and clear the rail logo', () => {
+  const indexSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const posMatch = indexSrc.match(
+    /trafficLightPosition:\s*\{\s*x:\s*(\d+),\s*y:\s*(\d+)\s*\}/,
+  );
+  assert.ok(posMatch, 'trafficLightPosition must be configured');
+  const x = Number(posMatch[1]);
+  const y = Number(posMatch[2]);
+  // macOS traffic-light group is ~52px wide and ~12px tall; keep inside 68px rail × 48px band.
+  assert.ok(
+    x >= 8 && x + 52 <= 67,
+    `traffic lights x=${x} must fit in 68px rail`,
+  );
+  assert.ok(
+    y >= 12 && y + 12 <= 40,
+    `traffic lights y=${y} must sit inside 48px band`,
+  );
+
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const railRule = css.slice(
+    css.indexOf('.rail {'),
+    css.indexOf('}', css.indexOf('.rail {')),
+  );
+  assert.ok(
+    railRule.includes('calc(48px +'),
+    '.rail top padding must reserve the 48px traffic-light clearance',
+  );
+});
+
 process.exitCode = failures ? 1 : 0;
