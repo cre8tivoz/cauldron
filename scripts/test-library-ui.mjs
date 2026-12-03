@@ -217,7 +217,7 @@ try {
   );
   await js(`document.querySelector('button[title="Components"]').click()`);
   await until(
-    `document.querySelector('.library-piece-list button')`,
+    `document.querySelector('.library-card-grid .library-card')`,
     'component library',
   );
 
@@ -244,7 +244,77 @@ try {
         ),
       JSON.stringify(bar.pills.map((p) => [p.text, Math.round(p.h)])),
     );
+
+    // #94: On a clean profile, Grid is the default and renders multiple columns
+    // with full-width cards whose frames stay inside the card bounds.
+    const layout = await js(`(() => {
+      const gridToggle = document.querySelector('[aria-label="Grid view"]');
+      const cards = [...document.querySelectorAll('.library-card-grid .library-card')];
+      const rects = cards.map((c) => {
+        const r = c.getBoundingClientRect();
+        const f = c.querySelector('.library-card-frame')?.getBoundingClientRect();
+        return {
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          frameWidth: f ? Math.round(f.width) : 0,
+          frameBottom: f ? Math.round(f.bottom) : 0,
+        };
+      });
+      const firstRowTop = rects[0]?.top ?? 0;
+      const firstRowCards = rects.filter((r) => Math.abs(r.top - firstRowTop) <= 2);
+      return {
+        gridActive: gridToggle?.getAttribute('data-state') === 'on',
+        count: cards.length,
+        firstRowCount: firstRowCards.length,
+        minWidth: Math.min(...rects.map((r) => r.width)),
+        minHeight: Math.min(...rects.map((r) => r.height)),
+        framesContained: rects.every((r) => r.frameWidth >= r.width - 4 && r.frameBottom <= r.bottom),
+      };
+    })()`);
+    check(
+      `${w}×${h}: Grid view is active by default and renders multiple columns`,
+      layout.gridActive && layout.count >= 2 && layout.firstRowCount >= 2,
+      JSON.stringify(layout),
+    );
+    check(
+      `${w}×${h}: cards fill their grid cells without collapsing or overflowing`,
+      layout.minWidth >= 170 &&
+        layout.minHeight >= 60 &&
+        layout.framesContained,
+      JSON.stringify(layout),
+    );
   }
+
+  // #94: List view renders dense rows and switching back to Grid restores cards.
+  await size(1440, 900);
+  await js(`document.querySelector('[aria-label="List view"]').click()`);
+  await until(
+    `document.querySelector('.library-row-list .library-row')`,
+    'list view',
+  );
+  const listLayout = await js(`(() => {
+    const rows = [...document.querySelectorAll('.library-row-list .library-row')];
+    const r = rows[0]?.getBoundingClientRect();
+    return {
+      count: rows.length,
+      width: r ? Math.round(r.width) : 0,
+      height: r ? Math.round(r.height) : 0,
+    };
+  })()`);
+  check(
+    'List view renders rows with positive dimensions',
+    listLayout.count >= 2 && listLayout.width >= 180 && listLayout.height >= 24,
+    JSON.stringify(listLayout),
+  );
+  await js(`document.querySelector('[aria-label="Grid view"]').click()`);
+  await until(
+    `document.querySelector('.library-card-grid .library-card')`,
+    'back to grid view',
+  );
 
   // Every category: a real mouse click lands on the pill (hit-test) and selects it.
   await size(1280, 800);
@@ -260,7 +330,7 @@ try {
     await mouse(at.x, at.y);
     await sleep(250);
     const state = await js(
-      `(() => { const p = [...document.querySelectorAll('.category-pill')].find((x) => x.textContent.trim() === ${JSON.stringify(category)}); return { active: p.classList.contains('active-pill'), count: document.querySelectorAll('.library-piece-list button').length }; })()`,
+      `(() => { const p = [...document.querySelectorAll('.category-pill')].find((x) => x.textContent.trim() === ${JSON.stringify(category)}); return { active: p.classList.contains('active-pill'), count: document.querySelectorAll('.library-card-grid .library-card').length }; })()`,
     );
     check(
       `clicking "${category}" selects it and lists its components`,
@@ -298,7 +368,7 @@ try {
   );
   await sleep(300);
   const names = await js(
-    `[...document.querySelectorAll('.library-piece-list button')].map((b) => b.textContent.trim())`,
+    `[...document.querySelectorAll('.library-card-grid .library-card .library-card-name')].map((b) => b.textContent.trim())`,
   );
   check(
     'the catalogue lists all 25 components',
@@ -319,7 +389,7 @@ try {
     let png = null;
     for (let attempt = 0; attempt < 8; attempt++) {
       const rect = await js(
-        `(() => { const r = document.querySelector('.library-specimen').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
+        `(() => { const r = document.querySelector('.library-detail .library-specimen').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
       );
       const { data } = await send('Page.captureScreenshot', {
         clip: { ...rect, scale: 0.5 },
@@ -334,10 +404,10 @@ try {
   };
   for (let i = 0; i < names.length; i++) {
     await js(
-      `document.querySelectorAll('.library-piece-list button')[${i}].click()`,
+      `document.querySelectorAll('.library-card-grid .library-card')[${i}].click()`,
     );
     await until(
-      `document.querySelectorAll('.library-piece-list button')[${i}].getAttribute('aria-pressed') === 'true' && document.querySelector('.library-specimen iframe')?.srcdoc.length > 500`,
+      `document.querySelectorAll('.library-card-grid .library-card')[${i}].getAttribute('aria-pressed') === 'true' && document.querySelector('.library-detail .library-specimen iframe')?.srcdoc.length > 500`,
       `select ${names[i]}`,
     );
     // The specimen iframe is sandboxed, so its paint can only be waited out,
@@ -346,19 +416,19 @@ try {
     const slug = `${String(i + 1).padStart(2, '0')}-${names[i].toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     if (capture) await shot(`${slug}-desktop.png`);
     await js(
-      `[...document.querySelectorAll('.library-viewport button')].find((b) => b.textContent.trim() === 'Phone').click()`,
+      `[...document.querySelectorAll('[aria-label="Preview width"] button')].find((b) => b.textContent.trim() === 'Phone').click()`,
     );
     await until(
-      `document.querySelector('.library-specimen iframe').style.width === '375px'`,
+      `document.querySelector('.library-detail .library-specimen iframe').style.width === '375px'`,
       `phone ${names[i]}`,
     );
     await sleep(500);
     if (capture) await shot(`${slug}-phone.png`);
     await js(
-      `[...document.querySelectorAll('.library-viewport button')].find((b) => b.textContent.trim() === 'Desktop').click()`,
+      `[...document.querySelectorAll('[aria-label="Preview width"] button')].find((b) => b.textContent.trim() === 'Desktop').click()`,
     );
     await until(
-      `document.querySelector('.library-specimen iframe').style.width === '960px'`,
+      `document.querySelector('.library-detail .library-specimen iframe').style.width === '960px'`,
       `desktop ${names[i]}`,
     );
     passed++;

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   LIBRARY_CATEGORIES,
   filterLibraryPieces,
-  libraryCardAspect,
+  libraryCardDimensions,
 } from '../library-filter';
 import { ChevronDown, LayoutGrid, List } from 'lucide-react';
 import { Button } from './ui/button';
@@ -341,7 +341,7 @@ export function LibraryPanel({ site, onBack }: Props) {
         </div>
       ) : null}
 
-      <div className="library-browser">
+      <div className="library-browser" data-view={view}>
         <nav className="library-index" aria-label="Components">
           <p className="library-count" role="status">
             {displayPieces.length} of {pieceList.length}{' '}
@@ -349,34 +349,39 @@ export function LibraryPanel({ site, onBack }: Props) {
           </p>
           {view === 'grid' ? (
             <ul className="library-card-grid">
-              {displayPieces.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className="library-card"
-                    data-selected={item.id === piece?.id}
-                    aria-pressed={item.id === piece?.id}
-                    onClick={() => setSelected(item.id)}
-                  >
-                    <span
-                      className="library-card-frame"
-                      style={{ aspectRatio: libraryCardAspect(item.category) }}
+              {displayPieces.map((item) => {
+                const frame = libraryCardDimensions(item.category);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="library-card"
+                      data-selected={item.id === piece?.id}
+                      aria-pressed={item.id === piece?.id}
+                      onClick={() => setSelected(item.id)}
                     >
-                      <LibrarySpecimen
-                        html={item.previewHtml}
-                        title={`${item.name} preview`}
-                        width={640}
-                        height={400}
-                        passive
-                      />
-                    </span>
-                    <span className="library-card-meta">
-                      <span className="library-card-name">{item.name}</span>
-                      <span className="library-card-cat">{item.category}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+                      <span
+                        className="library-card-frame"
+                        style={{ aspectRatio: frame.aspect }}
+                      >
+                        <LibrarySpecimen
+                          html={item.previewHtml}
+                          title={`${item.name} preview`}
+                          width={frame.width}
+                          height={frame.height}
+                          passive
+                        />
+                      </span>
+                      <span className="library-card-meta">
+                        <span className="library-card-name">{item.name}</span>
+                        <span className="library-card-cat">
+                          {item.category}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <ul className="library-row-list">

@@ -26,23 +26,31 @@ export const FEATURED_IDS = [
 ] as const;
 
 /**
- * Card aspect ratio by category: sections need room to read, strips stay
+ * Card frame dimensions by category: sections need room to read, strips stay
  * short, squares tile. Used by the library grid so a category's cards share
- * one frame shape.
+ * one frame shape and its passive specimen scales to the full card width.
  */
-export function libraryCardAspect(category: string): string {
+export function libraryCardDimensions(category: string): {
+  aspect: string;
+  width: number;
+  height: number;
+} {
   switch (category) {
     case 'Navigation':
     case 'Buttons':
     case 'Text effects':
-      return '5 / 1';
+      return { aspect: '5 / 1', width: 640, height: 128 };
     case 'Backgrounds':
     case 'Cards':
     case 'Galleries':
-      return '1 / 1';
+      return { aspect: '1 / 1', width: 640, height: 640 };
     default:
-      return '16 / 10';
+      return { aspect: '16 / 10', width: 640, height: 400 };
   }
+}
+
+export function libraryCardAspect(category: string): string {
+  return libraryCardDimensions(category).aspect;
 }
 
 export function filterLibraryPieces<
