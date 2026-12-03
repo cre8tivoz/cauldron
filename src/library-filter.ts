@@ -37,9 +37,7 @@ export function libraryCardDimensions(category: string): {
 } {
   switch (category) {
     case 'Navigation':
-    case 'Buttons':
-    case 'Text effects':
-      return { aspect: '5 / 1', width: 640, height: 128 };
+      return { aspect: '4 / 3', width: 640, height: 480 };
     case 'Backgrounds':
     case 'Cards':
     case 'Galleries':
