@@ -160,6 +160,8 @@ export class PreviewCompare {
       if (ids.has(id)) continue;
       this.views.delete(id);
       this.loadSeq.delete(id);
+      this.errors.delete(id);
+      this.zoomFor.delete(id);
       this.removeView(window, view);
     }
 
