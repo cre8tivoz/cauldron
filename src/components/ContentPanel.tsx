@@ -1,7 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { contentDraftValue } from '../draft-restore';
+
+export type ContentDiscardResult = {
+  ok: boolean;
+  keys: string[];
+  problem?: string;
+};
 
 type Props = {
   site: CauldronSite | null;
@@ -10,6 +22,8 @@ type Props = {
   onBack: () => void;
   /** Incremented when drafts are restored or discarded externally so the form reloads from disk. */
   draftResetVersion?: number;
+  /** Ref populated with an action that awaits pending writes and removes drafts for the open entry. */
+  discardDraftsRef?: RefObject<(() => Promise<ContentDiscardResult>) | null>;
 };
 
 /**
@@ -22,6 +36,7 @@ export function ContentPanel({
   onUnsavedChange,
   onBack,
   draftResetVersion = 0,
+  discardDraftsRef,
 }: Props) {
   const [collections, setCollections] = useState<CauldronCollection[]>([]);
   const [openFile, setOpenFile] = useState<string | null>(null);
@@ -34,6 +49,9 @@ export function ContentPanel({
 
   const loadRequestIdRef = useRef(0);
   const openRequestIdRef = useRef(0);
+  const pendingDraftWritesRef = useRef<Set<Promise<unknown>>>(new Set());
+  const touchedDraftKeysRef = useRef<Set<string>>(new Set());
+  const draftWriteGenRef = useRef<Map<string, number>>(new Map());
 
   /** `carry` holds typed values in other fields that must survive a reload. */
   const open = useCallback(
@@ -97,8 +115,11 @@ export function ContentPanel({
 
   useEffect(() => {
     onUnsavedChange(dirty);
-    return () => onUnsavedChange(dirty);
   }, [dirty, onUnsavedChange]);
+
+  useEffect(() => {
+    return () => onUnsavedChange(false);
+  }, [onUnsavedChange]);
 
   const openFileRef = useRef<string | null>(null);
   openFileRef.current = openFile;
@@ -112,7 +133,11 @@ export function ContentPanel({
   const keepDraft = (field: string, value: string | null) => {
     if (entry && openFile) {
       const nextValue = contentDraftValue(entry, field, value);
-      void window.cauldron
+      const key = `content:${openFile}:${field}`;
+      const gen = (draftWriteGenRef.current.get(key) ?? 0) + 1;
+      draftWriteGenRef.current.set(key, gen);
+      touchedDraftKeysRef.current.add(key);
+      const write = window.cauldron
         .contentDraft({
           file: openFile,
           field,
@@ -120,15 +145,79 @@ export function ContentPanel({
           baseHash: entry.hash,
           schemaHash: entry.schemaHash,
         })
+        .then((saved) => {
+          if (
+            saved &&
+            nextValue === null &&
+            draftWriteGenRef.current.get(key) === gen
+          ) {
+            touchedDraftKeysRef.current.delete(key);
+          }
+        })
         .catch((error: unknown) => {
           const message = `That change could not be kept as a draft: ${
             error instanceof Error ? error.message : String(error)
           }`;
           console.error(message);
           setProblem(message);
+        })
+        .finally(() => {
+          pendingDraftWritesRef.current.delete(write);
         });
+      pendingDraftWritesRef.current.add(write);
     }
   };
+
+  useEffect(() => {
+    if (!discardDraftsRef) return;
+    discardDraftsRef.current = async () => {
+      await Promise.allSettled(pendingDraftWritesRef.current);
+      if (!openFile || !entry) return { ok: true, keys: [] };
+      const prefix = `content:${openFile}:`;
+      const keys = new Set<string>();
+      for (const key of touchedDraftKeysRef.current) {
+        if (key.startsWith(prefix)) keys.add(key);
+      }
+      if (asText !== null && asText !== entry.text) {
+        keys.add(`${prefix}text`);
+      }
+      for (const field of Object.keys({ ...entry.values, ...values })) {
+        if ((values[field] ?? '') !== (entry.values[field] ?? '')) {
+          keys.add(`${prefix}${field}`);
+        }
+      }
+      const targetKeys = [...keys];
+      if (targetKeys.length === 0) return { ok: true, keys: [] };
+      try {
+        const removed = await window.cauldron.removeDrafts(targetKeys);
+        if (!removed) {
+          return {
+            ok: false,
+            keys: [],
+            problem: 'Unsaved content drafts could not be discarded.',
+          };
+        }
+        for (const key of targetKeys) {
+          touchedDraftKeysRef.current.delete(key);
+        }
+        return { ok: true, keys: targetKeys };
+      } catch (error) {
+        return {
+          ok: false,
+          keys: [],
+          problem: `Unsaved content drafts could not be discarded: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        };
+      }
+    };
+  }, [asText, discardDraftsRef, entry, openFile, values]);
+
+  useEffect(() => {
+    return () => {
+      if (discardDraftsRef) discardDraftsRef.current = null;
+    };
+  }, [discardDraftsRef]);
 
   const save = async (change: Record<string, string>, keepMine = false) => {
     if (!openFile || !entry) return;
@@ -204,8 +293,8 @@ export function ContentPanel({
             Forms built from this site's own content definitions.
           </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          ← Back to the site
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          ← Back to Editor
         </Button>
       </div>
 

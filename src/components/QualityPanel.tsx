@@ -144,13 +144,8 @@ export function QualityPanel({
             <span>➤</span>
             <span>{running ? 'Checking…' : 'Run the checks'}</span>
           </Button>
-          <Button
-            variant="outline"
-            className="back-to-site-btn"
-            type="button"
-            onClick={onBack}
-          >
-            ← Back to the site
+          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+            ← Back to Editor
           </Button>
         </div>
       </div>

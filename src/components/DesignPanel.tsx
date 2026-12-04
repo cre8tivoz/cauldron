@@ -11,11 +11,18 @@ export const SPECIMEN_GOOGLE_FONTS_URL = directionFontsHref(APP_FONTS_URL);
 type Props = {
   site: CauldronSite | null;
   current: CauldronDirectionSummary | null;
+  returnLabel?: string;
   onChosen: (direction: CauldronDirectionSummary) => void;
   onBack: () => void;
 };
 
-export function DesignPanel({ site, current, onChosen, onBack }: Props) {
+export function DesignPanel({
+  site,
+  current,
+  returnLabel = 'Editor',
+  onChosen,
+  onBack,
+}: Props) {
   const [directions, setDirections] = useState<CauldronDirectionSummary[]>([]);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
     null,
@@ -71,13 +78,8 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
             Ten looks, learned from real sites. Pick one for this site.
           </span>
         </div>
-        <Button
-          variant="outline"
-          className="back-to-site-btn"
-          type="button"
-          onClick={onBack}
-        >
-          ← Back to the site
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          ← Back to {returnLabel}
         </Button>
       </div>
 
@@ -91,12 +93,18 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
           setNotice(null);
           try {
             const result = await window.cauldron.referenceDirection(url);
-            if (result.ok && result.direction) onChosen(result.direction);
-            else
+            if (result.ok && result.direction) {
+              setNotice({
+                ok: true,
+                text: `${result.direction.name} is now this site's design direction.`,
+              });
+              onChosen(result.direction);
+            } else {
               setNotice({
                 ok: false,
                 text: result.problem ?? 'The reference could not be measured.',
               });
+            }
           } finally {
             setMeasuring(false);
           }
@@ -135,7 +143,25 @@ export function DesignPanel({ site, current, onChosen, onBack }: Props) {
               }
         }
       >
-        {notice?.ok ? notice.text : ''}
+        {notice?.ok ? (
+          <>
+            {notice.text}
+            <div className="notice-actions">
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={onBack}
+              >
+                {returnLabel === 'Quality'
+                  ? 'Back to Quality →'
+                  : 'View in Editor →'}
+              </Button>
+            </div>
+          </>
+        ) : (
+          ''
+        )}
       </div>
       <div
         className={notice && !notice.ok ? 'notice bad' : undefined}

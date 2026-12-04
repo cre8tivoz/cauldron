@@ -33,20 +33,20 @@ If the stage is too narrow for three real widths, `PreviewStage` shows "Not enou
 
 ## Rail and views
 
-`WorkspaceView` in `src/components/TopBar.tsx` lists the screens: `projects`, `build`, `design`, `content`, `seo`, `library`, `quality`, `publish`. The rail in `src/App.tsx` exposes all eight.
+`WorkspaceView` in `src/components/TopBar.tsx` lists the screens: `projects`, `build`, `design`, `content`, `seo`, `library`, `quality`, `publish`. The left rail in `src/App.tsx` exposes `projects` and the six editing/quality tools; `publish` lives in the top-right action button in `TopBar`.
 
-| Rail item  | View       | What the screen owns                               |
-| ---------- | ---------- | -------------------------------------------------- |
-| Projects   | `projects` | Project home; the only item outside the site group |
-| Editor     | `build`    | Agent + preview + inspector                        |
-| Content    | `content`  | Content panel                                      |
-| SEO        | `seo`      | SEO panel for the current page                     |
-| Components | `library`  | Component browser                                  |
-| Design     | `design`   | Direction picker; choosing one returns to Editor   |
-| Quality    | `quality`  | Agent + Quality panel instead of the preview       |
-| Publishing | `publish`  | Publish panel                                      |
+| Control          | View       | What the screen owns                                            |
+| ---------------- | ---------- | --------------------------------------------------------------- |
+| Rail: Projects   | `projects` | Project home; the only item outside the site group              |
+| Rail: Editor     | `build`    | Agent + preview + inspector                                     |
+| Rail: Content    | `content`  | Content panel                                                   |
+| Rail: SEO        | `seo`      | SEO panel for the current page                                  |
+| Rail: Components | `library`  | Component browser (browsable read-only when no site is open)    |
+| Rail: Design     | `design`   | Direction picker; confirms in place with a link back            |
+| Rail: Quality    | `quality`  | Agent + Quality panel instead of the preview                    |
+| TopBar: Publish  | `publish`  | Publish panel (primary top-right CTA; active when on `publish`) |
 
-The current item carries `aria-current="page"`. The seven site tools sit in one `role="group"` labelled by `#rail-site-name`, which shows the open site's name or "No site open". That caption is text, so it uses `--muted`, not `--faint`. The top bar shows the Agent toggle on build and quality, the Element toggle on build only, and Publish as the primary call to action.
+The current rail item (and `Publish` when on `publish`) carries `aria-current="page"`. The six site tools on the rail sit in one `role="group"` labelled by `#rail-site-name`, which shows the open site's name or "No site open". That caption is text, so it uses `--muted`, not `--faint`. The top bar exposes a project-switcher dropdown (`Switch project`) for recent sites, `All projects…`, `Open folder…`, and `New project…`, plus the Agent toggle on build and quality, the Element toggle and `Edit | Preview` stage switch on build only, and Publish as the primary call to action. Leaving `content` or `seo` with unsaved form changes prompts before discarding.
 
 ## The inspector
 

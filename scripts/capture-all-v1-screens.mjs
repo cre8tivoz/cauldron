@@ -1200,7 +1200,7 @@ try {
   console.log('Capturing 10-publishing-deploy.png...');
   await cdp.evaluate(`
     (() => {
-      const btn = document.querySelector('button[title="Publishing"]');
+      const btn = document.querySelector('.publish-cta-btn');
       if (btn) btn.click();
     })()
   `);

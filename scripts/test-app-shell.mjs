@@ -197,7 +197,6 @@ try {
         'Components',
         'Design',
         'Quality',
-        'Publishing',
       ]),
     JSON.stringify(home.tools),
   );
@@ -222,7 +221,7 @@ try {
     await sleep(250);
     const geometry = await js(`(() => {
       const nav = document.querySelector('.rail');
-      const mark = document.querySelector('.rail-mark-btn')?.getBoundingClientRect();
+      const mark = document.querySelector('.rail-mark')?.getBoundingClientRect();
       const buttons = [...document.querySelectorAll('.rail-button')].map((b) => {
         const r = b.getBoundingClientRect();
         return { label: b.innerText.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom) };
@@ -245,14 +244,25 @@ try {
   await send('Emulation.clearDeviceMetricsOverride');
   await sleep(200);
 
-  // 1. Every site screen explains itself with no site open, and offers both
-  // real actions.
+  // #96: Components stays browsable read-only when no site is open.
+  await clickLabel('Components');
+  await sleep(700);
+  check(
+    'Components stays browsable with no site open',
+    (await js(
+      `document.querySelectorAll('.library-card-grid .library-card').length`,
+    )) >= 2 &&
+      (await js(`document.querySelectorAll('.no-site-gate').length`)) === 0,
+  );
+
+  // 1. Every site screen that requires a site explains itself with no site open,
+  // and offers both real actions.
   for (const [nav, copy] of [
+    ['Editor', 'Open a site to use Editor'],
     ['Content', 'Open a site to use Content'],
     ['SEO', 'Open a site to use SEO'],
     ['Design', 'Open a site to use Design directions'],
     ['Quality', 'Open a site to use Quality checks'],
-    ['Publishing', 'Open a site to use Publishing'],
   ]) {
     await clickLabel(nav);
     await sleep(900);
@@ -280,9 +290,17 @@ try {
     check(`the rail marks ${nav} as current`, (await rail()).current === nav);
   }
 
-  // 2. Creating a project lands the person in it.
+  // 2. "Start a new project" lands on Projects and focuses the new-project form.
   await clickLabel('Start a new project');
   await sleep(1200);
+  check(
+    'Start a new project focuses the project name input',
+    Boolean(
+      await js(
+        `document.activeElement?.getAttribute('placeholder')?.startsWith('Project name')`,
+      ),
+    ),
+  );
   const setInput = (startsWith, value) =>
     js(`(() => {
       const i = [...document.querySelectorAll('input')]
@@ -322,6 +340,74 @@ try {
     'the new project has its dependencies installed',
     fs.existsSync(path.join(parent, 'Shell Check', 'node_modules')),
   );
+
+  // #96: Verify TopBar stage switch, Publish button, and project-switcher dropdown.
+  check(
+    'Edit | Preview toggle is shown on Editor',
+    await js(`Boolean(document.querySelector('[aria-label="Stage mode"]'))`),
+  );
+  await clickLabel('Quality');
+  await sleep(400);
+  check(
+    'Edit | Preview toggle is hidden on Quality',
+    await js(`!document.querySelector('[aria-label="Stage mode"]')`),
+  );
+  await js(`void document.querySelector('.publish-cta-btn')?.click()`);
+  await sleep(400);
+  check(
+    'Top-right Publish button opens Publishing and marks itself current',
+    (await js(
+      `document.querySelector('.publish-cta-btn')?.getAttribute('aria-current')`,
+    )) === 'page' && (await bodyText()).includes('Publishing'),
+  );
+  await clickLabel('← Back to Editor');
+  await sleep(400);
+  check(
+    '← Back to Editor returns to Editor',
+    (await rail()).current === 'Editor',
+  );
+
+  const switchBtn = await js(`(() => {
+    const b = document.querySelector('button[aria-label="Switch project"]');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  check('TopBar project switcher trigger is present', Boolean(switchBtn));
+  if (switchBtn) {
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: switchBtn.x,
+      y: switchBtn.y,
+    });
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: switchBtn.x,
+      y: switchBtn.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: switchBtn.x,
+      y: switchBtn.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await sleep(400);
+    const menuItems = await js(
+      `[...document.querySelectorAll('[role="menuitem"]')].map((el) => el.innerText.trim())`,
+    );
+    check(
+      'project switcher opens a menu with recent projects and actions',
+      Array.isArray(menuItems) &&
+        menuItems.some((m) => m.includes('Shell Check')) &&
+        menuItems.some((m) => m.includes('All projects')) &&
+        menuItems.some((m) => m.includes('Open folder')) &&
+        menuItems.some((m) => m.includes('New project')),
+      JSON.stringify(menuItems),
+    );
+  }
 } finally {
   child.kill('SIGKILL');
 }

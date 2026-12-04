@@ -1,9 +1,13 @@
 import { PublishingIcon, SelectIcon } from './Icons';
 import {
+  Check,
   ChevronDown,
   ExternalLink,
+  FolderOpen,
+  Home,
   PanelLeft,
   PanelRight,
+  Plus,
   Redo2,
   Undo2,
 } from 'lucide-react';
@@ -14,6 +18,14 @@ import {
   TooltipTrigger,
 } from './ui/tooltip';
 import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import { Toggle } from './ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { VersionDrawer } from './VersionDrawer';
@@ -41,12 +53,18 @@ type Props = {
   inspectorCollapsed: boolean;
   stageMode: StageMode;
   runs: CauldronRun[];
+  recentProjects: CauldronRecent[];
+  recentProjectsProblem?: string | null;
+  projectMenuOpen: boolean;
+  onProjectMenuOpenChange: (open: boolean) => void;
   onStageModeChange: (mode: StageMode) => void;
   onUndoRun: (id: string) => void;
   onRefreshRuns: () => void;
   versionHistoryOpen: boolean;
   onVersionHistoryOpenChange: (open: boolean) => void;
   onOpen: () => void;
+  onOpenPath: (root: string) => void;
+  onNewProject: () => void;
   onProjects: () => void;
   onPublish: () => void;
   onUndo: () => void;
@@ -67,12 +85,18 @@ export function TopBar({
   inspectorCollapsed,
   stageMode,
   runs,
+  recentProjects,
+  recentProjectsProblem,
+  projectMenuOpen,
+  onProjectMenuOpenChange,
   onStageModeChange,
   onUndoRun,
   onRefreshRuns,
   versionHistoryOpen,
   onVersionHistoryOpenChange,
   onOpen,
+  onOpenPath,
+  onNewProject,
   onProjects,
   onPublish,
   onUndo,
@@ -83,20 +107,77 @@ export function TopBar({
 }: Props) {
   const showAgentToggle = view === 'build' || view === 'quality';
   const showInspectorToggle = view === 'build';
-  const showStageModes = view === 'build' || view === 'quality';
+  const showStageModes = view === 'build';
+  const switchableRecents = recentProjects
+    .filter((project) => !project.missing)
+    .slice(0, 8);
 
   return (
     <header className="topbar" aria-label="Application toolbar">
       <div className="topbar-left">
-        <button
-          className="topbar-project-btn"
-          type="button"
-          onClick={onProjects}
-          title="Switch project"
+        <DropdownMenu
+          open={projectMenuOpen}
+          onOpenChange={onProjectMenuOpenChange}
         >
-          <span className="site-name">{site ? site.name : 'No site open'}</span>
-          <ChevronDown size={12} />
-        </button>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="topbar-project-btn"
+              type="button"
+              title="Switch project"
+              aria-label="Switch project"
+            >
+              <span className="site-name">
+                {site ? site.name : 'No site open'}
+              </span>
+              <ChevronDown size={12} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {recentProjectsProblem ? (
+              <>
+                <div
+                  role="alert"
+                  className="px-2 py-1.5 text-xs text-destructive max-w-64 whitespace-normal"
+                >
+                  {recentProjectsProblem}
+                </div>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            {switchableRecents.length > 0 ? (
+              <>
+                <DropdownMenuLabel>Recent projects</DropdownMenuLabel>
+                {switchableRecents.map((project) => (
+                  <DropdownMenuItem
+                    key={project.path}
+                    onSelect={() => onOpenPath(project.path)}
+                  >
+                    <Check
+                      size={14}
+                      style={{
+                        opacity: project.path === site?.root ? 1 : 0,
+                      }}
+                    />
+                    <span className="truncate max-w-56">{project.name}</span>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={onProjects}>
+              <Home size={14} />
+              <span>All projects…</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpen} disabled={busy}>
+              <FolderOpen size={14} />
+              <span>Open folder…</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onNewProject}>
+              <Plus size={14} />
+              <span>New project…</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {site ? (
           <span className="site-meta-badge">
@@ -108,7 +189,7 @@ export function TopBar({
       <span className="spacer" />
 
       <div className="topbar-right">
-        {showAgentToggle || showInspectorToggle ? (
+        {site && (showAgentToggle || showInspectorToggle) ? (
           <div
             className="button-group"
             role="group"

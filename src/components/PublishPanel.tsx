@@ -332,8 +332,8 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
             you ask.
           </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          ← Back to the site
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          ← Back to Editor
         </Button>
       </div>
 

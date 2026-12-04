@@ -172,12 +172,19 @@ try {
   await cdp.screenshot(path.join(outDir, '5-quality.png'));
 
   // Switch to Publishing
-  await cdp.evaluate(`
+  const publishClicked = await cdp.evaluate(`
     (() => {
-      const btn = document.querySelector('button[title="Publishing"]');
-      if (btn) btn.click();
+      const btn = document.querySelector('.publish-cta-btn');
+      if (!btn) return false;
+      btn.click();
+      return true;
     })()
   `);
+  if (!publishClicked) {
+    throw new Error(
+      'Publishing capture failed: .publish-cta-btn is not rendered without an open site.',
+    );
+  }
   await sleep(800);
   await cdp.screenshot(path.join(outDir, '6-publishing.png'));
 
