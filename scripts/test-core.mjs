@@ -9591,7 +9591,7 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
 
 const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
 
-test('L6: differsOnlyOnce detects multiple disjoint edit regions and out-of-bounds edits', () => {
+test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
   assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
   assert.equal(differsOnlyOnce('<p>Same</p>', '<p>Same</p>'), true);
   assert.equal(
@@ -9624,14 +9624,17 @@ test('L6: differsOnlyOnce detects multiple disjoint edit regions and out-of-boun
   );
 });
 
-test('L6: parseTag handles braces inside strings and comments in spread attributes', () => {
+test('L6: parseTag skips strings and comments inside spread braces', () => {
   const withQuotedBrace =
     '<Card {...{ label: "a } b", note: \'}\', tpl: `}` }} class="hero">Hello</Card>';
   const tag1 = parseTag(withQuotedBrace, 0);
   assert.ok(tag1, 'expected tag with quoted "}" inside spread to parse');
   assert.equal(tag1.name, 'Card');
   assert.equal(tag1.attributes.length, 2);
-  assert.equal(tag1.attributes[0].name, '{...{ label: "a } b", note: \'}\', tpl: `}` }}');
+  assert.equal(
+    tag1.attributes[0].name,
+    '{...{ label: "a } b", note: \'}\', tpl: `}` }}',
+  );
   assert.equal(tag1.attributes[1].name, 'class');
   assert.equal(tag1.attributes[1].value, 'hero');
 
