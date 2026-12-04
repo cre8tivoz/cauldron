@@ -209,6 +209,13 @@ function frontmatterFields(file: string): ContentField[] {
 
 const CONTENT_FILE = /\.(md|mdx|json|yaml|yml)$/;
 
+function computeSchemaHash(root: string): string {
+  return schemaFiles(root)
+    .filter((file) => fs.existsSync(file))
+    .map((file) => hashOf(fs.readFileSync(file, 'utf8')))
+    .join(':');
+}
+
 /** That collection's own `defineCollection(...)` call, or '' when it has none. */
 function collectionBlock(schemaText: string, name: string): string {
   const start = schemaText.indexOf(`const ${name} = defineCollection`);
@@ -267,7 +274,7 @@ export function readCollections(root: string): ContentCollection[] {
 
     return {
       name,
-      schemaHash: schemaPath ? hashOf(fs.readFileSync(schemaPath, 'utf8')) : '',
+      schemaHash: computeSchemaHash(root),
       fields,
       entries,
     };
@@ -320,10 +327,7 @@ export function readEntry(
     values: frontmatter ? parseFrontmatter(disk.text) : {},
     text: disk.text,
     frontmatter,
-    schemaHash: schemaFiles(root)
-      .filter((file) => fs.existsSync(file))
-      .map((file) => hashOf(fs.readFileSync(file, 'utf8')))
-      .join(':'),
+    schemaHash: computeSchemaHash(root),
   };
 }
 
@@ -361,10 +365,7 @@ export function saveEntry(
   const field = change.field ?? '';
   if (!/^[A-Za-z_][\w]*$/.test(field))
     return { ok: false, problem: 'Unknown field. Use plain-text editing.' };
-  const schemaHash = schemaFiles(root)
-    .filter((file) => fs.existsSync(file))
-    .map((file) => hashOf(fs.readFileSync(file, 'utf8')))
-    .join(':');
+  const schemaHash = computeSchemaHash(root);
   if (change.schemaHash !== schemaHash)
     return {
       ok: false,
