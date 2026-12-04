@@ -9590,6 +9590,7 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
 });
 
 const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
+const { applyEdit: applyEditL6 } = await import('../src/main/edit.ts');
 
 test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
   assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
@@ -9648,6 +9649,54 @@ test('L6: parseTag skips strings and comments inside spread braces', () => {
 
   const unclosed = '<Card {...{ label: "x" class="broken">Hi</Card>';
   assert.equal(parseTag(unclosed, 0), null);
+
+  const ofDiv = '<Card {...{ ratio: of / 2 }}>Hi</Card>';
+  const tag3 = parseTag(ofDiv, 0);
+  assert.ok(tag3, 'expected spread with `of / 2` division to parse');
+  assert.equal(tag3.attributes.length, 1);
+
+  const memberDiv = '<Card {...{ ratio: obj.in / 2 }}>Hi</Card>';
+  const tag4 = parseTag(memberDiv, 0);
+  assert.ok(tag4, 'expected spread with `obj.in / 2` division to parse');
+  assert.equal(tag4.attributes.length, 1);
+
+  const regexSpread = '<Card {...{ pattern: /}/ }} class="ok">Hi</Card>';
+  const tag5 = parseTag(regexSpread, 0);
+  assert.ok(tag5, 'expected spread with regex literal to parse');
+  assert.equal(tag5.attributes.length, 2);
+  assert.equal(tag5.attributes[1].name, 'class');
+  assert.equal(tag5.attributes[1].value, 'ok');
+
+  const postfixDiv = '<div data-x={count++ / 2} class="ok">Hi</div>';
+  const tag6 = parseTag(postfixDiv, 0);
+  assert.ok(tag6, 'expected postfix ++ before `/` to parse as division');
+  assert.equal(tag6.attributes.length, 2);
+  assert.equal(tag6.attributes[1].name, 'class');
+  assert.equal(tag6.attributes[1].value, 'ok');
+});
+
+test('L6: applyEdit handles nested templates and new style', () => {
+  const nestedTpl =
+    '<div data-label={`outer ${`}>tail`}`} class="keep">Hi</div>';
+  const nestedRes = applyEditL6(
+    nestedTpl,
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(nestedRes.ok, true);
+  const expectedNested =
+    '<div data-label={`outer ${`}>tail`}`} class="new">Hi</div>';
+  assert.equal(nestedRes.text, expectedNested);
+
+  const styleRes = applyEditL6(
+    '<p>Hello</p>',
+    { file: 'page.astro', line: 1, column: 1, name: 'p' },
+    { kind: 'style', properties: { color: 'red' } },
+    {},
+  );
+  assert.equal(styleRes.ok, true);
+  assert.equal(styleRes.text, '<p style="color: red">Hello</p>');
 });
 
 process.exitCode = failures ? 1 : 0;

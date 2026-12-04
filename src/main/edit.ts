@@ -213,7 +213,6 @@ const REGEX_PREFIX_KEYWORDS = new Set([
   'case',
   'throw',
   'in',
-  'of',
   'typeof',
   'void',
   'delete',
@@ -242,8 +241,12 @@ function skipRegexLiteral(text: string, start: number): number {
 function findExpressionBlockEnd(text: string, start: number): number {
   let depth = 0;
   let quote: string | null = null;
+  const templateBraceDepths: number[] = [];
   let canStartRegex = true;
+  let afterDot = false;
   let word = '';
+  let wordAfterDot = false;
+  let wordCanStartRegex = true;
   for (let i = start; i < text.length; i += 1) {
     const ch = text[i];
     if (quote) {
@@ -251,18 +254,41 @@ function findExpressionBlockEnd(text: string, start: number): number {
         i += 1;
         continue;
       }
+      if (quote === '`' && ch === '$' && text[i + 1] === '{') {
+        templateBraceDepths.push(depth);
+        depth += 1;
+        quote = null;
+        canStartRegex = true;
+        afterDot = false;
+        i += 1;
+        continue;
+      }
       if (ch === quote) {
         quote = null;
         canStartRegex = false;
+        afterDot = false;
       }
       continue;
     }
     if (/[A-Za-z0-9_$]/.test(ch)) {
+      if (!word) {
+        wordAfterDot = afterDot;
+        wordCanStartRegex = canStartRegex;
+        afterDot = false;
+      }
       word += ch;
       continue;
     }
     if (word) {
-      canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+      if (wordAfterDot) {
+        canStartRegex = false;
+      } else if (word === 'of') {
+        // `of` only precedes a regex/iterable in `for (x of ...)` after a
+        // binding/expression, never at expression start like `of / 2`.
+        canStartRegex = !wordCanStartRegex;
+      } else {
+        canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+      }
       word = '';
     }
     if (ch === '/' && text[i + 1] === '/') {
@@ -282,22 +308,55 @@ function findExpressionBlockEnd(text: string, start: number): number {
       if (regexEnd !== -1) {
         i = regexEnd;
         canStartRegex = false;
+        afterDot = false;
         continue;
       }
     }
     if (ch === '"' || ch === "'" || ch === '`') {
       quote = ch;
+      afterDot = false;
+      continue;
+    }
+    if (ch === '.' && text[i + 1] === '.' && text[i + 2] === '.') {
+      i += 2;
+      canStartRegex = true;
+      afterDot = false;
+      continue;
+    }
+    if (
+      (ch === '+' && text[i + 1] === '+') ||
+      (ch === '-' && text[i + 1] === '-')
+    ) {
+      // Preserve expression vs prefix context so `count++ / 2` stays division.
+      i += 1;
+      afterDot = false;
       continue;
     }
     if (ch === '{') {
       depth += 1;
       canStartRegex = true;
+      afterDot = false;
     } else if (ch === '}') {
       depth -= 1;
       if (depth === 0) return i + 1;
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === depth
+      ) {
+        templateBraceDepths.pop();
+        quote = '`';
+        canStartRegex = false;
+        afterDot = false;
+      } else {
+        canStartRegex = false;
+        afterDot = false;
+      }
+    } else if (ch === '.') {
       canStartRegex = false;
+      afterDot = true;
     } else if (!/\s/.test(ch)) {
       canStartRegex = ch !== ')' && ch !== ']';
+      afterDot = false;
     }
   }
   return -1;
@@ -725,7 +784,7 @@ export function applyEdit(
     diskText.slice(0, insertAt) +
     ` style="${serialised}"` +
     diskText.slice(insertAt);
-  return finish(diskText, next, location, operation);
+  return finish(diskText, next, location, operation, elementBounds);
 }
 
 function finish(
