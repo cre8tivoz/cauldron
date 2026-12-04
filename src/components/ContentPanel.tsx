@@ -51,6 +51,7 @@ export function ContentPanel({
   const openRequestIdRef = useRef(0);
   const pendingDraftWritesRef = useRef<Set<Promise<unknown>>>(new Set());
   const touchedDraftKeysRef = useRef<Set<string>>(new Set());
+  const draftWriteGenRef = useRef<Map<string, number>>(new Map());
 
   /** `carry` holds typed values in other fields that must survive a reload. */
   const open = useCallback(
@@ -133,6 +134,8 @@ export function ContentPanel({
     if (entry && openFile) {
       const nextValue = contentDraftValue(entry, field, value);
       const key = `content:${openFile}:${field}`;
+      const gen = (draftWriteGenRef.current.get(key) ?? 0) + 1;
+      draftWriteGenRef.current.set(key, gen);
       touchedDraftKeysRef.current.add(key);
       const write = window.cauldron
         .contentDraft({
@@ -143,7 +146,11 @@ export function ContentPanel({
           schemaHash: entry.schemaHash,
         })
         .then((saved) => {
-          if (saved && nextValue === null) {
+          if (
+            saved &&
+            nextValue === null &&
+            draftWriteGenRef.current.get(key) === gen
+          ) {
             touchedDraftKeysRef.current.delete(key);
           }
         })

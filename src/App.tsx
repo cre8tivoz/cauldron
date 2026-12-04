@@ -933,14 +933,12 @@ export function App() {
   const discardAndOpen = useCallback(async () => {
     const target = confirmOpen;
     setConfirmOpen(null);
-    setSeoUnsaved(false);
     if (target?.clearStoredDrafts) {
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = null;
       draftSchedule.current = clearDraftSchedule();
       draftValues.current.clear();
       setUnsavedEdits(0);
-      setContentUnsaved(false);
       await window.cauldron.discardDrafts();
       setDrafts([]);
     }
