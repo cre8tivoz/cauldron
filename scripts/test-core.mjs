@@ -9757,4 +9757,42 @@ test('L6: applyEdit handles nested templates and new style', () => {
   assert.equal(styleRes.text, '<p style="color: red">Hello</p>');
 });
 
+test('L4: insertPageSection inserts inside layout wrapper on sectionless page', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const aboutPath = path.join(dir, 'src/pages/about.astro');
+  const initial = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base title="About">',
+    '  <h1>About</h1>',
+    '</Base>',
+    '',
+    '<style>',
+    '  h1 { color: red; }',
+    '</style>',
+    '',
+  ].join('\n');
+  fs.writeFileSync(aboutPath, initial, 'utf8');
+
+  const res = insertPageSection(
+    dir,
+    '/about',
+    -1,
+    '<section class="intro"><h2>Hello</h2></section>',
+    hashOf(initial),
+  );
+  assert.equal(res.ok, true);
+  const updated = fs.readFileSync(aboutPath, 'utf8');
+  const sectionIdx = updated.indexOf('<section class="intro">');
+  const baseCloseIdx = updated.indexOf('</Base>');
+  assert.ok(sectionIdx !== -1, 'expected inserted section in file');
+  assert.ok(baseCloseIdx !== -1, 'expected </Base> to remain in file');
+  assert.ok(
+    sectionIdx < baseCloseIdx,
+    'expected section to be inserted before </Base>, not after it',
+  );
+});
+
 process.exitCode = failures ? 1 : 0;

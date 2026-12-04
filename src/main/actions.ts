@@ -825,6 +825,26 @@ export function duplicatePageSection(
   };
 }
 
+function findLayoutClosingTagIndex(text: string): number {
+  let start = 0;
+  if (text.startsWith('---')) {
+    const endFence = text.indexOf('\n---', 3);
+    if (endFence !== -1) start = endFence + 4;
+  }
+  const markup = text.slice(start);
+  const masked = markup.replace(
+    /<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (match) => ' '.repeat(match.length),
+  );
+  const closePattern = /<\/([A-Z][A-Za-z0-9_]*)\s*>/g;
+  let lastIndex = -1;
+  let match: RegExpExecArray | null;
+  while ((match = closePattern.exec(masked)) !== null) {
+    lastIndex = start + match.index;
+  }
+  return lastIndex;
+}
+
 export function insertPageSection(
   root: string,
   page: string,
@@ -873,12 +893,15 @@ export function insertPageSection(
     } else {
       const mainClose = text.indexOf('</main>');
       const bodyClose = text.indexOf('</body>');
+      const layoutClose = findLayoutClosingTagIndex(text);
       const insertPos =
         mainClose !== -1
           ? mainClose
           : bodyClose !== -1
             ? bodyClose
-            : text.length;
+            : layoutClose !== -1
+              ? layoutClose
+              : text.length;
       newText = text.slice(0, insertPos) + code + '\n' + text.slice(insertPos);
     }
   } else if (afterIndex >= 0 && afterIndex < blocks.length) {
