@@ -11,7 +11,10 @@ import { PreviewStage } from './components/PreviewStage';
 import { Splitter } from './components/Splitter';
 import { StatusBar } from './components/StatusBar';
 import { DesignPanel } from './components/DesignPanel';
-import { ContentPanel } from './components/ContentPanel';
+import {
+  ContentPanel,
+  type ContentDiscardResult,
+} from './components/ContentPanel';
 import { SeoPanel } from './components/SeoPanel';
 import { LibraryPanel } from './components/LibraryPanel';
 import { QualityPanel } from './components/QualityPanel';
@@ -357,6 +360,9 @@ export function App() {
   // publishing can refuse them (plan 5.1).
   const [unsavedEdits, setUnsavedEdits] = useState(0);
   const [contentUnsaved, setContentUnsaved] = useState(false);
+  const contentDiscardDraftsRef = useRef<
+    (() => Promise<ContentDiscardResult>) | null
+  >(null);
   const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
@@ -1109,39 +1115,25 @@ export function App() {
   const discardAndLeaveView = useCallback(async () => {
     const target = confirmLeaveView;
     if (!target) return;
-    if (view === 'content') {
-      const contentDraftKeys = drafts
-        .filter((draft) => draft.key.startsWith('content:'))
-        .map((draft) => draft.key);
-      if (contentDraftKeys.length > 0) {
-        try {
-          const removed = await window.cauldron.removeDrafts(contentDraftKeys);
-          if (!removed) {
-            const msg = 'Unsaved content drafts could not be discarded.';
-            console.error(msg);
-            setProblem(msg);
-            setConfirmLeaveView(null);
-            return;
-          }
-          for (const key of contentDraftKeys) {
-            recoveryDraftKeys.current.delete(key);
-          }
-        } catch (error) {
-          const msg = `Unsaved content drafts could not be discarded: ${
-            error instanceof Error ? error.message : String(error)
-          }`;
-          console.error(msg);
-          setProblem(msg);
-          setConfirmLeaveView(null);
-          return;
-        }
+    if (view === 'content' && contentDiscardDraftsRef.current) {
+      const result = await contentDiscardDraftsRef.current();
+      if (!result.ok) {
+        const msg =
+          result.problem ?? 'Unsaved content drafts could not be discarded.';
+        console.error(msg);
+        setProblem(msg);
+        setConfirmLeaveView(null);
+        return;
+      }
+      for (const key of result.keys) {
+        recoveryDraftKeys.current.delete(key);
       }
     }
     setConfirmLeaveView(null);
     setContentUnsaved(false);
     setSeoUnsaved(false);
     applyNavigation(target);
-  }, [applyNavigation, confirmLeaveView, drafts, view]);
+  }, [applyNavigation, confirmLeaveView, view]);
 
   const discardConfirmedDrafts = useCallback(async () => {
     setConfirmDiscardDrafts(false);
@@ -1654,6 +1646,7 @@ export function App() {
               onUnsavedChange={setContentUnsaved}
               onBack={() => navigateTo('build')}
               draftResetVersion={draftResetVersion}
+              discardDraftsRef={contentDiscardDraftsRef}
             />
           </div>
         ) : view === 'seo' ? (

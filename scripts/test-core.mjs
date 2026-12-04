@@ -9547,6 +9547,16 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
     'ContentPanel unmount cleanup must clear the dirty flag to false',
   );
   assert.match(
+    contentPanel,
+    /pendingDraftWritesRef/,
+    'ContentPanel must await pending draft writes before removing discarded drafts',
+  );
+  assert.match(
+    contentPanel,
+    /content:\$\{openFile\}:/,
+    'ContentPanel discard cleanup must scope removal to the open entry',
+  );
+  assert.match(
     app,
     /discardAndLeaveView/,
     'App must remove stored content drafts when discarding unsaved screen edits',
