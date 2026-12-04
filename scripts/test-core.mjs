@@ -2604,6 +2604,18 @@ test('29 unreachable controls are keyboard failures, not focus failures', async 
   });
   assert.equal(weak.failed, true);
   assert.match(weak.thresholdDetail, /1\.09:1/);
+  const lowContrastOnly = tasteCheck.focusOutcome({
+    invisible: 0,
+    lowContrast: 2,
+    unreached: 0,
+    weakest: 1.8,
+    problems: ['a.nav 1.8:1'],
+  });
+  assert.equal(lowContrastOnly.failed, true);
+  assert.match(
+    lowContrastOnly.thresholdDetail,
+    /^2 reached control\(s\) had no indicator or one under 3:1/,
+  );
 });
 
 test('29 a run’s own taste findings do not reuse the whole-site ids', async () => {
