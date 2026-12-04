@@ -71,18 +71,9 @@ export function parseTag(text: string, start: number): Tag | null {
     const attributeStart = index;
     if (text[index] === '{') {
       // A spread or expression: keep it as one opaque attribute.
-      let depth = 0;
-      while (index < text.length) {
-        if (text[index] === '{') depth += 1;
-        if (text[index] === '}') {
-          depth -= 1;
-          if (depth === 0) {
-            index += 1;
-            break;
-          }
-        }
-        index += 1;
-      }
+      const end = findExpressionBlockEnd(text, index);
+      if (end === -1) return null;
+      index = end;
       attributes.push({
         name: text.slice(attributeStart, index),
         value: null,
@@ -139,25 +130,9 @@ export function parseTag(text: string, start: number): Tag | null {
       const valueStart = cursor;
       let valueEnd = cursor;
       if (text[cursor] === '{') {
-        let depth = 0;
-        let quote = '';
-        while (valueEnd < text.length) {
-          const character = text[valueEnd];
-          if (quote) {
-            if (character === '\\') {
-              valueEnd += 2;
-              continue;
-            }
-            if (character === quote) quote = '';
-          } else if (['"', "'", '`'].includes(character)) quote = character;
-          else if (character === '{') depth++;
-          else if (character === '}' && --depth === 0) {
-            valueEnd++;
-            break;
-          }
-          valueEnd++;
-        }
-        if (depth !== 0) return null;
+        const end = findExpressionBlockEnd(text, cursor);
+        if (end === -1) return null;
+        valueEnd = end;
       } else {
         while (valueEnd < text.length && !/[\s>]/.test(text[valueEnd]))
           valueEnd++;
@@ -264,7 +239,7 @@ function skipRegexLiteral(text: string, start: number): number {
   return -1;
 }
 
-function skipExpressionBlock(text: string, start: number): number {
+function findExpressionBlockEnd(text: string, start: number): number {
   let depth = 0;
   let quote: string | null = null;
   let canStartRegex = true;
@@ -292,13 +267,13 @@ function skipExpressionBlock(text: string, start: number): number {
     }
     if (ch === '/' && text[i + 1] === '/') {
       const nl = text.indexOf('\n', i + 2);
-      if (nl === -1) return text.length;
+      if (nl === -1) return -1;
       i = nl;
       continue;
     }
     if (ch === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
-      if (end === -1) return text.length;
+      if (end === -1) return -1;
       i = end + 1;
       continue;
     }
@@ -325,7 +300,12 @@ function skipExpressionBlock(text: string, start: number): number {
       canStartRegex = ch !== ')' && ch !== ']';
     }
   }
-  return text.length;
+  return -1;
+}
+
+function skipExpressionBlock(text: string, start: number): number {
+  const end = findExpressionBlockEnd(text, start);
+  return end === -1 ? text.length : end;
 }
 
 export function findClosingTag(
@@ -599,6 +579,10 @@ export function applyEdit(
   }
 
   const close = findClosingTag(diskText, tag);
+  const elementBounds = {
+    start: tag.start,
+    end: close ? close.end : tag.tagEnd,
+  };
   const styleAttribute = tag.attributes.find(
     (attribute) => attribute.name === 'style',
   );
@@ -626,7 +610,7 @@ export function applyEdit(
       escapeText(operation.value) +
       trailing +
       diskText.slice(close.start);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   if (operation.kind === 'attribute') {
@@ -666,7 +650,7 @@ export function applyEdit(
         return { ok: false, reason: 'That setting is not on this element.' };
       const next =
         diskText.slice(0, existing.start) + diskText.slice(existing.end);
-      return finish(diskText, next, location, operation);
+      return finish(diskText, next, location, operation, elementBounds);
     }
 
     if (existing) {
@@ -675,7 +659,7 @@ export function applyEdit(
         diskText.slice(0, existing.start) +
         `${operation.name}=${quote}${escaped}${quote}` +
         diskText.slice(existing.end);
-      return finish(diskText, next, location, operation);
+      return finish(diskText, next, location, operation, elementBounds);
     }
 
     const insertAt = tag.selfClosing ? tag.tagEnd - 2 : tag.tagEnd - 1;
@@ -683,7 +667,7 @@ export function applyEdit(
       diskText.slice(0, insertAt) +
       ` ${operation.name}="${escaped}"` +
       diskText.slice(insertAt);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   // Style: kept on the element itself, so it lands in the real file.
@@ -727,7 +711,7 @@ export function applyEdit(
       diskText.slice(0, start) +
       replacement +
       diskText.slice(styleAttribute.end);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   if (serialised === '') {
@@ -749,6 +733,7 @@ function finish(
   next: string,
   location: Location,
   _operation: EditOperation,
+  allowedRegion?: { start: number; end: number },
 ): EditResult {
   const snapshot = snapshotElement(next, location);
   if (!snapshot) {
@@ -757,7 +742,7 @@ function finish(
       reason: 'The change would have broken the element, so it was not saved.',
     };
   }
-  const changed = differsOnlyOnce(diskText, next);
+  const changed = differsOnlyOnce(diskText, next, allowedRegion);
   if (!changed) {
     return {
       ok: false,
@@ -772,7 +757,13 @@ function finish(
  * A single edit touches one region: everything before it and everything after it is identical.
  * This is what keeps unknown code, comments and formatting exactly as written (plan item 1.5).
  */
-function differsOnlyOnce(before: string, after: string): boolean {
+export function differsOnlyOnce(
+  before: string,
+  after: string,
+  allowedRegion?: { start: number; end: number },
+): boolean {
+  if (before === after) return true;
+
   let start = 0;
   while (
     start < before.length &&
@@ -791,5 +782,43 @@ function differsOnlyOnce(before: string, after: string): boolean {
     endBefore -= 1;
     endAfter -= 1;
   }
-  return endBefore >= start - 1 && endAfter >= start - 1;
+
+  if (
+    allowedRegion &&
+    (start < allowedRegion.start || endBefore + 1 > allowedRegion.end)
+  ) {
+    return false;
+  }
+
+  const beforeMid = before.slice(start, endBefore + 1);
+  const afterMid = after.slice(start, endAfter + 1);
+
+  // Reject disjoint edits separated by an unchanged interior line when no
+  // single-element byte bound was provided.
+  if (!allowedRegion && beforeMid.includes('\n') && afterMid.includes('\n')) {
+    const beforeLines = beforeMid.split('\n');
+    const afterLines = afterMid.split('\n');
+    if (beforeLines.length >= 3 && afterLines.length >= 3) {
+      const afterInterior = new Set(
+        afterLines.slice(1, -1).filter((line) => line.trim().length > 0),
+      );
+      for (const line of beforeLines.slice(1, -1)) {
+        if (line.trim().length > 0 && afterInterior.has(line)) {
+          return false;
+        }
+      }
+    }
+  }
+
+  // Reject disjoint edits separated by an unchanged HTML/Astro tag boundary.
+  const tagPattern = /<\/?[A-Za-z][^>]*>/g;
+  const beforeTags = beforeMid.match(tagPattern);
+  if (beforeTags && beforeTags.length > 0) {
+    const afterTags = new Set(afterMid.match(tagPattern) ?? []);
+    if (beforeTags.some((tag) => afterTags.has(tag))) {
+      return false;
+    }
+  }
+
+  return true;
 }

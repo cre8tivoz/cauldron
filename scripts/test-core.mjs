@@ -9589,4 +9589,62 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
   );
 });
 
+const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
+
+test('L6: differsOnlyOnce detects multiple disjoint edit regions and out-of-bounds edits', () => {
+  assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
+  assert.equal(differsOnlyOnce('<p>Same</p>', '<p>Same</p>'), true);
+  assert.equal(
+    differsOnlyOnce(
+      '<p style="color: red; margin: 0">Hi</p>',
+      '<p style="color: blue; margin: 4px">Hi</p>',
+    ),
+    true,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<h1>First</h1>\n<p>Unchanged middle</p>\n<footer>Second</footer>',
+      '<h1>Updated</h1>\n<p>Unchanged middle</p>\n<footer>Changed</footer>',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<h1>First</h1><p>Keep</p><footer>Second</footer>',
+      '<h1>Updated</h1><p>Keep</p><footer>Changed</footer>',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce('<p>Hello</p><p>Other</p>', '<p>Hello</p><p>Edited</p>', {
+      start: 0,
+      end: '<p>Hello</p>'.length,
+    }),
+    false,
+  );
+});
+
+test('L6: parseTag handles braces inside strings and comments in spread attributes', () => {
+  const withQuotedBrace =
+    '<Card {...{ label: "a } b", note: \'}\', tpl: `}` }} class="hero">Hello</Card>';
+  const tag1 = parseTag(withQuotedBrace, 0);
+  assert.ok(tag1, 'expected tag with quoted "}" inside spread to parse');
+  assert.equal(tag1.name, 'Card');
+  assert.equal(tag1.attributes.length, 2);
+  assert.equal(tag1.attributes[0].name, '{...{ label: "a } b", note: \'}\', tpl: `}` }}');
+  assert.equal(tag1.attributes[1].name, 'class');
+  assert.equal(tag1.attributes[1].value, 'hero');
+
+  const withCommentBrace =
+    '<Card {.../* } */ { a: 1 } // }\n} data-ok="yes">Hi</Card>';
+  const tag2 = parseTag(withCommentBrace, 0);
+  assert.ok(tag2, 'expected tag with "}" inside comments in spread to parse');
+  assert.equal(tag2.attributes.length, 2);
+  assert.equal(tag2.attributes[1].name, 'data-ok');
+  assert.equal(tag2.attributes[1].value, 'yes');
+
+  const unclosed = '<Card {...{ label: "x" class="broken">Hi</Card>';
+  assert.equal(parseTag(unclosed, 0), null);
+});
+
 process.exitCode = failures ? 1 : 0;
