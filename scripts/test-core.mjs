@@ -9536,6 +9536,35 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
       `${file} must not use legacy "← Back to the site" wording`,
     );
   }
+
+  const contentPanel = fs.readFileSync(
+    path.join(repoRoot, 'src/components/ContentPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    contentPanel,
+    /return \(\) => onUnsavedChange\(false\)/,
+    'ContentPanel unmount cleanup must clear the dirty flag to false',
+  );
+  assert.match(
+    app,
+    /discardAndLeaveView/,
+    'App must remove stored content drafts when discarding unsaved screen edits',
+  );
+  assert.match(
+    app,
+    /recentProjectsProblem/,
+    'App must track and surface recent projects loading errors',
+  );
+  const libraryPanel = fs.readFileSync(
+    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    libraryPanel,
+    /onBack\(lastAddedPage \?\? page\)/,
+    'LibraryPanel View in Editor CTA must forward the inserted page route',
+  );
 });
 
 process.exitCode = failures ? 1 : 0;

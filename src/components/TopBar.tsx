@@ -54,6 +54,7 @@ type Props = {
   stageMode: StageMode;
   runs: CauldronRun[];
   recentProjects: CauldronRecent[];
+  recentProjectsProblem?: string | null;
   projectMenuOpen: boolean;
   onProjectMenuOpenChange: (open: boolean) => void;
   onStageModeChange: (mode: StageMode) => void;
@@ -85,6 +86,7 @@ export function TopBar({
   stageMode,
   runs,
   recentProjects,
+  recentProjectsProblem,
   projectMenuOpen,
   onProjectMenuOpenChange,
   onStageModeChange,
@@ -131,6 +133,17 @@ export function TopBar({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
+            {recentProjectsProblem ? (
+              <>
+                <div
+                  role="alert"
+                  className="px-2 py-1.5 text-xs text-destructive max-w-64 whitespace-normal"
+                >
+                  {recentProjectsProblem}
+                </div>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             {switchableRecents.length > 0 ? (
               <>
                 <DropdownMenuLabel>Recent projects</DropdownMenuLabel>

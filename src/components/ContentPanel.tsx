@@ -97,8 +97,11 @@ export function ContentPanel({
 
   useEffect(() => {
     onUnsavedChange(dirty);
-    return () => onUnsavedChange(dirty);
   }, [dirty, onUnsavedChange]);
+
+  useEffect(() => {
+    return () => onUnsavedChange(false);
+  }, [onUnsavedChange]);
 
   const openFileRef = useRef<string | null>(null);
   openFileRef.current = openFile;

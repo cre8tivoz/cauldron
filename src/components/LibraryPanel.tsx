@@ -22,7 +22,7 @@ type LibraryView = 'grid' | 'list';
 type Props = {
   site: CauldronSite | null;
   targetPage?: string;
-  onBack: () => void;
+  onBack: (pageRoute?: string) => void;
 };
 
 /**
@@ -67,6 +67,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     ? replaceTag
     : '';
   const [lastRun, setLastRun] = useState<string | null>(null);
+  const [lastAddedPage, setLastAddedPage] = useState<string | null>(null);
   const [category, setCategory] = useState('Featured');
   const [searchQuery, setSearchQuery] = useState('');
   const [selected, setSelected] = useState('');
@@ -92,6 +93,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   };
 
   useEffect(() => {
+    setLastAddedPage(null);
     window.cauldron
       .library()
       .then((result) => {
@@ -193,6 +195,9 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
       }
       refreshCatalogue((revision) => revision + 1);
       setLastRun(result.runId ?? null);
+      const addedRoute =
+        pages.find((item) => item.file === result.page)?.page ?? page;
+      setLastAddedPage(addedRoute);
       const fileNote = result.componentFile ? ` (${result.componentFile})` : '';
       setMessage(
         result.reusedExisting
@@ -249,7 +254,12 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             </div>
           </div>
 
-          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            onClick={() => onBack()}
+          >
             ← Back to Editor
           </Button>
         </div>
@@ -340,6 +350,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
               if (result.ok) {
                 refreshCatalogue((revision) => revision + 1);
                 setLastRun(null);
+                setLastAddedPage(null);
               }
             }}
           >
@@ -361,7 +372,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                 variant="outline"
                 size="sm"
                 type="button"
-                onClick={onBack}
+                onClick={() => onBack(lastAddedPage ?? page)}
               >
                 View in Editor →
               </Button>

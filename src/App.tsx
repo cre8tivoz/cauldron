@@ -361,6 +361,9 @@ export function App() {
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [recentProjects, setRecentProjects] = useState<CauldronRecent[]>([]);
+  const [recentProjectsProblem, setRecentProjectsProblem] = useState<
+    string | null
+  >(null);
   const [confirmDiscardDrafts, setConfirmDiscardDrafts] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState<{ root: string } | null>(null);
   const [confirmLeaveView, setConfirmLeaveView] = useState<{
@@ -662,10 +665,27 @@ export function App() {
     window.cauldron
       .projectsHome()
       .then((result) => {
-        if (active) setRecentProjects(result.projects ?? []);
+        if (!active) return;
+        setRecentProjects(result.projects ?? []);
+        if (result.problem) {
+          console.error(
+            'Could not load recent projects for menu:',
+            result.problem,
+          );
+          setRecentProjectsProblem(result.problem);
+          if (projectMenuOpen) setProblem(result.problem);
+        } else {
+          setRecentProjectsProblem(null);
+        }
       })
       .catch((error: unknown) => {
+        const message = `Could not load recent projects: ${
+          error instanceof Error ? error.message : String(error)
+        }`;
         console.error('Could not load recent projects for menu:', error);
+        if (!active) return;
+        setRecentProjectsProblem(message);
+        if (projectMenuOpen) setProblem(message);
       });
     return () => {
       active = false;
@@ -1086,6 +1106,43 @@ export function App() {
   const canUndo = historyState.canUndo;
   const canRedo = historyState.canRedo;
 
+  const discardAndLeaveView = useCallback(async () => {
+    const target = confirmLeaveView;
+    if (!target) return;
+    if (view === 'content') {
+      const contentDraftKeys = drafts
+        .filter((draft) => draft.key.startsWith('content:'))
+        .map((draft) => draft.key);
+      if (contentDraftKeys.length > 0) {
+        try {
+          const removed = await window.cauldron.removeDrafts(contentDraftKeys);
+          if (!removed) {
+            const msg = 'Unsaved content drafts could not be discarded.';
+            console.error(msg);
+            setProblem(msg);
+            setConfirmLeaveView(null);
+            return;
+          }
+          for (const key of contentDraftKeys) {
+            recoveryDraftKeys.current.delete(key);
+          }
+        } catch (error) {
+          const msg = `Unsaved content drafts could not be discarded: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          console.error(msg);
+          setProblem(msg);
+          setConfirmLeaveView(null);
+          return;
+        }
+      }
+    }
+    setConfirmLeaveView(null);
+    setContentUnsaved(false);
+    setSeoUnsaved(false);
+    applyNavigation(target);
+  }, [applyNavigation, confirmLeaveView, drafts, view]);
+
   const discardConfirmedDrafts = useCallback(async () => {
     setConfirmDiscardDrafts(false);
     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -1229,6 +1286,7 @@ export function App() {
           stageMode={stageMode}
           runs={agentRuns}
           recentProjects={recentProjects}
+          recentProjectsProblem={recentProjectsProblem}
           projectMenuOpen={projectMenuOpen}
           onProjectMenuOpenChange={setProjectMenuOpen}
           onStageModeChange={setStageMode}
@@ -1581,7 +1639,12 @@ export function App() {
             <LibraryPanel
               site={site}
               targetPage={libraryTargetPage ?? currentPage}
-              onBack={() => navigateTo('build')}
+              onBack={(pageRoute) => {
+                if (pageRoute && preview.running) {
+                  void openPreviewPage(pageRoute);
+                }
+                navigateTo('build');
+              }}
             />
           </div>
         ) : view === 'content' ? (
@@ -1623,13 +1686,7 @@ export function App() {
             cancelLabel="Stay here"
             confirmLabel="Discard and leave"
             onCancel={() => setConfirmLeaveView(null)}
-            onConfirm={() => {
-              const target = confirmLeaveView;
-              setConfirmLeaveView(null);
-              setContentUnsaved(false);
-              setSeoUnsaved(false);
-              applyNavigation(target);
-            }}
+            onConfirm={() => void discardAndLeaveView()}
           />
         ) : null}
 
