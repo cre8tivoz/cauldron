@@ -133,11 +133,7 @@ export function ContentPanel({
     if (entry && openFile) {
       const nextValue = contentDraftValue(entry, field, value);
       const key = `content:${openFile}:${field}`;
-      if (nextValue !== null) {
-        touchedDraftKeysRef.current.add(key);
-      } else {
-        touchedDraftKeysRef.current.delete(key);
-      }
+      touchedDraftKeysRef.current.add(key);
       const write = window.cauldron
         .contentDraft({
           file: openFile,
@@ -145,6 +141,11 @@ export function ContentPanel({
           value: nextValue,
           baseHash: entry.hash,
           schemaHash: entry.schemaHash,
+        })
+        .then((saved) => {
+          if (saved && nextValue === null) {
+            touchedDraftKeysRef.current.delete(key);
+          }
         })
         .catch((error: unknown) => {
           const message = `That change could not be kept as a draft: ${

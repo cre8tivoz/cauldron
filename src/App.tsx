@@ -93,6 +93,8 @@ function ConfirmDialog({
   body,
   cancelLabel,
   confirmLabel,
+  busy = false,
+  keepOpenOnConfirm = false,
   onCancel,
   onConfirm,
 }: {
@@ -100,6 +102,8 @@ function ConfirmDialog({
   body: string;
   cancelLabel: string;
   confirmLabel: string;
+  busy?: boolean;
+  keepOpenOnConfirm?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -122,6 +126,9 @@ function ConfirmDialog({
       className="cauldron-dialog"
       aria-labelledby={titleId}
       {...({ closedby: 'closerequest' } as Record<string, string>)}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
       onClose={() => {
         const dialog = dialogRef.current;
         const choice = dialog?.returnValue ?? '';
@@ -141,6 +148,7 @@ function ConfirmDialog({
             variant="default"
             type="button"
             autoFocus
+            disabled={busy}
             onClick={() => dialogRef.current?.close('cancel')}
           >
             {cancelLabel}
@@ -148,8 +156,9 @@ function ConfirmDialog({
           <Button
             variant="outline"
             type="button"
+            disabled={busy}
             onClick={() => {
-              dialogRef.current?.close('confirm');
+              if (!keepOpenOnConfirm) dialogRef.current?.close('confirm');
               onConfirm();
             }}
           >
@@ -371,7 +380,11 @@ export function App() {
     string | null
   >(null);
   const [confirmDiscardDrafts, setConfirmDiscardDrafts] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState<{ root: string } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState<{
+    root: string;
+    clearStoredDrafts: boolean;
+  } | null>(null);
+  const [discardingLeave, setDiscardingLeave] = useState(false);
   const [confirmLeaveView, setConfirmLeaveView] = useState<{
     nextView: WorkspaceView;
     focusNewForm?: boolean;
@@ -877,7 +890,10 @@ export function App() {
         !discardConfirmed &&
         (unsavedEdits > 0 || contentUnsaved || seoUnsaved)
       ) {
-        setConfirmOpen({ root });
+        setConfirmOpen({
+          root,
+          clearStoredDrafts: unsavedEdits > 0 || contentUnsaved,
+        });
         return;
       }
       setBusy(true);
@@ -885,7 +901,7 @@ export function App() {
       try {
         const result = await window.cauldron.openSite(root);
         if ('needsConfirm' in result) {
-          setConfirmOpen({ root: result.root });
+          setConfirmOpen({ root: result.root, clearStoredDrafts: true });
           setProblem(result.problem);
           return;
         }
@@ -915,18 +931,20 @@ export function App() {
   beginOpenRef.current = beginOpen;
 
   const discardAndOpen = useCallback(async () => {
-    const target = confirmOpen?.root;
+    const target = confirmOpen;
     setConfirmOpen(null);
-    if (draftTimer.current) clearTimeout(draftTimer.current);
-    draftTimer.current = null;
-    draftSchedule.current = clearDraftSchedule();
-    draftValues.current.clear();
-    setUnsavedEdits(0);
-    setContentUnsaved(false);
     setSeoUnsaved(false);
-    await window.cauldron.discardDrafts();
-    setDrafts([]);
-    if (target) void beginOpenRef.current(target, true);
+    if (target?.clearStoredDrafts) {
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+      draftSchedule.current = clearDraftSchedule();
+      draftValues.current.clear();
+      setUnsavedEdits(0);
+      setContentUnsaved(false);
+      await window.cauldron.discardDrafts();
+      setDrafts([]);
+    }
+    if (target?.root) void beginOpenRef.current(target.root, true);
   }, [confirmOpen]);
 
   const choosingFolder = useRef(false);
@@ -1114,26 +1132,31 @@ export function App() {
 
   const discardAndLeaveView = useCallback(async () => {
     const target = confirmLeaveView;
-    if (!target) return;
-    if (view === 'content' && contentDiscardDraftsRef.current) {
-      const result = await contentDiscardDraftsRef.current();
-      if (!result.ok) {
-        const msg =
-          result.problem ?? 'Unsaved content drafts could not be discarded.';
-        console.error(msg);
-        setProblem(msg);
-        setConfirmLeaveView(null);
-        return;
+    if (!target || discardingLeave) return;
+    setDiscardingLeave(true);
+    try {
+      if (view === 'content' && contentDiscardDraftsRef.current) {
+        const result = await contentDiscardDraftsRef.current();
+        if (!result.ok) {
+          const msg =
+            result.problem ?? 'Unsaved content drafts could not be discarded.';
+          console.error(msg);
+          setProblem(msg);
+          setConfirmLeaveView(null);
+          return;
+        }
+        for (const key of result.keys) {
+          recoveryDraftKeys.current.delete(key);
+        }
       }
-      for (const key of result.keys) {
-        recoveryDraftKeys.current.delete(key);
-      }
+      setConfirmLeaveView(null);
+      setContentUnsaved(false);
+      setSeoUnsaved(false);
+      applyNavigation(target);
+    } finally {
+      setDiscardingLeave(false);
     }
-    setConfirmLeaveView(null);
-    setContentUnsaved(false);
-    setSeoUnsaved(false);
-    applyNavigation(target);
-  }, [applyNavigation, confirmLeaveView, view]);
+  }, [applyNavigation, confirmLeaveView, discardingLeave, view]);
 
   const discardConfirmedDrafts = useCallback(async () => {
     setConfirmDiscardDrafts(false);
@@ -1678,7 +1701,11 @@ export function App() {
             body="Leaving this screen now will discard your unsaved changes. Stay here to save them, or discard and continue."
             cancelLabel="Stay here"
             confirmLabel="Discard and leave"
-            onCancel={() => setConfirmLeaveView(null)}
+            busy={discardingLeave}
+            keepOpenOnConfirm
+            onCancel={() => {
+              if (!discardingLeave) setConfirmLeaveView(null);
+            }}
             onConfirm={() => void discardAndLeaveView()}
           />
         ) : null}
