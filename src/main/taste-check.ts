@@ -46,7 +46,7 @@ export function focusOutcome(input: {
     focusDetail: `${input.invisible} without an indicator, ${
       input.lowContrast
     } under 3:1${problems}. ${input.unreached} control(s) not reached; the keyboard check reports those.`,
-    thresholdDetail: `${input.invisible} reached control(s) had no indicator or one under 3:1 against its background${
+    thresholdDetail: `${failedCount} reached control(s) had no indicator or one under 3:1 against its background${
       input.weakest === 99 ? '' : `; weakest measured ${input.weakest}:1`
     }. ${input.unreached} control(s) could not be reached and are counted by the keyboard check.`,
   };
