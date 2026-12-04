@@ -136,18 +136,9 @@
     z-index: 20;
   }
 
-  .rail-mark-btn {
+  .rail-mark {
     margin-bottom: 8px;
-    border: 0;
-    background: transparent;
-    padding: 0;
-    cursor: pointer;
-    -webkit-app-region: no-drag;
-    transition: transform 0.12s ease;
-  }
-
-  .rail-mark-btn:hover {
-    transform: scale(1.04);
+    line-height: 0;
   }
 
   .rail-button {
@@ -323,6 +314,12 @@
     background: var(--primary) !important;
     color: var(--primary-text) !important;
     border-color: var(--primary) !important;
+  }
+
+  .publish-cta-btn[aria-current='page'] {
+    background: var(--accent-soft) !important;
+    color: var(--accent) !important;
+    border-color: var(--accent-border) !important;
   }
 
   .panel-toggle-btn {

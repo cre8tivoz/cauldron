@@ -254,6 +254,7 @@ export function ProjectHome({
       if (hasRecents) {
         setNewDialogOpen(true);
       } else {
+        nameInput.current?.scrollIntoView({ block: 'nearest' });
         nameInput.current?.focus();
       }
     }

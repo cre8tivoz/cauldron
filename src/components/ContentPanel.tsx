@@ -204,8 +204,8 @@ export function ContentPanel({
             Forms built from this site's own content definitions.
           </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          ← Back to the site
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          ← Back to Editor
         </Button>
       </div>
 

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { TopBar, type StageMode } from './components/TopBar';
+import {
+  TopBar,
+  type StageMode,
+  type WorkspaceView,
+} from './components/TopBar';
 import { Button } from './components/ui/button';
 import { AgentPanel } from './components/AgentPanel';
 import { Inspector } from './components/Inspector';
@@ -19,7 +23,6 @@ import {
   ComponentsIcon,
   ContentIcon,
   DesignIcon,
-  PublishingIcon,
   QualityIcon,
   ProjectsIcon,
   SeoIcon,
@@ -162,6 +165,7 @@ export function App() {
     running: false,
     url: null,
   });
+  const currentPage = previewRouteFromUrl(preview.url);
   const [previewViewport, setPreviewViewport] =
     useState<PreviewViewport>('desktop');
   const [compareWidths, setCompareWidths] = useState(false);
@@ -182,16 +186,13 @@ export function App() {
     operation: unknown;
   } | null>(null);
   const [picking, setPicking] = useState(true);
-  const [view, setView] = useState<
-    | 'projects'
-    | 'build'
-    | 'design'
-    | 'content'
-    | 'seo'
-    | 'library'
-    | 'quality'
-    | 'publish'
-  >('projects');
+  const [view, setView] = useState<WorkspaceView>('projects');
+  const [designReturnView, setDesignReturnView] = useState<'build' | 'quality'>(
+    'build',
+  );
+  const [libraryTargetPage, setLibraryTargetPage] = useState<string | null>(
+    null,
+  );
   const [direction, setDirection] = useState<CauldronDirectionSummary | null>(
     null,
   );
@@ -356,9 +357,18 @@ export function App() {
   // publishing can refuse them (plan 5.1).
   const [unsavedEdits, setUnsavedEdits] = useState(0);
   const [contentUnsaved, setContentUnsaved] = useState(false);
+  const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [recentProjects, setRecentProjects] = useState<CauldronRecent[]>([]);
   const [confirmDiscardDrafts, setConfirmDiscardDrafts] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState<{ root: string } | null>(null);
+  const [confirmLeaveView, setConfirmLeaveView] = useState<{
+    nextView: WorkspaceView;
+    focusNewForm?: boolean;
+    designReturn?: 'build' | 'quality';
+    libraryPage?: string | null;
+  } | null>(null);
   const [draftResetVersion, setDraftResetVersion] = useState(0);
   const [historyState, setHistoryState] = useState<{
     canUndo: boolean;
@@ -437,6 +447,10 @@ export function App() {
       setConflict(null);
       if (isNewSite || !next.site) {
         setVersionHistoryOpen(false);
+        setProjectMenuOpen(false);
+        setConfirmLeaveView(null);
+        setContentUnsaved(false);
+        setSeoUnsaved(false);
         setEditingLayer('base');
         setInstallError(null);
         setAgentStream(INITIAL_AGENT_STREAM);
@@ -445,6 +459,7 @@ export function App() {
         setHistoryState(next.history);
       }
       if (isNewSite) {
+        setStageMode('edit');
         setView('build');
       }
     });
@@ -516,10 +531,9 @@ export function App() {
           | 'redo';
         editorFocused?: boolean;
       };
-      if (action.action === 'project-home') setView('projects');
+      if (action.action === 'project-home') navigateToRef.current('projects');
       if (action.action === 'new-project') {
-        setView('projects');
-        setNewFormSignal((signal) => signal + 1);
+        navigateToRef.current('projects', { focusNewForm: true });
       }
       if (action.action === 'open-project') openSiteRef.current();
       if (action.action === 'undo') {
@@ -642,8 +656,28 @@ export function App() {
     }
   }, [refreshSitePages, site?.root]);
 
+  useEffect(() => {
+    if (!projectMenuOpen && !site?.root) return;
+    let active = true;
+    window.cauldron
+      .projectsHome()
+      .then((result) => {
+        if (active) setRecentProjects(result.projects ?? []);
+      })
+      .catch((error: unknown) => {
+        console.error('Could not load recent projects for menu:', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectMenuOpen, site?.root]);
+
   const modalBlockingPreview = Boolean(
-    confirmOpen || confirmDiscardDrafts || versionHistoryOpen,
+    confirmOpen ||
+    confirmDiscardDrafts ||
+    confirmLeaveView ||
+    versionHistoryOpen ||
+    projectMenuOpen,
   );
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
@@ -677,20 +711,21 @@ export function App() {
     agentCollapsed,
     inspectorCollapsed,
     view,
+    site?.root,
     previewViewport,
     compareWidths,
     modalBlockingPreview,
   ]);
 
   useEffect(() => {
-    if (view !== 'build')
+    if (view !== 'build' || !site?.root)
       void window.cauldron.setPreviewBounds({
         x: 0,
         y: 0,
         width: 0,
         height: 0,
       });
-  }, [view]);
+  }, [view, site?.root]);
 
   useEffect(() => {
     if (!site || !preview.running) return;
@@ -753,10 +788,69 @@ export function App() {
   } | null>(null);
   const [newFormSignal, setNewFormSignal] = useState(0);
 
+  const applyNavigation = useCallback(
+    (target: {
+      nextView: WorkspaceView;
+      focusNewForm?: boolean;
+      designReturn?: 'build' | 'quality';
+      libraryPage?: string | null;
+    }) => {
+      if (target.nextView !== 'build') setStageMode('edit');
+      if (target.nextView === 'design') {
+        setDesignReturnView(target.designReturn ?? 'build');
+      }
+      if (target.nextView === 'library') {
+        setLibraryTargetPage(target.libraryPage ?? currentPage);
+      }
+      setView(target.nextView);
+      if (target.focusNewForm) {
+        setNewFormSignal((signal) => signal + 1);
+      } else {
+        setNewFormSignal(0);
+      }
+    },
+    [currentPage],
+  );
+
+  const navigateTo = useCallback(
+    (
+      nextView: WorkspaceView,
+      options?: {
+        focusNewForm?: boolean;
+        designReturn?: 'build' | 'quality';
+        libraryPage?: string | null;
+      },
+    ) => {
+      if (nextView === view) {
+        if (options?.focusNewForm) {
+          setNewFormSignal((signal) => signal + 1);
+        }
+        if (nextView === 'library' && options?.libraryPage !== undefined) {
+          setLibraryTargetPage(options.libraryPage);
+        }
+        return;
+      }
+      if (
+        (view === 'content' && contentUnsaved) ||
+        (view === 'seo' && seoUnsaved)
+      ) {
+        setConfirmLeaveView({ nextView, ...options });
+        return;
+      }
+      applyNavigation({ nextView, ...options });
+    },
+    [view, contentUnsaved, seoUnsaved, applyNavigation],
+  );
+  const navigateToRef = useRef(navigateTo);
+  navigateToRef.current = navigateTo;
+
   const beginOpen = useCallback(
     async (root: string, discardConfirmed = false) => {
       if (busy) return;
-      if (!discardConfirmed && (unsavedEdits > 0 || contentUnsaved)) {
+      if (
+        !discardConfirmed &&
+        (unsavedEdits > 0 || contentUnsaved || seoUnsaved)
+      ) {
         setConfirmOpen({ root });
         return;
       }
@@ -789,7 +883,7 @@ export function App() {
         setBusy(false);
       }
     },
-    [busy, unsavedEdits, contentUnsaved],
+    [busy, unsavedEdits, contentUnsaved, seoUnsaved],
   );
   const beginOpenRef = useRef(beginOpen);
   beginOpenRef.current = beginOpen;
@@ -803,6 +897,7 @@ export function App() {
     draftValues.current.clear();
     setUnsavedEdits(0);
     setContentUnsaved(false);
+    setSeoUnsaved(false);
     await window.cauldron.discardDrafts();
     setDrafts([]);
     if (target) void beginOpenRef.current(target, true);
@@ -988,8 +1083,6 @@ export function App() {
     }
   }, []);
 
-  const currentPage = previewRouteFromUrl(preview.url);
-
   const canUndo = historyState.canUndo;
   const canRedo = historyState.canRedo;
 
@@ -1021,15 +1114,9 @@ export function App() {
     <div className="app">
       {/* 1. Left Icon Navigation Rail (68px wide) */}
       <nav className="rail" aria-label="Main tools">
-        <button
-          className="rail-mark-btn"
-          type="button"
-          title="Project home"
-          onClick={() => setView('projects')}
-          aria-label="Project home"
-        >
+        <div className="rail-mark" aria-hidden="true">
           <CauldronMark size={32} />
-        </button>
+        </div>
 
         {/* The home screen is a place too: say so, and show when you are on it. */}
         <button
@@ -1037,7 +1124,7 @@ export function App() {
           type="button"
           aria-current={view === 'projects' ? 'page' : undefined}
           title="Projects"
-          onClick={() => setView('projects')}
+          onClick={() => navigateTo('projects')}
         >
           <ProjectsIcon size={20} />
           <span className="rail-label">Projects</span>
@@ -1065,7 +1152,7 @@ export function App() {
             type="button"
             aria-current={view === 'build' ? 'page' : undefined}
             title="Editor"
-            onClick={() => setView('build')}
+            onClick={() => navigateTo('build')}
           >
             <SitesIcon size={20} />
             <span className="rail-label">Editor</span>
@@ -1076,7 +1163,7 @@ export function App() {
             type="button"
             aria-current={view === 'content' ? 'page' : undefined}
             title="Content"
-            onClick={() => setView('content')}
+            onClick={() => navigateTo('content')}
           >
             <ContentIcon size={20} />
             <span className="rail-label">Content</span>
@@ -1087,7 +1174,7 @@ export function App() {
             type="button"
             aria-current={view === 'seo' ? 'page' : undefined}
             title="SEO"
-            onClick={() => setView('seo')}
+            onClick={() => navigateTo('seo')}
           >
             <SeoIcon size={20} />
             <span className="rail-label">SEO</span>
@@ -1098,7 +1185,7 @@ export function App() {
             type="button"
             aria-current={view === 'library' ? 'page' : undefined}
             title="Components"
-            onClick={() => setView('library')}
+            onClick={() => navigateTo('library')}
           >
             <ComponentsIcon size={20} />
             <span className="rail-label">Components</span>
@@ -1109,7 +1196,7 @@ export function App() {
             type="button"
             aria-current={view === 'design' ? 'page' : undefined}
             title="Design directions"
-            onClick={() => setView('design')}
+            onClick={() => navigateTo('design', { designReturn: 'build' })}
           >
             <DesignIcon size={20} />
             <span className="rail-label">Design</span>
@@ -1120,21 +1207,10 @@ export function App() {
             type="button"
             aria-current={view === 'quality' ? 'page' : undefined}
             title="Quality checks"
-            onClick={() => setView('quality')}
+            onClick={() => navigateTo('quality')}
           >
             <QualityIcon size={20} />
             <span className="rail-label">Quality</span>
-          </button>
-
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'publish' ? 'page' : undefined}
-            title="Publishing"
-            onClick={() => setView('publish')}
-          >
-            <PublishingIcon size={20} />
-            <span className="rail-label">Publishing</span>
           </button>
         </div>
       </nav>
@@ -1152,14 +1228,25 @@ export function App() {
           inspectorCollapsed={inspectorCollapsed}
           stageMode={stageMode}
           runs={agentRuns}
+          recentProjects={recentProjects}
+          projectMenuOpen={projectMenuOpen}
+          onProjectMenuOpenChange={setProjectMenuOpen}
           onStageModeChange={setStageMode}
           onUndoRun={(id) => void undoRunById(id)}
           onRefreshRuns={refreshAgentRuns}
           versionHistoryOpen={versionHistoryOpen}
           onVersionHistoryOpenChange={setVersionHistoryOpen}
           onOpen={openSite}
-          onProjects={() => setView('projects')}
-          onPublish={() => setView('publish')}
+          onOpenPath={(root) => {
+            if (site?.root === root) {
+              navigateTo('build');
+              return;
+            }
+            void beginOpen(root);
+          }}
+          onNewProject={() => navigateTo('projects', { focusNewForm: true })}
+          onProjects={() => navigateTo('projects')}
+          onPublish={() => navigateTo('publish')}
           onUndo={undo}
           onRedo={redo}
           onTogglePick={() => setPicking((current) => !current)}
@@ -1315,7 +1402,8 @@ export function App() {
               focusNewForm={newFormSignal}
             />
           </div>
-        ) : (view === 'publish' ||
+        ) : (view === 'build' ||
+            view === 'publish' ||
             view === 'quality' ||
             view === 'content' ||
             view === 'seo' ||
@@ -1327,26 +1415,32 @@ export function App() {
           <div className="panes">
             <NoSiteGate
               feature={
-                view === 'publish'
-                  ? 'Publishing'
-                  : view === 'quality'
-                    ? 'Quality checks'
-                    : view === 'content'
-                      ? 'Content'
-                      : view === 'seo'
-                        ? 'SEO'
-                        : 'Design directions'
+                view === 'build'
+                  ? 'Editor'
+                  : view === 'publish'
+                    ? 'Publishing'
+                    : view === 'quality'
+                      ? 'Quality checks'
+                      : view === 'content'
+                        ? 'Content'
+                        : view === 'seo'
+                          ? 'SEO'
+                          : 'Design directions'
               }
               onOpenSite={openSite}
-              onNewProject={() => setView('projects')}
+              onNewProject={() =>
+                navigateTo('projects', { focusNewForm: true })
+              }
             />
           </div>
         ) : view === 'publish' ? (
           <div className="panes">
             <PublishPanel
               site={site}
-              unsavedBuffers={unsavedEdits + (contentUnsaved ? 1 : 0)}
-              onBack={() => setView('build')}
+              unsavedBuffers={
+                unsavedEdits + (contentUnsaved ? 1 : 0) + (seoUnsaved ? 1 : 0)
+              }
+              onBack={() => navigateTo('build')}
             />
           </div>
         ) : view === 'quality' || view === 'build' ? (
@@ -1356,7 +1450,10 @@ export function App() {
                 <div
                   className="agent-pane"
                   style={{
-                    display: stageMode === 'preview' ? 'none' : undefined,
+                    display:
+                      view === 'build' && stageMode === 'preview'
+                        ? 'none'
+                        : undefined,
                     width: agentWidth,
                     flex: `0 0 ${agentWidth}px`,
                   }}
@@ -1364,7 +1461,9 @@ export function App() {
                   <AgentPanel
                     site={site}
                     direction={direction}
-                    onOpenDesign={() => setView('design')}
+                    onOpenDesign={() =>
+                      navigateTo('design', { designReturn: 'build' })
+                    }
                     selection={selection}
                     tool={agentTool}
                     onToolChange={setAgentTool}
@@ -1377,7 +1476,7 @@ export function App() {
                     onInstallMissingPackages={installMissingPackages}
                   />
                 </div>
-                {stageMode === 'edit' ? (
+                {view === 'build' && stageMode === 'preview' ? null : (
                   <Splitter
                     label="Resize agent column"
                     value={agentWidth}
@@ -1391,7 +1490,7 @@ export function App() {
                       )
                     }
                   />
-                ) : null}
+                )}
               </>
             )}
 
@@ -1399,8 +1498,10 @@ export function App() {
               <QualityPanel
                 site={site}
                 direction={direction}
-                onBack={() => setView('build')}
-                onOpenDesign={() => setView('design')}
+                onBack={() => navigateTo('build')}
+                onOpenDesign={() =>
+                  navigateTo('design', { designReturn: 'quality' })
+                }
                 tool={agentTool}
                 onToolChange={setAgentTool}
                 agentRunning={agentStream.running}
@@ -1465,7 +1566,9 @@ export function App() {
                         onKeepMine={keepMine}
                         onUseDisk={useDisk}
                         onDraft={queueDraft}
-                        onNavigateToLibrary={() => setView('library')}
+                        onNavigateToLibrary={(targetPage) =>
+                          navigateTo('library', { libraryPage: targetPage })
+                        }
                       />
                     </div>
                   </>
@@ -1475,14 +1578,18 @@ export function App() {
           </div>
         ) : view === 'library' ? (
           <div className="panes">
-            <LibraryPanel site={site} onBack={() => setView('build')} />
+            <LibraryPanel
+              site={site}
+              targetPage={libraryTargetPage ?? currentPage}
+              onBack={() => navigateTo('build')}
+            />
           </div>
         ) : view === 'content' ? (
           <div className="panes">
             <ContentPanel
               site={site}
               onUnsavedChange={setContentUnsaved}
-              onBack={() => setView('build')}
+              onBack={() => navigateTo('build')}
               draftResetVersion={draftResetVersion}
             />
           </div>
@@ -1491,7 +1598,8 @@ export function App() {
             <SeoPanel
               site={site}
               currentPage={currentPage}
-              onBack={() => setView('build')}
+              onUnsavedChange={setSeoUnsaved}
+              onBack={() => navigateTo('build')}
             />
           </div>
         ) : (
@@ -1499,14 +1607,31 @@ export function App() {
             <DesignPanel
               site={site}
               current={direction}
-              onChosen={(chosen) => {
-                setDirection(chosen);
-                setView('build');
-              }}
-              onBack={() => setView('build')}
+              returnLabel={
+                designReturnView === 'quality' ? 'Quality' : 'Editor'
+              }
+              onChosen={(chosen) => setDirection(chosen)}
+              onBack={() => navigateTo(designReturnView)}
             />
           </div>
         )}
+
+        {confirmLeaveView ? (
+          <ConfirmDialog
+            title="Unsaved edits on this screen"
+            body="Leaving this screen now will discard your unsaved changes. Stay here to save them, or discard and continue."
+            cancelLabel="Stay here"
+            confirmLabel="Discard and leave"
+            onCancel={() => setConfirmLeaveView(null)}
+            onConfirm={() => {
+              const target = confirmLeaveView;
+              setConfirmLeaveView(null);
+              setContentUnsaved(false);
+              setSeoUnsaved(false);
+              applyNavigation(target);
+            }}
+          />
+        ) : null}
 
         {confirmOpen ? (
           <ConfirmDialog

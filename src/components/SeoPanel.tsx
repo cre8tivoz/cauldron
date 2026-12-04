@@ -15,6 +15,7 @@ const DESCRIPTION_RECOMMENDED_MAX = 160;
 type Props = {
   site: CauldronSite | null;
   currentPage?: string;
+  onUnsavedChange?: (dirty: boolean) => void;
   onBack: () => void;
 };
 
@@ -50,7 +51,12 @@ function storageLabel(detail: CauldronSeoEntryDetail): string {
   return `Literal <head> tags in ${detail.file}`;
 }
 
-export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
+export function SeoPanel({
+  site,
+  currentPage = '/',
+  onUnsavedChange,
+  onBack,
+}: Props) {
   const [entries, setEntries] = useState<CauldronSeoEntrySummary[]>([]);
   const [publicImages, setPublicImages] = useState<string[]>([]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -140,6 +146,16 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
     );
   }, [detail, values]);
   dirtyRef.current = dirty;
+
+  useEffect(() => {
+    onUnsavedChange?.(dirty);
+  }, [dirty, onUnsavedChange]);
+
+  useEffect(() => {
+    return () => {
+      onUnsavedChange?.(false);
+    };
+  }, [onUnsavedChange]);
 
   // Re-read from disk on window focus when no unsaved edits are in progress,
   // so edits made in an external editor show up immediately.
@@ -251,13 +267,8 @@ export function SeoPanel({ site, currentPage = '/', onBack }: Props) {
             own files — never a hidden store.
           </span>
         </div>
-        <Button
-          variant="outline"
-          className="back-to-site-btn"
-          type="button"
-          onClick={onBack}
-        >
-          ← Back to the site
+        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+          ← Back to Editor
         </Button>
       </div>
 

@@ -6275,13 +6275,17 @@ test('WDL-265 the rail says where you are and which site its tools act on', () =
     'Components',
     'Design',
     'Quality',
-    'Publishing',
   ]) {
     assert.ok(
       group.includes(`<span className="rail-label">${label}</span>`),
       `${label} is a site tool`,
     );
   }
+  assert.equal(
+    group.includes('<span className="rail-label">Publishing</span>'),
+    false,
+    'Publishing lives in TopBar, not duplicated on the rail',
+  );
   assert.equal(
     rail.indexOf('Projects</span>') < rail.indexOf('rail-site-tools'),
     true,
@@ -9467,6 +9471,71 @@ test('Issue #95: macOS traffic lights stay inside the 68px rail and clear the ra
     railRule.includes('calc(48px +'),
     '.rail top padding must reserve the 48px traffic-light clearance',
   );
+});
+
+test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-edit guards', () => {
+  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+  const topBar = fs.readFileSync(
+    path.join(repoRoot, 'src/components/TopBar.tsx'),
+    'utf8',
+  );
+  assert.equal(
+    app.includes('rail-mark-btn'),
+    false,
+    'Cauldron logo on the rail is a non-interactive brand mark',
+  );
+  assert.match(
+    topBar,
+    /DropdownMenu/,
+    'TopBar project button must be a real DropdownMenu switcher',
+  );
+  assert.match(
+    topBar,
+    /showStageModes = view === 'build'/,
+    'Edit | Preview stage switch belongs only on build (Editor)',
+  );
+  assert.match(
+    app,
+    /targetPage=\{libraryTargetPage \?\? currentPage\}/,
+    'App forwards targetPage to LibraryPanel',
+  );
+  assert.match(
+    app,
+    /projectMenuOpen/,
+    'modalBlockingPreview must hide native preview while project menu is open',
+  );
+  assert.match(
+    app,
+    /confirmLeaveView/,
+    'leaving Content or SEO with unsaved edits must prompt for confirmation',
+  );
+  assert.match(
+    app,
+    /view === 'build'[\s\S]{0,600}<NoSiteGate/,
+    'Editor must show NoSiteGate when no site is open',
+  );
+  for (const file of [
+    'ContentPanel.tsx',
+    'DesignPanel.tsx',
+    'LibraryPanel.tsx',
+    'PublishPanel.tsx',
+    'QualityPanel.tsx',
+    'SeoPanel.tsx',
+  ]) {
+    const src = fs.readFileSync(
+      path.join(repoRoot, 'src/components', file),
+      'utf8',
+    );
+    assert.ok(
+      src.includes('← Back to '),
+      `${file} must use standardized "← Back to ..." action`,
+    );
+    assert.equal(
+      src.includes('← Back to the site'),
+      false,
+      `${file} must not use legacy "← Back to the site" wording`,
+    );
+  }
 });
 
 process.exitCode = failures ? 1 : 0;

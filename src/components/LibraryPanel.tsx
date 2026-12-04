@@ -4,6 +4,7 @@ import {
   filterLibraryPieces,
   libraryCardDimensions,
 } from '../library-filter';
+import { normalizeSiteRoute } from '../status-bar';
 import { ChevronDown, LayoutGrid, List } from 'lucide-react';
 import { Button } from './ui/button';
 import {
@@ -20,6 +21,7 @@ type LibraryView = 'grid' | 'list';
 
 type Props = {
   site: CauldronSite | null;
+  targetPage?: string;
   onBack: () => void;
 };
 
@@ -28,7 +30,7 @@ type Props = {
  * 3-column visual cards, live preview stage on top, dark footer bar with MIT Plain Astro,
  * right-aligned page dropdown, replace component picker, and horizontal links shelf.
  */
-export function LibraryPanel({ site, onBack }: Props) {
+export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const [pieces, setPieces] = useState<CauldronPiece[]>([]);
   const [links, setLinks] = useState<
     Array<{ name: string; url: string; why: string }>
@@ -110,9 +112,15 @@ export function LibraryPanel({ site, onBack }: Props) {
         const listed = result as {
           pages?: Array<{ page: string; file: string }>;
         };
-        setPages(listed.pages ?? []);
-        if (listed.pages && listed.pages.length > 0)
-          setPage(listed.pages[0].page);
+        const nextPages = listed.pages ?? [];
+        setPages(nextPages);
+        if (nextPages.length > 0) {
+          const wanted = targetPage ? normalizeSiteRoute(targetPage) : null;
+          const match = wanted
+            ? nextPages.find((item) => normalizeSiteRoute(item.page) === wanted)
+            : undefined;
+          setPage((match ?? nextPages[0]).page);
+        }
       })
       .catch((error: unknown) => {
         setMessage(
@@ -122,6 +130,15 @@ export function LibraryPanel({ site, onBack }: Props) {
         );
       });
   }, [site?.root]);
+
+  useEffect(() => {
+    if (!targetPage || pages.length === 0) return;
+    const wanted = normalizeSiteRoute(targetPage);
+    const match = pages.find(
+      (item) => normalizeSiteRoute(item.page) === wanted,
+    );
+    if (match) setPage(match.page);
+  }, [targetPage, pages]);
 
   // The replace target comes from the page itself, so a person picks the
   // section they can see rather than typing an internal component tag.
@@ -232,8 +249,8 @@ export function LibraryPanel({ site, onBack }: Props) {
             </div>
           </div>
 
-          <Button variant="ghost" size="sm" onClick={onBack}>
-            ← Back to the site
+          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+            ← Back to Editor
           </Button>
         </div>
       </div>
@@ -338,6 +355,18 @@ export function LibraryPanel({ site, onBack }: Props) {
           style={{ margin: '12px 0' }}
         >
           {message.text}
+          {message.ok && lastRun ? (
+            <div className="notice-actions">
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={onBack}
+              >
+                View in Editor →
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

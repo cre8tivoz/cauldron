@@ -174,7 +174,7 @@ try {
   // Switch to Publishing
   await cdp.evaluate(`
     (() => {
-      const btn = document.querySelector('button[title="Publishing"]');
+      const btn = document.querySelector('.publish-cta-btn');
       if (btn) btn.click();
     })()
   `);
