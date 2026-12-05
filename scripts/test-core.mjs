@@ -9622,6 +9622,13 @@ test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
   );
   assert.equal(
     differsOnlyOnce(
+      '<!-- <i title=" -->\n<img alt="A"><img alt="B">',
+      '<!-- <i title=" -->\n<img alt="C"><img alt="D">',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce(
       '<p title="old <limit A">Hi</p>',
       '<p title="new <limit B">Hi</p>',
       { start: 0, end: '<p title="old <limit A">Hi</p>'.length },
@@ -9699,6 +9706,13 @@ test('L6: parseTag skips strings and comments inside spread braces', () => {
   assert.equal(tag8.attributes.length, 2);
   assert.equal(tag8.attributes[1].name, 'class');
   assert.equal(tag8.attributes[1].value, 'ok');
+
+  const nonNullDiv = '<div data-x={value! / 2} class="ok">Hi</div>';
+  const tag9 = parseTag(nonNullDiv, 0);
+  assert.ok(tag9, 'expected TS postfix `!` before `/` to parse');
+  assert.equal(tag9.attributes.length, 2);
+  assert.equal(tag9.attributes[1].name, 'class');
+  assert.equal(tag9.attributes[1].value, 'ok');
 });
 
 test('L6: applyEdit handles nested templates and new style', () => {
@@ -9723,6 +9737,15 @@ test('L6: applyEdit handles nested templates and new style', () => {
   );
   assert.equal(unicodeRes.ok, true);
   assert.equal(unicodeRes.text, '<div data-x={π / 2} class="new">Hi</div>');
+
+  const nnRes = applyEditL6(
+    '<div data-x={value! / 2} class="ok">Hi</div>',
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(nnRes.ok, true);
+  assert.equal(nnRes.text, '<div data-x={value! / 2} class="new">Hi</div>');
 
   const styleRes = applyEditL6(
     '<p>Hello</p>',

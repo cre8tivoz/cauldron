@@ -363,6 +363,10 @@ function findExpressionBlockEnd(text: string, start: number): number {
     } else if (ch === '.') {
       canStartRegex = false;
       afterDot = true;
+    } else if (ch === '!') {
+      // Preserve operand context for TS postfix non-null (`value! / 2`).
+      if (text[i + 1] === '=') canStartRegex = true;
+      afterDot = false;
     } else if (!/\s/.test(ch)) {
       canStartRegex = ch !== ')' && ch !== ']';
       afterDot = false;
@@ -822,6 +826,8 @@ function finish(
 }
 
 const TAG_BOUNDARY_RE = /<\/?[A-Za-z][\w:-]*(?=[\s/>]|$)/y;
+const FRONT_MATTER_RE =
+  /^---\r?\n(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/;
 
 function collectUnquotedTags(
   source: string,
@@ -829,9 +835,11 @@ function collectUnquotedTags(
   end: number,
 ): string[] {
   const tags: string[] = [];
+  const fm = FRONT_MATTER_RE.exec(source);
   let inTag = false;
   let quote: string | null = null;
-  for (let i = 0; i < end; i += 1) {
+  let rawTag: string | null = null;
+  for (let i = fm ? fm[0].length : 0; i < end; i += 1) {
     const ch = source[i];
     if (inTag) {
       if (quote) {
@@ -848,16 +856,34 @@ function collectUnquotedTags(
         quote = ch;
       } else if (ch === '>') {
         inTag = false;
+        const closingRaw = rawTag;
+        rawTag = null;
+        if (closingRaw && source[i - 1] !== '/') {
+          const closeRe = new RegExp(`</${closingRaw}\\s*>`, 'i');
+          const closeMatch = closeRe.exec(source.slice(i + 1));
+          if (!closeMatch) break;
+          i += closeMatch.index;
+        }
       }
       continue;
     }
     if (ch === '<') {
+      if (source.startsWith('<!--', i)) {
+        const commentEnd = source.indexOf('-->', i + 4);
+        if (commentEnd === -1) break;
+        i = commentEnd + 2;
+        continue;
+      }
       TAG_BOUNDARY_RE.lastIndex = i;
       const match = TAG_BOUNDARY_RE.exec(source);
       if (match) {
         const tag = match[0];
         if (i >= start) tags.push(tag);
-        if (!tag.startsWith('</')) inTag = true;
+        if (!tag.startsWith('</')) {
+          inTag = true;
+          const lower = tag.slice(1).toLowerCase();
+          rawTag = lower === 'script' || lower === 'style' ? lower : null;
+        }
         i += tag.length - 1;
       }
     }
