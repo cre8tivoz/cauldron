@@ -114,11 +114,12 @@ And the behaviour bar is simple: **don't be a dickhead**. Be decent and helpful 
 
 ### Get running
 
-You need **Node.js 26.13** (see `.nvmrc`) and **npm 12**. `pnpm` is optional — Cauldron uses it automatically for shared site dependencies when it's installed, and falls back to `npm` when it isn't.
+Cauldron pins **Node.js `26.13.0`** in `.nvmrc` (used by CI and releases) and supports **`>=22.23.4`** (`engines.node` in `package.json` — Node 22 LTS is the oldest current LTS required by Astro `7.4.7`), paired with **npm `>=12.2.2`** (for example, `npm install -g npm@12.2.2`). `pnpm` is optional — Cauldron uses it automatically for shared site dependencies when it's installed, and falls back to `npm` when it isn't.
 
 ```bash
 git clone https://github.com/cre8tivoz/cauldron.git
 cd cauldron
+nvm use      # or fnm use — picks up Node 26.13.0 from .nvmrc
 npm install
 npm start
 ```

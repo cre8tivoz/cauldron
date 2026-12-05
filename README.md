@@ -61,7 +61,7 @@ Commit and push through the site's own Git repository, deploy in one click to **
 
 ## Download (unsigned Mac build)
 
-Download **`Cauldron-darwin-arm64-0.152.0.zip`** from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases), or build it locally from source (`Node.js` 26.13, `npm` 12):
+Download **`Cauldron-darwin-arm64-0.152.0.zip`** from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases), or build it locally from source (`Node.js` `>=22.23.4` with `26.13.0` in `.nvmrc`, `npm` `>=12.2.2`):
 
 ```bash
 npm install
@@ -77,7 +77,7 @@ npm run make   # produces out/make/zip/darwin/arm64/Cauldron-darwin-arm64-0.152.
 
 ## Development
 
-Requires **Node.js 26.13** (`.nvmrc`) and **npm 12** (`pnpm` is optional and used automatically for shared site dependencies when installed).
+Requires **Node.js `>=22.23.4`** (`26.13.0` pinned in `.nvmrc`) and **npm `>=12.2.2`** (`pnpm` is optional and used automatically for shared site dependencies when installed).
 
 ```bash
 git clone https://github.com/cre8tivoz/cauldron.git
