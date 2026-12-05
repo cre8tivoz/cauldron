@@ -270,7 +270,7 @@ function findExpressionBlockEnd(text: string, start: number): number {
       }
       continue;
     }
-    if (/[A-Za-z0-9_$]/.test(ch)) {
+    if (/[\p{ID_Continue}$]/u.test(ch)) {
       if (!word) {
         wordAfterDot = afterDot;
         wordCanStartRegex = canStartRegex;
@@ -869,8 +869,9 @@ export function differsOnlyOnce(
     }
   }
 
-  // Reject disjoint edits separated by an unchanged HTML/Astro tag boundary.
-  const tagPattern = /<\/?[A-Za-z][^>]*>/g;
+  // Reject disjoint edits separated by an unchanged HTML/Astro tag boundary,
+  // including partial opening tags whose closing `>` moved into the suffix.
+  const tagPattern = /<\/?[A-Za-z][\w:-]*(?=[\s/>]|$)/g;
   const beforeTags = beforeMid.match(tagPattern);
   if (beforeTags && beforeTags.length > 0) {
     const afterTags = new Set(afterMid.match(tagPattern) ?? []);

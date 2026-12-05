@@ -9617,6 +9617,10 @@ test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
     false,
   );
   assert.equal(
+    differsOnlyOnce('<img alt="A"><img alt="B">', '<img alt="C"><img alt="D">'),
+    false,
+  );
+  assert.equal(
     differsOnlyOnce('<p>Hello</p><p>Other</p>', '<p>Hello</p><p>Edited</p>', {
       start: 0,
       end: '<p>Hello</p>'.length,
@@ -9673,6 +9677,13 @@ test('L6: parseTag skips strings and comments inside spread braces', () => {
   assert.equal(tag6.attributes.length, 2);
   assert.equal(tag6.attributes[1].name, 'class');
   assert.equal(tag6.attributes[1].value, 'ok');
+
+  const unicodeDiv = '<div data-x={π / 2} class="ok">Hi</div>';
+  const tag7 = parseTag(unicodeDiv, 0);
+  assert.ok(tag7, 'expected Unicode identifier before `/` to parse');
+  assert.equal(tag7.attributes.length, 2);
+  assert.equal(tag7.attributes[1].name, 'class');
+  assert.equal(tag7.attributes[1].value, 'ok');
 });
 
 test('L6: applyEdit handles nested templates and new style', () => {
@@ -9688,6 +9699,15 @@ test('L6: applyEdit handles nested templates and new style', () => {
   const expectedNested =
     '<div data-label={`outer ${`}>tail`}`} class="new">Hi</div>';
   assert.equal(nestedRes.text, expectedNested);
+
+  const unicodeRes = applyEditL6(
+    '<div data-x={π / 2} class="ok">Hi</div>',
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(unicodeRes.ok, true);
+  assert.equal(unicodeRes.text, '<div data-x={π / 2} class="new">Hi</div>');
 
   const styleRes = applyEditL6(
     '<p>Hello</p>',
