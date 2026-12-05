@@ -9958,6 +9958,11 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
   const deepNested = '{<div>'.repeat(200) + 'x' + '</div>}'.repeat(200);
   const deepTag = parseTag(`<Base data-x={${deepNested}}>Hi</Base>`, 0);
   assert.ok(deepTag === null || deepTag.name === 'Base');
+
+  const unclosedBacktrack = '<Base data-x={' + '{<div>'.repeat(24);
+  const startMs = Date.now();
+  assert.equal(parseTag(unclosedBacktrack, 0), null);
+  assert.ok(Date.now() - startMs < 500, 'expected bounded O(N) scan time');
 });
 
 process.exitCode = failures ? 1 : 0;
