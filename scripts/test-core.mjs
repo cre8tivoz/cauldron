@@ -9965,4 +9965,50 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
   assert.ok(Date.now() - startMs < 500, 'expected bounded O(N) scan time');
 });
 
+test('Issue #79 (L13): AssetTray & PageOutline accessibility', () => {
+  const tray = fs.readFileSync(
+    path.join(repoRoot, 'src/components/AssetTray.tsx'),
+    'utf8',
+  );
+  const outline = fs.readFileSync(
+    path.join(repoRoot, 'src/components/PageOutline.tsx'),
+    'utf8',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+
+  // AssetTray dropzone keyboard semantics, non-nested input, reset, & errors
+  assert.match(tray, /role="button"/);
+  assert.match(tray, /tabIndex=\{0\}/);
+  assert.match(tray, /e\.key === 'Enter' \|\| e\.key === ' '/);
+  assert.match(tray, /e\.currentTarget\.value = ''/);
+  assert.match(tray, /reader\.onerror/);
+  assert.ok(
+    tray.indexOf('type="file"') < tray.indexOf('role="button"'),
+    'hidden file input sits outside the role="button" dropzone',
+  );
+  assert.match(css, /\[role='button'\]:focus-visible/);
+
+  // PageOutline accessible names, expanded state, and anchor keyboard submit
+  assert.match(outline, /aria-label="Close section picker"/);
+  assert.match(outline, /aria-label="Page to outline"/);
+  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} up`\}/);
+  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} down`\}/);
+  assert.match(outline, /aria-label=\{`Duplicate \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Set anchor for \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-expanded=\{isEditingAnchor\}/);
+  assert.match(outline, /aria-label=\{`Delete \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Anchor ID for \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Save anchor for \$\{sec\.name\}`\}/);
+  assert.match(outline, /e\.nativeEvent\.isComposing/);
+  assert.match(outline, /anchorButtonRefs\.current/);
+
+  // App resets libraryTargetPage on site change and passes it to LibraryPanel
+  assert.match(
+    app,
+    /if \(isNewSite \|\| !next\.site\)[\s\S]{0,400}setLibraryTargetPage\(null\)/,
+  );
+  assert.match(app, /targetPage=\{libraryTargetPage \?\? currentPage\}/);
+});
+
 process.exitCode = failures ? 1 : 0;

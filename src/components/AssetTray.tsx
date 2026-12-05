@@ -41,27 +41,50 @@ export function AssetTray({
     void fetchPhotos('', direction?.id);
   }, [direction?.id]);
 
-  const handleFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
+  const handleFile = (file: File) => {
+    const isImage = file.type
+      ? file.type.startsWith('image/')
+      : /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(file.name);
+    if (!isImage) {
       setStatusMessage('Please choose an image file (PNG, JPG, SVG, WebP).');
       return;
     }
     const reader = new FileReader();
+    reader.onerror = () => {
+      const problem = `Could not read ${file.name}.`;
+      console.error(problem, reader.error);
+      setStatusMessage(problem);
+    };
     reader.onload = async () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      if (!base64) return;
-      const res = await window.cauldron.saveAssetImage({
-        fileName: file.name,
-        base64,
-      });
-      if (res.ok) {
-        setStatusMessage(`Saved ${file.name} to ${res.relativePath}`);
-        if (selection && onApplyAttribute && selection.name === 'img') {
-          onApplyAttribute('src', res.relativePath);
+      try {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        const commaIndex = result.indexOf(',');
+        const base64 = commaIndex === -1 ? '' : result.slice(commaIndex + 1);
+        if (!base64) {
+          const problem = `Could not read image data from ${file.name}.`;
+          console.error(problem);
+          setStatusMessage(problem);
+          return;
         }
-      } else {
-        setStatusMessage(res.problem ?? 'Failed to save asset.');
+        const res = await window.cauldron.saveAssetImage({
+          fileName: file.name,
+          base64,
+        });
+        if (res.ok) {
+          setStatusMessage(`Saved ${file.name} to ${res.relativePath}`);
+          if (selection && onApplyAttribute && selection.name === 'img') {
+            onApplyAttribute('src', res.relativePath);
+          }
+        } else {
+          const problem = res.problem ?? 'Failed to save asset.';
+          console.error(problem);
+          setStatusMessage(problem);
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        const problem = `Failed to save asset: ${detail}`;
+        console.error(problem);
+        setStatusMessage(problem);
       }
     };
     reader.readAsDataURL(file);
@@ -71,7 +94,7 @@ export function AssetTray({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      void handleFile(e.dataTransfer.files[0]);
+      handleFile(e.dataTransfer.files[0]);
     }
   };
 
@@ -140,39 +163,55 @@ export function AssetTray({
       )}
 
       {/* Drag & Drop Target for local files */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        tabIndex={-1}
+        aria-hidden="true"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (file) {
+            handleFile(file);
+          }
+        }}
+      />
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload an image into public/images"
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsDragging(false);
+          }
+        }}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.repeat) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
         style={{
           border: isDragging
-            ? '2px dashed var(--accent, #3182ce)'
+            ? '2px dashed var(--accent)'
             : '1px dashed var(--hairline)',
           borderRadius: 6,
           padding: '10px 12px',
           textAlign: 'center',
-          background: isDragging
-            ? 'rgba(49, 130, 206, 0.08)'
-            : 'var(--panel-sunken)',
+          background: isDragging ? 'var(--accent-soft)' : 'var(--panel-sunken)',
           cursor: 'pointer',
           transition: 'all 0.15s ease',
         }}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) {
-              void handleFile(e.target.files[0]);
-            }
-          }}
-        />
         <div style={{ fontSize: 11, fontWeight: 600 }}>
           Drag an image here, or click to upload
         </div>

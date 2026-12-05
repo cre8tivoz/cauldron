@@ -54,8 +54,11 @@ export function PageOutline({
 
   const pageRef = useRef<string>(page);
   pageRef.current = page;
+  const loadRequestRef = useRef(0);
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const anchorButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const anchorEditorRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     fromIndex: number;
@@ -89,10 +92,12 @@ export function PageOutline({
   }, []);
 
   const loadSections = useCallback(async (targetPage: string) => {
+    const requestId = ++loadRequestRef.current;
     setLoading(true);
     setMessage(null);
     try {
       const res = await window.cauldron.pageSections(targetPage);
+      if (loadRequestRef.current !== requestId) return;
       if (res.ok && res.sections) {
         setSections(res.sections);
         setCurrentHash(res.hash ?? null);
@@ -100,9 +105,12 @@ export function PageOutline({
         setMessage(res.problem ?? 'Could not read page sections.');
       }
     } catch (e) {
+      if (loadRequestRef.current !== requestId) return;
       setMessage(String(e));
     } finally {
-      setLoading(false);
+      if (loadRequestRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -137,7 +145,10 @@ export function PageOutline({
   useEffect(() => {
     void window.cauldron
       .state()
-      .then((s) => setCanUndo(s.history?.canUndo ?? false));
+      .then((s) => setCanUndo(s.history?.canUndo ?? false))
+      .catch((error) => {
+        console.error('Could not load undo state for outline:', error);
+      });
     const offHistory = window.cauldron.on(
       'cauldron:history',
       (payload: never) => {
@@ -157,6 +168,9 @@ export function PageOutline({
   }, [loadSections, refreshPages]);
 
   useEffect(() => {
+    setEditingAnchorIndex(null);
+    setAnchorValue('');
+    setInsertingAtIndex(null);
     if (page) {
       void loadSections(page);
     }
@@ -393,11 +407,20 @@ export function PageOutline({
         baseHash,
       }),
     );
-    if (ok) setEditingAnchorIndex(null);
+    if (ok) {
+      if (anchorEditorRef.current?.contains(document.activeElement)) {
+        anchorButtonRefs.current[sectionIndex]?.focus();
+      }
+      setEditingAnchorIndex(null);
+    }
   };
 
   const renderInsertDivider = (slotIndex: number) => {
     const isInserting = insertingAtIndex === slotIndex;
+    const insertLabel =
+      slotIndex === -1
+        ? 'Add section here at top'
+        : `Add section here after ${sections[slotIndex]?.name || 'section'}`;
 
     if (isInserting) {
       return (
@@ -407,7 +430,7 @@ export function PageOutline({
             padding: '8px 10px',
             borderRadius: 4,
             background: 'rgba(255,255,255,0.04)',
-            border: '1px dashed var(--accent, #3182ce)',
+            border: '1px dashed var(--accent)',
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
@@ -429,6 +452,8 @@ export function PageOutline({
             </span>
             <button
               type="button"
+              aria-label="Close section picker"
+              title="Close section picker"
               onClick={() => setInsertingAtIndex(null)}
               style={{
                 background: 'transparent',
@@ -439,7 +464,7 @@ export function PageOutline({
                 padding: 2,
               }}
             >
-              ✕
+              <span aria-hidden="true">✕</span>
             </button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -498,9 +523,10 @@ export function PageOutline({
             gap: 4,
             transition: 'all 0.15s ease',
           }}
+          aria-label={insertLabel}
           title="Add section here"
         >
-          <span>＋</span>
+          <span aria-hidden="true">＋</span>
           <span>Add section here</span>
         </button>
       </div>
@@ -561,12 +587,13 @@ export function PageOutline({
               marginLeft: 4,
             }}
           >
-            <span>⤺</span>
+            <span aria-hidden="true">⤺</span>
             <span>Undo</span>
           </button>
         </div>
         {pages.length > 1 && (
           <select
+            aria-label="Page to outline"
             value={page}
             onChange={(e) => {
               setPage(normalizeSiteRoute(e.target.value));
@@ -665,7 +692,7 @@ export function PageOutline({
                       onPointerUp={onDragHandleUp}
                       onPointerCancel={onDragHandleCancel}
                     >
-                      ☰
+                      <span aria-hidden="true">☰</span>
                     </button>
                     <div style={{ minWidth: 0 }}>
                       <div
@@ -720,6 +747,7 @@ export function PageOutline({
                     <button
                       type="button"
                       title="Move up"
+                      aria-label={`Move ${sec.name} up`}
                       disabled={idx === 0 || loading}
                       onClick={() => void move(idx, idx - 1)}
                       style={{
@@ -731,11 +759,12 @@ export function PageOutline({
                         fontSize: 10,
                       }}
                     >
-                      ▲
+                      <span aria-hidden="true">▲</span>
                     </button>
                     <button
                       type="button"
                       title="Move down"
+                      aria-label={`Move ${sec.name} down`}
                       disabled={idx === sections.length - 1 || loading}
                       onClick={() => void move(idx, idx + 1)}
                       style={{
@@ -751,12 +780,12 @@ export function PageOutline({
                         fontSize: 10,
                       }}
                     >
-                      ▼
+                      <span aria-hidden="true">▼</span>
                     </button>
                     <button
                       type="button"
                       title="Duplicate section"
-                      aria-label="Duplicate section"
+                      aria-label={`Duplicate ${sec.name}`}
                       disabled={loading}
                       onClick={() => void duplicate(idx)}
                       style={{
@@ -768,11 +797,16 @@ export function PageOutline({
                         fontSize: 11,
                       }}
                     >
-                      ⧉
+                      <span aria-hidden="true">⧉</span>
                     </button>
                     <button
+                      ref={(node) => {
+                        anchorButtonRefs.current[idx] = node;
+                      }}
                       type="button"
                       title="Set anchor tag"
+                      aria-label={`Set anchor for ${sec.name}`}
+                      aria-expanded={isEditingAnchor}
                       onClick={() => {
                         setEditingAnchorIndex(isEditingAnchor ? null : idx);
                         setAnchorValue(sec.anchorId ?? '');
@@ -786,11 +820,12 @@ export function PageOutline({
                         fontSize: 10,
                       }}
                     >
-                      #
+                      <span aria-hidden="true">#</span>
                     </button>
                     <button
                       type="button"
                       title="Delete section"
+                      aria-label={`Delete ${sec.name}`}
                       disabled={loading}
                       onClick={() => void remove(idx)}
                       style={{
@@ -802,13 +837,14 @@ export function PageOutline({
                         fontSize: 10,
                       }}
                     >
-                      ✕
+                      <span aria-hidden="true">✕</span>
                     </button>
                   </div>
                 </div>
 
                 {isEditingAnchor && (
                   <div
+                    ref={anchorEditorRef}
                     style={{
                       display: 'flex',
                       gap: 4,
@@ -818,9 +854,21 @@ export function PageOutline({
                   >
                     <input
                       type="text"
+                      aria-label={`Anchor ID for ${sec.name}`}
                       placeholder="anchor-id (e.g. services)"
                       value={anchorValue}
                       onChange={(e) => setAnchorValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
+                        if (e.key === 'Enter' && !loading) {
+                          e.preventDefault();
+                          void saveAnchor(idx);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          anchorButtonRefs.current[idx]?.focus();
+                          setEditingAnchorIndex(null);
+                        }
+                      }}
                       style={{
                         flex: 1,
                         fontSize: 11,
@@ -834,6 +882,8 @@ export function PageOutline({
                     <Button
                       variant="outline"
                       type="button"
+                      aria-label={`Save anchor for ${sec.name}`}
+                      disabled={loading}
                       style={{ fontSize: 10, padding: '2px 6px' }}
                       onClick={() => void saveAnchor(idx)}
                     >
