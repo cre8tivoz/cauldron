@@ -71,18 +71,9 @@ export function parseTag(text: string, start: number): Tag | null {
     const attributeStart = index;
     if (text[index] === '{') {
       // A spread or expression: keep it as one opaque attribute.
-      let depth = 0;
-      while (index < text.length) {
-        if (text[index] === '{') depth += 1;
-        if (text[index] === '}') {
-          depth -= 1;
-          if (depth === 0) {
-            index += 1;
-            break;
-          }
-        }
-        index += 1;
-      }
+      const end = findExpressionBlockEnd(text, index);
+      if (end === -1) return null;
+      index = end;
       attributes.push({
         name: text.slice(attributeStart, index),
         value: null,
@@ -139,25 +130,9 @@ export function parseTag(text: string, start: number): Tag | null {
       const valueStart = cursor;
       let valueEnd = cursor;
       if (text[cursor] === '{') {
-        let depth = 0;
-        let quote = '';
-        while (valueEnd < text.length) {
-          const character = text[valueEnd];
-          if (quote) {
-            if (character === '\\') {
-              valueEnd += 2;
-              continue;
-            }
-            if (character === quote) quote = '';
-          } else if (['"', "'", '`'].includes(character)) quote = character;
-          else if (character === '{') depth++;
-          else if (character === '}' && --depth === 0) {
-            valueEnd++;
-            break;
-          }
-          valueEnd++;
-        }
-        if (depth !== 0) return null;
+        const end = findExpressionBlockEnd(text, cursor);
+        if (end === -1) return null;
+        valueEnd = end;
       } else {
         while (valueEnd < text.length && !/[\s>]/.test(text[valueEnd]))
           valueEnd++;
@@ -238,7 +213,6 @@ const REGEX_PREFIX_KEYWORDS = new Set([
   'case',
   'throw',
   'in',
-  'of',
   'typeof',
   'void',
   'delete',
@@ -264,11 +238,15 @@ function skipRegexLiteral(text: string, start: number): number {
   return -1;
 }
 
-function skipExpressionBlock(text: string, start: number): number {
+function findExpressionBlockEnd(text: string, start: number): number {
   let depth = 0;
   let quote: string | null = null;
+  const templateBraceDepths: number[] = [];
   let canStartRegex = true;
+  let afterDot = false;
   let word = '';
+  let wordAfterDot = false;
+  let wordCanStartRegex = true;
   for (let i = start; i < text.length; i += 1) {
     const ch = text[i];
     if (quote) {
@@ -276,29 +254,61 @@ function skipExpressionBlock(text: string, start: number): number {
         i += 1;
         continue;
       }
+      if (quote === '`' && ch === '$' && text[i + 1] === '{') {
+        templateBraceDepths.push(depth);
+        depth += 1;
+        quote = null;
+        canStartRegex = true;
+        afterDot = false;
+        i += 1;
+        continue;
+      }
       if (ch === quote) {
         quote = null;
         canStartRegex = false;
+        afterDot = false;
       }
       continue;
     }
-    if (/[A-Za-z0-9_$]/.test(ch)) {
+    if (/[\p{ID_Continue}$]/u.test(ch)) {
+      if (!word) {
+        wordAfterDot = afterDot;
+        wordCanStartRegex = canStartRegex;
+        afterDot = false;
+      }
       word += ch;
       continue;
     }
     if (word) {
-      canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+      if (wordAfterDot) {
+        canStartRegex = false;
+      } else if (word === 'of') {
+        // `of` only precedes a regex/iterable in `for (x of ...)` after a
+        // binding/expression, never at expression start like `of / 2`.
+        canStartRegex = !wordCanStartRegex;
+      } else {
+        canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+      }
       word = '';
     }
     if (ch === '/' && text[i + 1] === '/') {
-      const nl = text.indexOf('\n', i + 2);
-      if (nl === -1) return text.length;
-      i = nl;
+      let end = i + 2;
+      while (
+        end < text.length &&
+        text[end] !== '\n' &&
+        text[end] !== '\r' &&
+        text[end] !== '\u2028' &&
+        text[end] !== '\u2029'
+      ) {
+        end += 1;
+      }
+      if (end >= text.length) return -1;
+      i = end;
       continue;
     }
     if (ch === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
-      if (end === -1) return text.length;
+      if (end === -1) return -1;
       i = end + 1;
       continue;
     }
@@ -307,25 +317,67 @@ function skipExpressionBlock(text: string, start: number): number {
       if (regexEnd !== -1) {
         i = regexEnd;
         canStartRegex = false;
+        afterDot = false;
         continue;
       }
     }
     if (ch === '"' || ch === "'" || ch === '`') {
       quote = ch;
+      afterDot = false;
+      continue;
+    }
+    if (ch === '.' && text[i + 1] === '.' && text[i + 2] === '.') {
+      i += 2;
+      canStartRegex = true;
+      afterDot = false;
+      continue;
+    }
+    if (
+      (ch === '+' && text[i + 1] === '+') ||
+      (ch === '-' && text[i + 1] === '-')
+    ) {
+      // Preserve expression vs prefix context so `count++ / 2` stays division.
+      i += 1;
+      afterDot = false;
       continue;
     }
     if (ch === '{') {
       depth += 1;
       canStartRegex = true;
+      afterDot = false;
     } else if (ch === '}') {
       depth -= 1;
       if (depth === 0) return i + 1;
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === depth
+      ) {
+        templateBraceDepths.pop();
+        quote = '`';
+        canStartRegex = false;
+        afterDot = false;
+      } else {
+        canStartRegex = false;
+        afterDot = false;
+      }
+    } else if (ch === '.') {
       canStartRegex = false;
+      afterDot = true;
+    } else if (ch === '!') {
+      // Preserve operand context for TS postfix non-null (`value! / 2`).
+      if (text[i + 1] === '=') canStartRegex = true;
+      afterDot = false;
     } else if (!/\s/.test(ch)) {
       canStartRegex = ch !== ')' && ch !== ']';
+      afterDot = false;
     }
   }
-  return text.length;
+  return -1;
+}
+
+function skipExpressionBlock(text: string, start: number): number {
+  const end = findExpressionBlockEnd(text, start);
+  return end === -1 ? text.length : end;
 }
 
 export function findClosingTag(
@@ -599,6 +651,10 @@ export function applyEdit(
   }
 
   const close = findClosingTag(diskText, tag);
+  const elementBounds = {
+    start: tag.start,
+    end: close ? close.end : tag.tagEnd,
+  };
   const styleAttribute = tag.attributes.find(
     (attribute) => attribute.name === 'style',
   );
@@ -626,7 +682,7 @@ export function applyEdit(
       escapeText(operation.value) +
       trailing +
       diskText.slice(close.start);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   if (operation.kind === 'attribute') {
@@ -666,7 +722,7 @@ export function applyEdit(
         return { ok: false, reason: 'That setting is not on this element.' };
       const next =
         diskText.slice(0, existing.start) + diskText.slice(existing.end);
-      return finish(diskText, next, location, operation);
+      return finish(diskText, next, location, operation, elementBounds);
     }
 
     if (existing) {
@@ -675,7 +731,7 @@ export function applyEdit(
         diskText.slice(0, existing.start) +
         `${operation.name}=${quote}${escaped}${quote}` +
         diskText.slice(existing.end);
-      return finish(diskText, next, location, operation);
+      return finish(diskText, next, location, operation, elementBounds);
     }
 
     const insertAt = tag.selfClosing ? tag.tagEnd - 2 : tag.tagEnd - 1;
@@ -683,7 +739,7 @@ export function applyEdit(
       diskText.slice(0, insertAt) +
       ` ${operation.name}="${escaped}"` +
       diskText.slice(insertAt);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   // Style: kept on the element itself, so it lands in the real file.
@@ -727,7 +783,7 @@ export function applyEdit(
       diskText.slice(0, start) +
       replacement +
       diskText.slice(styleAttribute.end);
-    return finish(diskText, next, location, operation);
+    return finish(diskText, next, location, operation, elementBounds);
   }
 
   if (serialised === '') {
@@ -741,7 +797,7 @@ export function applyEdit(
     diskText.slice(0, insertAt) +
     ` style="${serialised}"` +
     diskText.slice(insertAt);
-  return finish(diskText, next, location, operation);
+  return finish(diskText, next, location, operation, elementBounds);
 }
 
 function finish(
@@ -749,6 +805,7 @@ function finish(
   next: string,
   location: Location,
   _operation: EditOperation,
+  allowedRegion?: { start: number; end: number },
 ): EditResult {
   const snapshot = snapshotElement(next, location);
   if (!snapshot) {
@@ -757,7 +814,7 @@ function finish(
       reason: 'The change would have broken the element, so it was not saved.',
     };
   }
-  const changed = differsOnlyOnce(diskText, next);
+  const changed = differsOnlyOnce(diskText, next, allowedRegion);
   if (!changed) {
     return {
       ok: false,
@@ -768,11 +825,83 @@ function finish(
   return { ok: true, text: next, hash: hashOf(next), snapshot };
 }
 
+const TAG_BOUNDARY_RE = /<\/?[A-Za-z][\w:-]*(?=[\s/>]|$)/y;
+const FRONT_MATTER_RE =
+  /^---\r?\n(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/;
+
+function collectUnquotedTags(
+  source: string,
+  start: number,
+  end: number,
+): string[] {
+  const tags: string[] = [];
+  const fm = FRONT_MATTER_RE.exec(source);
+  let inTag = false;
+  let quote: string | null = null;
+  let rawTag: string | null = null;
+  for (let i = fm ? fm[0].length : 0; i < end; i += 1) {
+    const ch = source[i];
+    if (inTag) {
+      if (quote) {
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '{') {
+        const exprEnd = skipExpressionBlock(source, i);
+        if (exprEnd > end) break;
+        i = exprEnd - 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        inTag = false;
+        const closingRaw = rawTag;
+        rawTag = null;
+        if (closingRaw && source[i - 1] !== '/') {
+          const closeRe = new RegExp(`</${closingRaw}\\s*>`, 'i');
+          const closeMatch = closeRe.exec(source.slice(i + 1));
+          if (!closeMatch) break;
+          i += closeMatch.index;
+        }
+      }
+      continue;
+    }
+    if (ch === '<') {
+      if (source.startsWith('<!--', i)) {
+        const commentEnd = source.indexOf('-->', i + 4);
+        if (commentEnd === -1) break;
+        i = commentEnd + 2;
+        continue;
+      }
+      TAG_BOUNDARY_RE.lastIndex = i;
+      const match = TAG_BOUNDARY_RE.exec(source);
+      if (match) {
+        const tag = match[0];
+        if (i >= start) tags.push(tag);
+        if (!tag.startsWith('</')) {
+          inTag = true;
+          const lower = tag.slice(1).toLowerCase();
+          rawTag = lower === 'script' || lower === 'style' ? lower : null;
+        }
+        i += tag.length - 1;
+      }
+    }
+  }
+  return tags;
+}
+
 /**
  * A single edit touches one region: everything before it and everything after it is identical.
  * This is what keeps unknown code, comments and formatting exactly as written (plan item 1.5).
  */
-function differsOnlyOnce(before: string, after: string): boolean {
+export function differsOnlyOnce(
+  before: string,
+  after: string,
+  allowedRegion?: { start: number; end: number },
+): boolean {
+  if (before === after) return true;
+
   let start = 0;
   while (
     start < before.length &&
@@ -791,5 +920,43 @@ function differsOnlyOnce(before: string, after: string): boolean {
     endBefore -= 1;
     endAfter -= 1;
   }
-  return endBefore >= start - 1 && endAfter >= start - 1;
+
+  if (
+    allowedRegion &&
+    (start < allowedRegion.start || endBefore + 1 > allowedRegion.end)
+  ) {
+    return false;
+  }
+
+  const beforeMid = before.slice(start, endBefore + 1);
+  const afterMid = after.slice(start, endAfter + 1);
+
+  // Reject disjoint edits separated by an unchanged interior line when no
+  // single-element byte bound was provided.
+  if (!allowedRegion && beforeMid.includes('\n') && afterMid.includes('\n')) {
+    const beforeLines = beforeMid.split('\n');
+    const afterLines = afterMid.split('\n');
+    if (beforeLines.length >= 3 && afterLines.length >= 3) {
+      const afterInterior = new Set(
+        afterLines.slice(1, -1).filter((line) => line.trim().length > 0),
+      );
+      for (const line of beforeLines.slice(1, -1)) {
+        if (line.trim().length > 0 && afterInterior.has(line)) {
+          return false;
+        }
+      }
+    }
+  }
+
+  // Reject disjoint edits separated by an unchanged HTML/Astro tag boundary,
+  // excluding quoted attribute content and expressions.
+  const beforeTags = collectUnquotedTags(before, start, endBefore + 1);
+  if (beforeTags.length > 0) {
+    const afterTags = new Set(collectUnquotedTags(after, start, endAfter + 1));
+    if (beforeTags.some((tag) => afterTags.has(tag))) {
+      return false;
+    }
+  }
+
+  return true;
 }
