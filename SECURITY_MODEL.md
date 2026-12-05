@@ -1,6 +1,6 @@
 # Security model — Cauldron
 
-Status: v1, 17 November 2026. Devin security scans read this file as this repository's security model. It is the **Cauldron** component of the cre8tivoz portfolio threat model (six independent repositories, no shared backend). Facts marked **[Billy]** are the owner's decisions; everything else describes the code as it stands. It does not replace `AGENTS.md`, which stays the entry point.
+Status: v1, 17 November 2026 (updated 5 December 2026). Devin security scans read this file as this repository's security model. It is the **Cauldron** component of the cre8tivoz portfolio threat model (six independent repositories, no shared backend). Facts marked **[Billy]** are the owner's decisions; everything else describes the code as it stands. It does not replace `AGENTS.md`, which stays the entry point.
 
 ## System overview
 
@@ -37,8 +37,8 @@ AI provider keys (`src/main/ai-keys.ts`) are encrypted with Electron `safeStorag
 
 ## Out of scope / accepted risk
 
-None stated by the owner for this repository.
+- **[Billy]** Unsigned Apple Silicon distribution (`Cauldron-darwin-arm64-<version>.zip`) and macOS Gatekeeper "Open Anyway" first-launch steps are accepted risk. There is no Apple Developer certificate, so code signing and notarisation are not planned (settled in `AGENTS.md`).
 
 ## Open questions
 
-- Is the unsigned build / Gatekeeper "Open Anyway" distribution accepted risk? It is a settled product decision in AGENTS.md, but not yet stated as accepted security risk.
+None currently.
