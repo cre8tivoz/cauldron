@@ -375,7 +375,7 @@ function findExpressionBlockEnd(text: string, start: number): number {
   return -1;
 }
 
-function skipExpressionBlock(text: string, start: number): number {
+export function skipExpressionBlock(text: string, start: number): number {
   const end = findExpressionBlockEnd(text, start);
   return end === -1 ? text.length : end;
 }
@@ -384,12 +384,15 @@ export function findClosingTag(
   text: string,
   tag: Tag,
 ): { start: number; end: number } | null {
+  const isComponent = /^[A-Z]/.test(tag.name);
   const targetName = tag.name.toLowerCase();
-  if (tag.selfClosing || VOID_ELEMENTS.has(targetName)) return null;
+  if (tag.selfClosing || (!isComponent && VOID_ELEMENTS.has(targetName))) {
+    return null;
+  }
 
   // Raw-text elements (<script>, <style>) run directly to their matching closing tag;
   // never parse embedded JS/CSS string fragments as nested HTML tags.
-  if (targetName === 'script' || targetName === 'style') {
+  if (!isComponent && (targetName === 'script' || targetName === 'style')) {
     const closeRe = new RegExp(`</${targetName}\\s*>`, 'i');
     const match = closeRe.exec(text.slice(tag.tagEnd));
     if (!match) return null;
@@ -408,7 +411,7 @@ export function findClosingTag(
       i = commentEnd + 3;
       continue;
     }
-    if (text[i] === '{' && targetName !== 'script' && targetName !== 'style') {
+    if (text[i] === '{') {
       i = skipExpressionBlock(text, i);
       continue;
     }
@@ -421,7 +424,10 @@ export function findClosingTag(
     if (text[i + 1] === '/') {
       const closeMatch = /^<\/([A-Za-z][\w.:-]*)\s*>/.exec(text.slice(i));
       if (closeMatch) {
-        if (closeMatch[1].toLowerCase() === targetName) {
+        const closeMatches = isComponent
+          ? closeMatch[1] === tag.name
+          : closeMatch[1].toLowerCase() === targetName;
+        if (closeMatches) {
           depth -= 1;
           if (depth === 0) {
             return { start: i, end: i + closeMatch[0].length };
@@ -434,10 +440,10 @@ export function findClosingTag(
       continue;
     }
 
-    // Skip raw <script>/<style> content unless we are matching that tag itself.
-    if (targetName !== 'script' && /^<script(?=[\s/>])/i.test(text.slice(i))) {
+    // Skip raw <script>/<style> content unless it is a PascalCase component.
+    if (/^<script(?=[\s/>])/i.test(text.slice(i))) {
       const parsed = parseTag(text, i);
-      if (parsed && !parsed.selfClosing) {
+      if (parsed && !/^[A-Z]/.test(parsed.name) && !parsed.selfClosing) {
         const endRaw = text.slice(parsed.tagEnd).search(/<\/script\s*>/i);
         if (endRaw === -1) return null;
         const closeTagEnd = text.indexOf('>', parsed.tagEnd + endRaw);
@@ -445,9 +451,9 @@ export function findClosingTag(
         continue;
       }
     }
-    if (targetName !== 'style' && /^<style(?=[\s/>])/i.test(text.slice(i))) {
+    if (/^<style(?=[\s/>])/i.test(text.slice(i))) {
       const parsed = parseTag(text, i);
-      if (parsed && !parsed.selfClosing) {
+      if (parsed && !/^[A-Z]/.test(parsed.name) && !parsed.selfClosing) {
         const endRaw = text.slice(parsed.tagEnd).search(/<\/style\s*>/i);
         if (endRaw === -1) return null;
         const closeTagEnd = text.indexOf('>', parsed.tagEnd + endRaw);
@@ -458,11 +464,10 @@ export function findClosingTag(
 
     const parsed = parseTag(text, i);
     if (parsed) {
-      if (
-        parsed.name.toLowerCase() === targetName &&
-        !parsed.selfClosing &&
-        !VOID_ELEMENTS.has(targetName)
-      ) {
+      const openMatches = isComponent
+        ? parsed.name === tag.name
+        : parsed.name.toLowerCase() === targetName;
+      if (openMatches && !parsed.selfClosing) {
         depth += 1;
       }
       i = parsed.tagEnd;

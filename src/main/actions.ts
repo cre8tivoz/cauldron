@@ -15,6 +15,7 @@ import {
   findTag,
   findClosingTag,
   parseTag,
+  skipExpressionBlock,
   decodeEntities,
   escapeText,
   type EditOperation,
@@ -476,13 +477,13 @@ function skipBraces(text: string, start: number): number {
   return text.length;
 }
 
+const FRONT_MATTER_RE =
+  /^---\r?\n(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/;
+
 function findSectionBlocks(text: string): InternalSectionBlock[] {
   let searchStart = 0;
   // The front matter fence may use Windows line endings.
-  const frontMatter =
-    /^---\r?\n(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/.exec(
-      text,
-    );
+  const frontMatter = FRONT_MATTER_RE.exec(text);
   if (frontMatter) searchStart = frontMatter[0].length;
 
   const blocks: InternalSectionBlock[] = [];
@@ -825,24 +826,91 @@ export function duplicatePageSection(
   };
 }
 
-function findLayoutClosingTagIndex(text: string): number {
-  let start = 0;
-  if (text.startsWith('---')) {
-    const endFence = text.indexOf('\n---', 3);
-    if (endFence !== -1) start = endFence + 4;
+function findSectionlessInsertPos(text: string): number {
+  let index = 0;
+  const frontMatter = FRONT_MATTER_RE.exec(text);
+  if (frontMatter) index = frontMatter[0].length;
+
+  let mainClose = -1;
+  let bodyClose = -1;
+  let layoutClose = -1;
+
+  while (index < text.length) {
+    const nextTagStart = text.indexOf('<', index);
+    if (nextTagStart === -1) break;
+
+    const braceStart = text.indexOf('{', index);
+    if (braceStart !== -1 && braceStart < nextTagStart) {
+      index = skipExpressionBlock(text, braceStart);
+      continue;
+    }
+
+    if (text[nextTagStart + 1] === '/') {
+      const endClose = text.indexOf('>', nextTagStart);
+      index = endClose === -1 ? text.length : endClose + 1;
+      continue;
+    }
+    if (text.startsWith('<!--', nextTagStart)) {
+      const endComment = text.indexOf('-->', nextTagStart + 4);
+      index = endComment === -1 ? text.length : endComment + 3;
+      continue;
+    }
+
+    const tag = parseTag(text, nextTagStart);
+    if (!tag) {
+      index = nextTagStart + 1;
+      continue;
+    }
+
+    const lower = tag.name.toLowerCase();
+    if (lower === 'script' || lower === 'style' || lower === 'head') {
+      if (tag.selfClosing) {
+        index = tag.tagEnd;
+      } else {
+        const closing = findClosingTag(text, tag);
+        index = closing ? closing.end : text.length;
+      }
+      continue;
+    }
+
+    if (CONTAINER_TAGS.has(lower)) {
+      if (!tag.selfClosing) {
+        const closing = findClosingTag(text, tag);
+        if (closing) {
+          if (lower === 'main') {
+            if (mainClose === -1 || tag.start < mainClose) {
+              mainClose = closing.start;
+            }
+          } else if (lower === 'body') {
+            if (bodyClose === -1 || tag.start < bodyClose) {
+              bodyClose = closing.start;
+            }
+          } else if (lower === 'base' || lower === 'layout') {
+            if (layoutClose === -1 || tag.start < layoutClose) {
+              layoutClose = closing.start;
+            }
+          }
+        }
+      }
+      index = tag.tagEnd;
+      continue;
+    }
+
+    if (!tag.selfClosing) {
+      const closing = findClosingTag(text, tag);
+      index = closing ? closing.end : tag.tagEnd;
+    } else {
+      index = tag.tagEnd;
+    }
   }
-  const markup = text.slice(start);
-  const masked = markup.replace(
-    /<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-    (match) => ' '.repeat(match.length),
-  );
-  const closePattern = /<\/([A-Z][A-Za-z0-9_]*)\s*>/g;
-  let lastIndex = -1;
-  let match: RegExpExecArray | null;
-  while ((match = closePattern.exec(masked)) !== null) {
-    lastIndex = start + match.index;
+
+  if (mainClose !== -1) return mainClose;
+  if (bodyClose !== -1 && (layoutClose === -1 || bodyClose < layoutClose)) {
+    return bodyClose;
   }
-  return lastIndex;
+  if (layoutClose !== -1) return layoutClose;
+  if (bodyClose !== -1) return bodyClose;
+  return text.length;
 }
 
 export function insertPageSection(
@@ -891,17 +959,7 @@ export function insertPageSection(
       const insertPos = blocks[0].start;
       newText = text.slice(0, insertPos) + code + '\n' + text.slice(insertPos);
     } else {
-      const mainClose = text.indexOf('</main>');
-      const bodyClose = text.indexOf('</body>');
-      const layoutClose = findLayoutClosingTagIndex(text);
-      const insertPos =
-        mainClose !== -1
-          ? mainClose
-          : bodyClose !== -1
-            ? bodyClose
-            : layoutClose !== -1
-              ? layoutClose
-              : text.length;
+      const insertPos = findSectionlessInsertPos(text);
       newText = text.slice(0, insertPos) + code + '\n' + text.slice(insertPos);
     }
   } else if (afterIndex >= 0 && afterIndex < blocks.length) {

@@ -9591,6 +9591,7 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
 
 const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
 const { applyEdit: applyEditL6 } = await import('../src/main/edit.ts');
+const { findClosingTag } = await import('../src/main/edit.ts');
 
 test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
   assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
@@ -9784,6 +9785,7 @@ test('L4: insertPageSection inserts inside layout wrapper on sectionless page', 
     hashOf(initial),
   );
   assert.equal(res.ok, true);
+  assert.equal(res.sections.length, 1);
   const updated = fs.readFileSync(aboutPath, 'utf8');
   const sectionIdx = updated.indexOf('<section class="intro">');
   const baseCloseIdx = updated.indexOf('</Base>');
@@ -9793,6 +9795,103 @@ test('L4: insertPageSection inserts inside layout wrapper on sectionless page', 
     sectionIdx < baseCloseIdx,
     'expected section to be inserted before </Base>, not after it',
   );
+});
+
+test('L4: sectionless insert ignores expressions/comments/siblings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-edge-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const insert = (slug, initial) => {
+    const file = path.join(dir, 'src/pages', `${slug}.astro`);
+    fs.writeFileSync(file, initial, 'utf8');
+    const res = insertPageSection(
+      dir,
+      `/${slug}`,
+      -1,
+      '<section class="added"><h2>Hi</h2></section>',
+      hashOf(initial),
+    );
+    assert.equal(res.ok, true);
+    return fs.readFileSync(file, 'utf8');
+  };
+
+  // Expressions, JSX comments, and HTML comments after </Base>
+  const trailing = [
+    '<Base title="A">',
+    '  <h1>Hi</h1>',
+    '</Base>',
+    '{"</Base>"}',
+    '{/* } </Base> */}',
+    '<!-- </Base> -->',
+    '',
+  ].join('\n');
+  const out1 = insert('trailing', trailing);
+  const sec1 = out1.indexOf('<section class="added">');
+  const base1 = out1.indexOf('</Base>');
+  assert.ok(sec1 !== -1 && sec1 < base1, 'insert before real </Base>');
+  assert.ok(out1.includes('{"</Base>"}'));
+  assert.ok(out1.includes('{/* } </Base> */}'));
+  assert.ok(out1.includes('<!-- </Base> -->'));
+
+  // Nested component inside non-container after </Base>
+  const sibling = '<Base></Base><div><Badge></Badge></div>\n';
+  const out2 = insert('sibling', sibling);
+  const expectedSibling = [
+    '<Base><section class="added"><h2>Hi</h2></section>',
+    '</Base><div><Badge></Badge></div>',
+    '',
+  ].join('\n');
+  assert.equal(out2, expectedSibling);
+
+  // <main> inside <Base>
+  const mainWrap = '<Base><main><h1>About</h1></main></Base>\n';
+  const out3 = insert('main-wrap', mainWrap);
+  assert.ok(
+    out3.indexOf('<section class="added">') < out3.indexOf('</main>'),
+    'expected insert inside <main> before </main>',
+  );
+
+  // Plain HTML page with <head> and <body>
+  const plainHtml = [
+    '<!doctype html>',
+    '<html><head><title>Hi</title></head>',
+    '<body><h1>Hi</h1></body></html>',
+    '',
+  ].join('\n');
+  const out4 = insert('plain', plainHtml);
+  assert.ok(
+    out4.indexOf('<section class="added">') < out4.indexOf('</body>'),
+    'expected insert inside <body> before </body>',
+  );
+
+  // CRLF frontmatter before <Base>
+  const crlf = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base><h1>Hi</h1></Base>',
+    '',
+  ].join('\r\n');
+  const out5 = insert('crlf', crlf);
+  assert.ok(
+    out5.indexOf('<section class="added">') < out5.indexOf('</Base>'),
+    'expected insert inside <Base> with CRLF frontmatter',
+  );
+
+  // Lowercase <base> stays void while PascalCase <Base> keeps its closing tag
+  const baseVoidHtml = '<Base><base href="/"><h1>Hi</h1></Base>\n';
+  const out6 = insert('void-base', baseVoidHtml);
+  assert.ok(
+    out6.indexOf('<section class="added">') < out6.indexOf('</Base>'),
+    'expected insert before </Base> when page contains <base>',
+  );
+  const voidBaseTag = parseTag('<base href="/">', 0);
+  assert.ok(voidBaseTag);
+  assert.equal(findClosingTag('<base href="/">', voidBaseTag), null);
+  const compBaseTag = parseTag(baseVoidHtml, 0);
+  assert.ok(compBaseTag);
+  const compClose = findClosingTag(baseVoidHtml, compBaseTag);
+  assert.ok(compClose);
+  assert.equal(baseVoidHtml.slice(compClose.start, compClose.end), '</Base>');
 });
 
 process.exitCode = failures ? 1 : 0;
