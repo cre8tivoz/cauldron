@@ -10000,6 +10000,8 @@ test('Issue #79 (L13): AssetTray & PageOutline accessibility', () => {
   assert.match(outline, /aria-label=\{`Delete \$\{sec\.name\}`\}/);
   assert.match(outline, /aria-label=\{`Anchor ID for \$\{sec\.name\}`\}/);
   assert.match(outline, /aria-label=\{`Save anchor for \$\{sec\.name\}`\}/);
+  assert.match(outline, /e\.nativeEvent\.isComposing/);
+  assert.match(outline, /anchorButtonRefs\.current/);
 
   // App resets libraryTargetPage on site change and passes it to LibraryPanel
   assert.match(

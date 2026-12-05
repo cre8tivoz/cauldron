@@ -57,6 +57,8 @@ export function PageOutline({
   const loadRequestRef = useRef(0);
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const anchorButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const anchorEditorRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     fromIndex: number;
@@ -405,7 +407,12 @@ export function PageOutline({
         baseHash,
       }),
     );
-    if (ok) setEditingAnchorIndex(null);
+    if (ok) {
+      if (anchorEditorRef.current?.contains(document.activeElement)) {
+        anchorButtonRefs.current[sectionIndex]?.focus();
+      }
+      setEditingAnchorIndex(null);
+    }
   };
 
   const renderInsertDivider = (slotIndex: number) => {
@@ -793,6 +800,9 @@ export function PageOutline({
                       <span aria-hidden="true">⧉</span>
                     </button>
                     <button
+                      ref={(node) => {
+                        anchorButtonRefs.current[idx] = node;
+                      }}
                       type="button"
                       title="Set anchor tag"
                       aria-label={`Set anchor for ${sec.name}`}
@@ -834,6 +844,7 @@ export function PageOutline({
 
                 {isEditingAnchor && (
                   <div
+                    ref={anchorEditorRef}
                     style={{
                       display: 'flex',
                       gap: 4,
@@ -848,11 +859,13 @@ export function PageOutline({
                       value={anchorValue}
                       onChange={(e) => setAnchorValue(e.target.value)}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
                         if (e.key === 'Enter' && !loading) {
                           e.preventDefault();
                           void saveAnchor(idx);
                         } else if (e.key === 'Escape') {
                           e.preventDefault();
+                          anchorButtonRefs.current[idx]?.focus();
                           setEditingAnchorIndex(null);
                         }
                       }}
