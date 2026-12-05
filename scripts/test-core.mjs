@@ -9892,6 +9892,29 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
   const compClose = findClosingTag(baseVoidHtml, compBaseTag);
   assert.ok(compClose);
   assert.equal(baseVoidHtml.slice(compClose.start, compClose.end), '</Base>');
+
+  // Descend into ordinary HTML wrappers to reach <main>
+  const wrappedMain = '<Base><div><main><h1>Hi</h1></main></div></Base>\n';
+  const out7 = insert('wrapped-main', wrappedMain);
+  assert.ok(
+    out7.indexOf('<section class="added">') < out7.indexOf('</main>'),
+    'expected insert inside <main> wrapped in <div>',
+  );
+
+  // Apostrophes inside JSX text in expression blocks do not act as quotes
+  const jsxExpr = "<Base><main>{true && <p>It's ready</p>}</main></Base>\n";
+  const out8 = insert('jsx-expr', jsxExpr);
+  assert.ok(
+    out8.indexOf('<section class="added">') < out8.indexOf('</main>'),
+    'expected insert inside <main> with JSX apostrophe expression',
+  );
+
+  const fragExpr = "<Base><main>{true && <>It's fine</>}</main></Base>\n";
+  const out9 = insert('frag-expr', fragExpr);
+  assert.ok(
+    out9.indexOf('<section class="added">') < out9.indexOf('</main>'),
+    'expected insert inside <main> with JSX fragment apostrophe',
+  );
 });
 
 process.exitCode = failures ? 1 : 0;

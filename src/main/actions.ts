@@ -896,9 +896,13 @@ function findSectionlessInsertPos(text: string): number {
       continue;
     }
 
-    if (!tag.selfClosing) {
-      const closing = findClosingTag(text, tag);
-      index = closing ? closing.end : tag.tagEnd;
+    if (/^[A-Z]/.test(tag.name)) {
+      if (!tag.selfClosing) {
+        const closing = findClosingTag(text, tag);
+        index = closing ? closing.end : tag.tagEnd;
+      } else {
+        index = tag.tagEnd;
+      }
     } else {
       index = tag.tagEnd;
     }

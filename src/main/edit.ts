@@ -238,6 +238,52 @@ function skipRegexLiteral(text: string, start: number): number {
   return -1;
 }
 
+function findClosingFragment(text: string, start: number): number {
+  let depth = 1;
+  let i = start;
+  while (i < text.length) {
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4);
+      if (end === -1) return -1;
+      i = end + 3;
+      continue;
+    }
+    if (text[i] === '{') {
+      i = skipExpressionBlock(text, i);
+      continue;
+    }
+    if (text.startsWith('<>', i)) {
+      depth += 1;
+      i += 2;
+      continue;
+    }
+    if (text.startsWith('</>', i)) {
+      depth -= 1;
+      if (depth === 0) return i + 3;
+      i += 3;
+      continue;
+    }
+    if (text[i] === '<') {
+      const tag = parseTag(text, i);
+      if (tag) {
+        if (!tag.selfClosing && !/^[A-Z]/.test(tag.name)) {
+          const lower = tag.name.toLowerCase();
+          if (lower === 'script' || lower === 'style') {
+            const close = findClosingTag(text, tag);
+            if (!close) return -1;
+            i = close.end;
+            continue;
+          }
+        }
+        i = tag.tagEnd;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return -1;
+}
+
 function findExpressionBlockEnd(text: string, start: number): number {
   let depth = 0;
   let quote: string | null = null;
@@ -325,6 +371,38 @@ function findExpressionBlockEnd(text: string, start: number): number {
       quote = ch;
       afterDot = false;
       continue;
+    }
+    if (ch === '<' && canStartRegex) {
+      if (text.startsWith('<>', i)) {
+        const fragEnd = findClosingFragment(text, i + 2);
+        if (fragEnd !== -1) {
+          i = fragEnd - 1;
+          canStartRegex = false;
+          afterDot = false;
+          continue;
+        }
+      }
+      const jsxTag = parseTag(text, i);
+      if (jsxTag) {
+        const jsxIsComponent = /^[A-Z]/.test(jsxTag.name);
+        const jsxLower = jsxTag.name.toLowerCase();
+        if (
+          jsxTag.selfClosing ||
+          (!jsxIsComponent && VOID_ELEMENTS.has(jsxLower))
+        ) {
+          i = jsxTag.tagEnd - 1;
+          canStartRegex = false;
+          afterDot = false;
+          continue;
+        }
+        const jsxClose = findClosingTag(text, jsxTag);
+        if (jsxClose) {
+          i = jsxClose.end - 1;
+          canStartRegex = false;
+          afterDot = false;
+          continue;
+        }
+      }
     }
     if (ch === '.' && text[i + 1] === '.' && text[i + 2] === '.') {
       i += 2;
