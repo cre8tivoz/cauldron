@@ -28,12 +28,10 @@ What's in the way: every piece is written by hand as its own Astro file with sco
 
 The shared primitive kit landed in v0.152.0: spacing tokens (`--space-1..8`), Radix-based Button/Toggle/Dialog primitives in `src/components/ui/`, lucide icons at their call sites, a keyboard-accessible splitter, a List|Grid component browser, selection-derived replace, a version-history drawer and Edit|Preview stage modes — with over 550 lines of hand-rolled CSS deleted in the same change. `docs/contributing/front-end.md` is the kit's rulebook; work here now means using it, not extending around it.
 
-What is left, in the order the live testing of v0.152.0 surfaced it:
+Since v0.152.0, the live-testing layout and flow fixes have landed: multi-column component grid framing (#94 / PR #98), macOS traffic-light clearance above the rail (#95 / PR #99), and streamlined screen-to-screen flow with the top-bar project switcher and unsaved-edit guards (#96 / PR #100). What is left:
 
-- **Fix the component screen layout** — live testing of v0.152.0 found the component screen rendering as a single row/column with everything broken. The grid CSS survives inspection, so the cause is not yet diagnosed: reproduce it in the app first, then fix what is actually broken.
-- **Clear the traffic lights** — on macOS the window controls (`titleBarStyle: 'hiddenInset'`) overlap the rail logo; the rail needs enough top padding to sit below them, and the space has to be earned back with better rail behaviour.
-- **Screen-to-screen flow** — the pathways between Projects, Editor, Components, SEO, Quality and Publish are confusing. This needs a user-flow audit of how a person actually moves between screens, not more chrome.
-- **The app font** — Source Sans 3 at 14px does not read as well as it should. Replacing it is a maintainer decision, not a pull request away; raise candidates in an issue rather than swapping the stack.
+- **The app font** — Source Sans 3 at 14px does not read as well as it should. Replacing it is a maintainer decision, not a pull request away; discussion is tracked in issue #97 rather than swapping the stack directly.
+- **Finish migrating remaining controls to the UI kit** — a handful of panels still render native `<select>` controls, raw `<button>` rows, inline styles, or custom tab buttons (such as the Inspector tab strip) that still need to move onto `src/components/ui/`, `lucide-react`, and the spacing and accent tokens.
 
 ### The interactive canvas
 
