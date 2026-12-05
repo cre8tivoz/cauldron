@@ -9943,6 +9943,21 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
       memberUpdated.indexOf('<section class="after">'),
     'expected insert after outer </Form>, not before </Form.Input>',
   );
+
+  // Bitwise << shift operator is tokenized before JSX dispatch
+  const shiftRes = applyEditL6(
+    '<p data-mask={1 <<p}>Hi</p>',
+    { file: 'page.astro', line: 1, column: 1, name: 'p' },
+    { kind: 'text', value: 'Bye' },
+    { text: 'Hi' },
+  );
+  assert.equal(shiftRes.ok, true);
+  assert.equal(shiftRes.text, '<p data-mask={1 <<p}>Bye</p>');
+
+  // Deep alternating expression/JSX nesting is bounded without stack overflow
+  const deepNested = '{<div>'.repeat(200) + 'x' + '</div>}'.repeat(200);
+  const deepTag = parseTag(`<Base data-x={${deepNested}}>Hi</Base>`, 0);
+  assert.ok(deepTag === null || deepTag.name === 'Base');
 });
 
 process.exitCode = failures ? 1 : 0;
