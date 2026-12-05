@@ -1,6 +1,6 @@
 # Releasing Cauldron
 
-Cauldron ships as an unsigned Apple Silicon zip attached to a GitHub release. There is no Apple Developer certificate, so signing and notarisation are not available; that is a settled decision, not something to work around in a release PR. **Cut a GitHub Release on every version bump:** never land a `package.json` version bump on `main` without tagging `v<X.Y.Z>` and publishing its GitHub Release (keep version bumps and releases 1:1). The tag is what runs the macOS CI job, so the order is: land the version bump on `main`, build and verify the zip, then create the release that carries the tag.
+Cauldron ships as an unsigned Apple Silicon zip attached to a GitHub release. There is no Apple Developer certificate, so signing and notarisation are not available; that is a settled decision, not something to work around in a release PR. **Cut a GitHub Release on every version bump** (keep `package.json` version bumps and `v<X.Y.Z>` releases 1:1). The tag is what runs the macOS CI job, so the order is: land the version bump on `main`, build and verify the zip from that commit, then tag `v<X.Y.Z>` and publish its GitHub Release.
 
 Before you start:
 
@@ -67,7 +67,7 @@ The previous release used a size and SHA-256 in its notes, so keep that step. Fo
 
 ## Create the release and watch the tag build
 
-Start the release notes from GitHub's auto-generated merged PR changelog (`gh api -X POST repos/cre8tivoz/cauldron/releases/generate-notes -f tag_name=v<X.Y.Z> -f previous_tag_name=v<previous> --jq .body`, or `--generate-notes`), then edit the top so the headline items are easy to spot (keep version bumps and releases 1:1).
+Start the release notes from GitHub's auto-generated merged PR changelog (`gh api -X POST repos/cre8tivoz/cauldron/releases/generate-notes -f tag_name=v<X.Y.Z> -f target_commitish="$(git rev-parse HEAD)" -f previous_tag_name=v<previous> --jq .body`, or `--generate-notes` with `--target "$(git rev-parse HEAD)"`), then edit the top so the headline items are easy to spot (keeping version bumps and releases 1:1).
 
 The release is the unsigned Mac build, so the title convention is `Cauldron v<X.Y.Z> (Unsigned Mac Build)`. Attach the zip you just verified and create the release on the merged `main` commit:
 
