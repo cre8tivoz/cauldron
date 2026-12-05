@@ -9915,6 +9915,34 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
     out9.indexOf('<section class="added">') < out9.indexOf('</main>'),
     'expected insert inside <main> with JSX fragment apostrophe',
   );
+
+  // Dotted member components inside expressions preserve outer closing bounds
+  const memberComp =
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>\n<p>Tail</p>\n';
+  const memberFile = path.join(dir, 'src/pages/member-comp.astro');
+  fs.writeFileSync(memberFile, memberComp, 'utf8');
+  const formTag = parseTag(memberComp, 0);
+  assert.ok(formTag);
+  const formClose = findClosingTag(memberComp, formTag);
+  assert.ok(formClose);
+  assert.equal(
+    memberComp.slice(0, formClose.end),
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>',
+  );
+  const afterMember = insertPageSection(
+    dir,
+    '/member-comp',
+    0,
+    '<section class="after"><h2>Next</h2></section>',
+    hashOf(memberComp),
+  );
+  assert.equal(afterMember.ok, true);
+  const memberUpdated = fs.readFileSync(memberFile, 'utf8');
+  assert.ok(
+    memberUpdated.indexOf('</Form>') <
+      memberUpdated.indexOf('<section class="after">'),
+    'expected insert after outer </Form>, not before </Form.Input>',
+  );
 });
 
 process.exitCode = failures ? 1 : 0;

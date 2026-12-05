@@ -43,7 +43,7 @@ const VOID_ELEMENTS = new Set([
   'wbr',
 ]);
 
-const TAG_START = /<([a-zA-Z][\w:-]*)/g;
+const TAG_START = /<([a-zA-Z][\w.:-]*)/g;
 
 export function parseTag(text: string, start: number): Tag | null {
   const match = TAG_START.exec(text.slice(start, start + 80));
