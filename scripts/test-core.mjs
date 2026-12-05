@@ -9621,6 +9621,14 @@ test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
     false,
   );
   assert.equal(
+    differsOnlyOnce(
+      '<p title="old <limit A">Hi</p>',
+      '<p title="new <limit B">Hi</p>',
+      { start: 0, end: '<p title="old <limit A">Hi</p>'.length },
+    ),
+    true,
+  );
+  assert.equal(
     differsOnlyOnce('<p>Hello</p><p>Other</p>', '<p>Hello</p><p>Edited</p>', {
       start: 0,
       end: '<p>Hello</p>'.length,
@@ -9684,6 +9692,13 @@ test('L6: parseTag skips strings and comments inside spread braces', () => {
   assert.equal(tag7.attributes.length, 2);
   assert.equal(tag7.attributes[1].name, 'class');
   assert.equal(tag7.attributes[1].value, 'ok');
+
+  const crComment = '<div data-x={1 // comment\r} class="ok">Hi</div>';
+  const tag8 = parseTag(crComment, 0);
+  assert.ok(tag8, 'expected CR line terminator in // comment to close expr');
+  assert.equal(tag8.attributes.length, 2);
+  assert.equal(tag8.attributes[1].name, 'class');
+  assert.equal(tag8.attributes[1].value, 'ok');
 });
 
 test('L6: applyEdit handles nested templates and new style', () => {

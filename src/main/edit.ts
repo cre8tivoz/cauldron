@@ -292,9 +292,18 @@ function findExpressionBlockEnd(text: string, start: number): number {
       word = '';
     }
     if (ch === '/' && text[i + 1] === '/') {
-      const nl = text.indexOf('\n', i + 2);
-      if (nl === -1) return -1;
-      i = nl;
+      let end = i + 2;
+      while (
+        end < text.length &&
+        text[end] !== '\n' &&
+        text[end] !== '\r' &&
+        text[end] !== '\u2028' &&
+        text[end] !== '\u2029'
+      ) {
+        end += 1;
+      }
+      if (end >= text.length) return -1;
+      i = end;
       continue;
     }
     if (ch === '/' && text[i + 1] === '*') {
@@ -812,6 +821,50 @@ function finish(
   return { ok: true, text: next, hash: hashOf(next), snapshot };
 }
 
+const TAG_BOUNDARY_RE = /<\/?[A-Za-z][\w:-]*(?=[\s/>]|$)/y;
+
+function collectUnquotedTags(
+  source: string,
+  start: number,
+  end: number,
+): string[] {
+  const tags: string[] = [];
+  let inTag = false;
+  let quote: string | null = null;
+  for (let i = 0; i < end; i += 1) {
+    const ch = source[i];
+    if (inTag) {
+      if (quote) {
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '{') {
+        const exprEnd = skipExpressionBlock(source, i);
+        if (exprEnd > end) break;
+        i = exprEnd - 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        inTag = false;
+      }
+      continue;
+    }
+    if (ch === '<') {
+      TAG_BOUNDARY_RE.lastIndex = i;
+      const match = TAG_BOUNDARY_RE.exec(source);
+      if (match) {
+        const tag = match[0];
+        if (i >= start) tags.push(tag);
+        if (!tag.startsWith('</')) inTag = true;
+        i += tag.length - 1;
+      }
+    }
+  }
+  return tags;
+}
+
 /**
  * A single edit touches one region: everything before it and everything after it is identical.
  * This is what keeps unknown code, comments and formatting exactly as written (plan item 1.5).
@@ -870,11 +923,10 @@ export function differsOnlyOnce(
   }
 
   // Reject disjoint edits separated by an unchanged HTML/Astro tag boundary,
-  // including partial opening tags whose closing `>` moved into the suffix.
-  const tagPattern = /<\/?[A-Za-z][\w:-]*(?=[\s/>]|$)/g;
-  const beforeTags = beforeMid.match(tagPattern);
-  if (beforeTags && beforeTags.length > 0) {
-    const afterTags = new Set(afterMid.match(tagPattern) ?? []);
+  // excluding quoted attribute content and expressions.
+  const beforeTags = collectUnquotedTags(before, start, endBefore + 1);
+  if (beforeTags.length > 0) {
+    const afterTags = new Set(collectUnquotedTags(after, start, endAfter + 1));
     if (beforeTags.some((tag) => afterTags.has(tag))) {
       return false;
     }
