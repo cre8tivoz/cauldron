@@ -67,7 +67,7 @@ The previous release used a size and SHA-256 in its notes, so keep that step. Fo
 
 ## Create the release and watch the tag build
 
-Start the release notes from GitHub's auto-generated merged PR changelog (`gh api -X POST repos/cre8tivoz/cauldron/releases/generate-notes -f tag_name=v<X.Y.Z> -f target_commitish="$(git rev-parse HEAD)" -f previous_tag_name=v<previous> --jq .body`, or `--generate-notes` with `--target "$(git rev-parse HEAD)"`), then edit the top so the headline items are easy to spot (keeping version bumps and releases 1:1).
+Start `notes.md` from GitHub's auto-generated merged PR changelog (`gh api -X POST repos/cre8tivoz/cauldron/releases/generate-notes -f tag_name=v<X.Y.Z> -f target_commitish="$(git rev-parse HEAD)" -f previous_tag_name=v<previous> --jq .body`), then edit the top so the headline items are easy to spot (keeping version bumps and releases 1:1).
 
 The release is the unsigned Mac build, so the title convention is `Cauldron v<X.Y.Z> (Unsigned Mac Build)`. Attach the zip you just verified and create the release on the merged `main` commit:
 
@@ -78,7 +78,7 @@ gh release create v<X.Y.Z> "$Z" --repo cre8tivoz/cauldron \
   --notes-file notes.md
 ```
 
-Release notes follow the v0.150.0 shape: a short headline highlights list keyed to the main changes (placed above or edited into the auto-generated PR changelog from `--generate-notes`); the exact zip name, byte size and SHA-256; the unsigned first-launch steps (`Open Anyway` in System Settings → Privacy & Security); a verification list naming the commit and the checks actually run on it; a "not proven yet" list; and any known limitation a person will hit on first open. Do not list a check you did not run.
+Release notes follow the v0.150.0 shape: a short headline highlights list keyed to the main changes (placed above or edited into the auto-generated PR changelog in `notes.md`); the exact zip name, byte size and SHA-256; the unsigned first-launch steps (`Open Anyway` in System Settings → Privacy & Security); a verification list naming the commit and the checks actually run on it; a "not proven yet" list; and any known limitation a person will hit on first open. Do not list a check you did not run.
 
 `gh release create` makes the tag on the remote if it does not exist, and that tag is the CI trigger. If you created the tag locally, push it (`git push origin v<X.Y.Z>`). The local checkout will not see a remote-created tag until `git fetch --tags`, so don't read a failed `git rev-parse v<X.Y.Z>` as "no tag". Confirm the tag commit is the `main` SHA you released from.
 
