@@ -43,9 +43,32 @@ const VOID_ELEMENTS = new Set([
   'wbr',
 ]);
 
-const TAG_START = /<([a-zA-Z][\w:-]*)/g;
+const MAX_SCAN_DEPTH = 64;
+const TAG_START = /<([a-zA-Z][\w.:-]*)/g;
 
-export function parseTag(text: string, start: number): Tag | null {
+type ScanState = {
+  failedTags: Set<number>;
+  failedExprs: Set<number>;
+  steps: number;
+  maxSteps: number;
+};
+
+function createScanState(text: string): ScanState {
+  return {
+    failedTags: new Set(),
+    failedExprs: new Set(),
+    steps: 0,
+    maxSteps: Math.max(4096, text.length * 4),
+  };
+}
+
+export function parseTag(
+  text: string,
+  start: number,
+  scanDepth = 0,
+  state: ScanState = createScanState(text),
+): Tag | null {
+  if (scanDepth >= MAX_SCAN_DEPTH || state.steps > state.maxSteps) return null;
   const match = TAG_START.exec(text.slice(start, start + 80));
   TAG_START.lastIndex = 0;
   if (!match || start + match.index !== start) return null;
@@ -71,7 +94,7 @@ export function parseTag(text: string, start: number): Tag | null {
     const attributeStart = index;
     if (text[index] === '{') {
       // A spread or expression: keep it as one opaque attribute.
-      const end = findExpressionBlockEnd(text, index);
+      const end = findExpressionBlockEnd(text, index, scanDepth + 1, state);
       if (end === -1) return null;
       index = end;
       attributes.push({
@@ -130,7 +153,7 @@ export function parseTag(text: string, start: number): Tag | null {
       const valueStart = cursor;
       let valueEnd = cursor;
       if (text[cursor] === '{') {
-        const end = findExpressionBlockEnd(text, cursor);
+        const end = findExpressionBlockEnd(text, cursor, scanDepth + 1, state);
         if (end === -1) return null;
         valueEnd = end;
       } else {
@@ -238,7 +261,65 @@ function skipRegexLiteral(text: string, start: number): number {
   return -1;
 }
 
-function findExpressionBlockEnd(text: string, start: number): number {
+function findClosingFragment(
+  text: string,
+  start: number,
+  scanDepth = 0,
+  state: ScanState = createScanState(text),
+): number {
+  if (scanDepth >= MAX_SCAN_DEPTH) return -1;
+  let depth = 1;
+  let i = start;
+  while (i < text.length) {
+    if (++state.steps > state.maxSteps) return -1;
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4);
+      if (end === -1) return -1;
+      i = end + 3;
+      continue;
+    }
+    if (text[i] === '{') {
+      i = skipExpressionBlock(text, i, scanDepth + 1, state);
+      continue;
+    }
+    if (text.startsWith('<>', i)) {
+      depth += 1;
+      i += 2;
+      continue;
+    }
+    if (text.startsWith('</>', i)) {
+      depth -= 1;
+      if (depth === 0) return i + 3;
+      i += 3;
+      continue;
+    }
+    if (text[i] === '<') {
+      const tag = parseTag(text, i, scanDepth + 1, state);
+      if (tag) {
+        if (!tag.selfClosing && !/^[A-Z]/.test(tag.name)) {
+          const lower = tag.name.toLowerCase();
+          if (lower === 'script' || lower === 'style') {
+            const close = findClosingTag(text, tag, scanDepth + 1, state);
+            if (!close) return -1;
+            i = close.end;
+            continue;
+          }
+        }
+        i = tag.tagEnd;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+function findExpressionBlockEnd(
+  text: string,
+  start: number,
+  scanDepth = 0,
+  state: ScanState = createScanState(text),
+): number {
   let depth = 0;
   let quote: string | null = null;
   const templateBraceDepths: number[] = [];
@@ -248,6 +329,7 @@ function findExpressionBlockEnd(text: string, start: number): number {
   let wordAfterDot = false;
   let wordCanStartRegex = true;
   for (let i = start; i < text.length; i += 1) {
+    if (++state.steps > state.maxSteps) return -1;
     const ch = text[i];
     if (quote) {
       if (ch === '\\') {
@@ -326,6 +408,52 @@ function findExpressionBlockEnd(text: string, start: number): number {
       afterDot = false;
       continue;
     }
+    if (ch === '<' && text[i + 1] === '<') {
+      i += 1;
+      canStartRegex = true;
+      afterDot = false;
+      continue;
+    }
+    if (
+      ch === '<' &&
+      canStartRegex &&
+      scanDepth < MAX_SCAN_DEPTH &&
+      !state.failedTags.has(i)
+    ) {
+      if (text.startsWith('<>', i)) {
+        const fragEnd = findClosingFragment(text, i + 2, scanDepth + 1, state);
+        if (fragEnd !== -1) {
+          i = fragEnd - 1;
+          canStartRegex = false;
+          afterDot = false;
+          continue;
+        }
+        if (state.steps <= state.maxSteps) state.failedTags.add(i);
+      } else {
+        const jsxTag = parseTag(text, i, scanDepth + 1, state);
+        if (jsxTag) {
+          const jsxIsComponent = /^[A-Z]/.test(jsxTag.name);
+          const jsxLower = jsxTag.name.toLowerCase();
+          if (
+            jsxTag.selfClosing ||
+            (!jsxIsComponent && VOID_ELEMENTS.has(jsxLower))
+          ) {
+            i = jsxTag.tagEnd - 1;
+            canStartRegex = false;
+            afterDot = false;
+            continue;
+          }
+          const jsxClose = findClosingTag(text, jsxTag, scanDepth + 1, state);
+          if (jsxClose) {
+            i = jsxClose.end - 1;
+            canStartRegex = false;
+            afterDot = false;
+            continue;
+          }
+          if (state.steps <= state.maxSteps) state.failedTags.add(i);
+        }
+      }
+    }
     if (ch === '.' && text[i + 1] === '.' && text[i + 2] === '.') {
       i += 2;
       canStartRegex = true;
@@ -342,6 +470,7 @@ function findExpressionBlockEnd(text: string, start: number): number {
       continue;
     }
     if (ch === '{') {
+      if (state.failedExprs.has(i)) return -1;
       depth += 1;
       canStartRegex = true;
       afterDot = false;
@@ -372,24 +501,38 @@ function findExpressionBlockEnd(text: string, start: number): number {
       afterDot = false;
     }
   }
+  if (scanDepth < MAX_SCAN_DEPTH && state.steps <= state.maxSteps) {
+    state.failedExprs.add(start);
+  }
   return -1;
 }
 
-function skipExpressionBlock(text: string, start: number): number {
-  const end = findExpressionBlockEnd(text, start);
+export function skipExpressionBlock(
+  text: string,
+  start: number,
+  scanDepth = 0,
+  state: ScanState = createScanState(text),
+): number {
+  const end = findExpressionBlockEnd(text, start, scanDepth, state);
   return end === -1 ? text.length : end;
 }
 
 export function findClosingTag(
   text: string,
   tag: Tag,
+  scanDepth = 0,
+  state: ScanState = createScanState(text),
 ): { start: number; end: number } | null {
+  if (scanDepth >= MAX_SCAN_DEPTH) return null;
+  const isComponent = /^[A-Z]/.test(tag.name);
   const targetName = tag.name.toLowerCase();
-  if (tag.selfClosing || VOID_ELEMENTS.has(targetName)) return null;
+  if (tag.selfClosing || (!isComponent && VOID_ELEMENTS.has(targetName))) {
+    return null;
+  }
 
   // Raw-text elements (<script>, <style>) run directly to their matching closing tag;
   // never parse embedded JS/CSS string fragments as nested HTML tags.
-  if (targetName === 'script' || targetName === 'style') {
+  if (!isComponent && (targetName === 'script' || targetName === 'style')) {
     const closeRe = new RegExp(`</${targetName}\\s*>`, 'i');
     const match = closeRe.exec(text.slice(tag.tagEnd));
     if (!match) return null;
@@ -402,14 +545,15 @@ export function findClosingTag(
   let depth = 1;
   let i = tag.tagEnd;
   while (i < text.length) {
+    if (++state.steps > state.maxSteps) return null;
     if (text.startsWith('<!--', i)) {
       const commentEnd = text.indexOf('-->', i + 4);
       if (commentEnd === -1) return null;
       i = commentEnd + 3;
       continue;
     }
-    if (text[i] === '{' && targetName !== 'script' && targetName !== 'style') {
-      i = skipExpressionBlock(text, i);
+    if (text[i] === '{') {
+      i = skipExpressionBlock(text, i, scanDepth + 1, state);
       continue;
     }
     if (text[i] !== '<') {
@@ -421,7 +565,10 @@ export function findClosingTag(
     if (text[i + 1] === '/') {
       const closeMatch = /^<\/([A-Za-z][\w.:-]*)\s*>/.exec(text.slice(i));
       if (closeMatch) {
-        if (closeMatch[1].toLowerCase() === targetName) {
+        const closeMatches = isComponent
+          ? closeMatch[1] === tag.name
+          : closeMatch[1].toLowerCase() === targetName;
+        if (closeMatches) {
           depth -= 1;
           if (depth === 0) {
             return { start: i, end: i + closeMatch[0].length };
@@ -434,10 +581,10 @@ export function findClosingTag(
       continue;
     }
 
-    // Skip raw <script>/<style> content unless we are matching that tag itself.
-    if (targetName !== 'script' && /^<script(?=[\s/>])/i.test(text.slice(i))) {
-      const parsed = parseTag(text, i);
-      if (parsed && !parsed.selfClosing) {
+    // Skip raw <script>/<style> content unless it is a PascalCase component.
+    if (/^<script(?=[\s/>])/i.test(text.slice(i))) {
+      const parsed = parseTag(text, i, scanDepth + 1, state);
+      if (parsed && !/^[A-Z]/.test(parsed.name) && !parsed.selfClosing) {
         const endRaw = text.slice(parsed.tagEnd).search(/<\/script\s*>/i);
         if (endRaw === -1) return null;
         const closeTagEnd = text.indexOf('>', parsed.tagEnd + endRaw);
@@ -445,9 +592,9 @@ export function findClosingTag(
         continue;
       }
     }
-    if (targetName !== 'style' && /^<style(?=[\s/>])/i.test(text.slice(i))) {
-      const parsed = parseTag(text, i);
-      if (parsed && !parsed.selfClosing) {
+    if (/^<style(?=[\s/>])/i.test(text.slice(i))) {
+      const parsed = parseTag(text, i, scanDepth + 1, state);
+      if (parsed && !/^[A-Z]/.test(parsed.name) && !parsed.selfClosing) {
         const endRaw = text.slice(parsed.tagEnd).search(/<\/style\s*>/i);
         if (endRaw === -1) return null;
         const closeTagEnd = text.indexOf('>', parsed.tagEnd + endRaw);
@@ -456,13 +603,12 @@ export function findClosingTag(
       }
     }
 
-    const parsed = parseTag(text, i);
+    const parsed = parseTag(text, i, scanDepth + 1, state);
     if (parsed) {
-      if (
-        parsed.name.toLowerCase() === targetName &&
-        !parsed.selfClosing &&
-        !VOID_ELEMENTS.has(targetName)
-      ) {
+      const openMatches = isComponent
+        ? parsed.name === tag.name
+        : parsed.name.toLowerCase() === targetName;
+      if (openMatches && !parsed.selfClosing) {
         depth += 1;
       }
       i = parsed.tagEnd;

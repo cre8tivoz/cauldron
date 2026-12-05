@@ -9591,6 +9591,7 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
 
 const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
 const { applyEdit: applyEditL6 } = await import('../src/main/edit.ts');
+const { findClosingTag } = await import('../src/main/edit.ts');
 
 test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
   assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
@@ -9755,6 +9756,213 @@ test('L6: applyEdit handles nested templates and new style', () => {
   );
   assert.equal(styleRes.ok, true);
   assert.equal(styleRes.text, '<p style="color: red">Hello</p>');
+});
+
+test('L4: insertPageSection inserts inside layout wrapper on sectionless page', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const aboutPath = path.join(dir, 'src/pages/about.astro');
+  const initial = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base title="About">',
+    '  <h1>About</h1>',
+    '</Base>',
+    '',
+    '<style>',
+    '  h1 { color: red; }',
+    '</style>',
+    '',
+  ].join('\n');
+  fs.writeFileSync(aboutPath, initial, 'utf8');
+
+  const res = insertPageSection(
+    dir,
+    '/about',
+    -1,
+    '<section class="intro"><h2>Hello</h2></section>',
+    hashOf(initial),
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.sections.length, 1);
+  const updated = fs.readFileSync(aboutPath, 'utf8');
+  const sectionIdx = updated.indexOf('<section class="intro">');
+  const baseCloseIdx = updated.indexOf('</Base>');
+  assert.ok(sectionIdx !== -1, 'expected inserted section in file');
+  assert.ok(baseCloseIdx !== -1, 'expected </Base> to remain in file');
+  assert.ok(
+    sectionIdx < baseCloseIdx,
+    'expected section to be inserted before </Base>, not after it',
+  );
+});
+
+test('L4: sectionless insert ignores expressions/comments/siblings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-edge-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const insert = (slug, initial) => {
+    const file = path.join(dir, 'src/pages', `${slug}.astro`);
+    fs.writeFileSync(file, initial, 'utf8');
+    const res = insertPageSection(
+      dir,
+      `/${slug}`,
+      -1,
+      '<section class="added"><h2>Hi</h2></section>',
+      hashOf(initial),
+    );
+    assert.equal(res.ok, true);
+    return fs.readFileSync(file, 'utf8');
+  };
+
+  // Expressions, JSX comments, and HTML comments after </Base>
+  const trailing = [
+    '<Base title="A">',
+    '  <h1>Hi</h1>',
+    '</Base>',
+    '{"</Base>"}',
+    '{/* } </Base> */}',
+    '<!-- </Base> -->',
+    '',
+  ].join('\n');
+  const out1 = insert('trailing', trailing);
+  const sec1 = out1.indexOf('<section class="added">');
+  const base1 = out1.indexOf('</Base>');
+  assert.ok(sec1 !== -1 && sec1 < base1, 'insert before real </Base>');
+  assert.ok(out1.includes('{"</Base>"}'));
+  assert.ok(out1.includes('{/* } </Base> */}'));
+  assert.ok(out1.includes('<!-- </Base> -->'));
+
+  // Nested component inside non-container after </Base>
+  const sibling = '<Base></Base><div><Badge></Badge></div>\n';
+  const out2 = insert('sibling', sibling);
+  const expectedSibling = [
+    '<Base><section class="added"><h2>Hi</h2></section>',
+    '</Base><div><Badge></Badge></div>',
+    '',
+  ].join('\n');
+  assert.equal(out2, expectedSibling);
+
+  // <main> inside <Base>
+  const mainWrap = '<Base><main><h1>About</h1></main></Base>\n';
+  const out3 = insert('main-wrap', mainWrap);
+  assert.ok(
+    out3.indexOf('<section class="added">') < out3.indexOf('</main>'),
+    'expected insert inside <main> before </main>',
+  );
+
+  // Plain HTML page with <head> and <body>
+  const plainHtml = [
+    '<!doctype html>',
+    '<html><head><title>Hi</title></head>',
+    '<body><h1>Hi</h1></body></html>',
+    '',
+  ].join('\n');
+  const out4 = insert('plain', plainHtml);
+  assert.ok(
+    out4.indexOf('<section class="added">') < out4.indexOf('</body>'),
+    'expected insert inside <body> before </body>',
+  );
+
+  // CRLF frontmatter before <Base>
+  const crlf = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base><h1>Hi</h1></Base>',
+    '',
+  ].join('\r\n');
+  const out5 = insert('crlf', crlf);
+  assert.ok(
+    out5.indexOf('<section class="added">') < out5.indexOf('</Base>'),
+    'expected insert inside <Base> with CRLF frontmatter',
+  );
+
+  // Lowercase <base> stays void while PascalCase <Base> keeps its closing tag
+  const baseVoidHtml = '<Base><base href="/"><h1>Hi</h1></Base>\n';
+  const out6 = insert('void-base', baseVoidHtml);
+  assert.ok(
+    out6.indexOf('<section class="added">') < out6.indexOf('</Base>'),
+    'expected insert before </Base> when page contains <base>',
+  );
+  const voidBaseTag = parseTag('<base href="/">', 0);
+  assert.ok(voidBaseTag);
+  assert.equal(findClosingTag('<base href="/">', voidBaseTag), null);
+  const compBaseTag = parseTag(baseVoidHtml, 0);
+  assert.ok(compBaseTag);
+  const compClose = findClosingTag(baseVoidHtml, compBaseTag);
+  assert.ok(compClose);
+  assert.equal(baseVoidHtml.slice(compClose.start, compClose.end), '</Base>');
+
+  // Descend into ordinary HTML wrappers to reach <main>
+  const wrappedMain = '<Base><div><main><h1>Hi</h1></main></div></Base>\n';
+  const out7 = insert('wrapped-main', wrappedMain);
+  assert.ok(
+    out7.indexOf('<section class="added">') < out7.indexOf('</main>'),
+    'expected insert inside <main> wrapped in <div>',
+  );
+
+  // Apostrophes inside JSX text in expression blocks do not act as quotes
+  const jsxExpr = "<Base><main>{true && <p>It's ready</p>}</main></Base>\n";
+  const out8 = insert('jsx-expr', jsxExpr);
+  assert.ok(
+    out8.indexOf('<section class="added">') < out8.indexOf('</main>'),
+    'expected insert inside <main> with JSX apostrophe expression',
+  );
+
+  const fragExpr = "<Base><main>{true && <>It's fine</>}</main></Base>\n";
+  const out9 = insert('frag-expr', fragExpr);
+  assert.ok(
+    out9.indexOf('<section class="added">') < out9.indexOf('</main>'),
+    'expected insert inside <main> with JSX fragment apostrophe',
+  );
+
+  // Dotted member components inside expressions preserve outer closing bounds
+  const memberComp =
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>\n<p>Tail</p>\n';
+  const memberFile = path.join(dir, 'src/pages/member-comp.astro');
+  fs.writeFileSync(memberFile, memberComp, 'utf8');
+  const formTag = parseTag(memberComp, 0);
+  assert.ok(formTag);
+  const formClose = findClosingTag(memberComp, formTag);
+  assert.ok(formClose);
+  assert.equal(
+    memberComp.slice(0, formClose.end),
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>',
+  );
+  const afterMember = insertPageSection(
+    dir,
+    '/member-comp',
+    0,
+    '<section class="after"><h2>Next</h2></section>',
+    hashOf(memberComp),
+  );
+  assert.equal(afterMember.ok, true);
+  const memberUpdated = fs.readFileSync(memberFile, 'utf8');
+  assert.ok(
+    memberUpdated.indexOf('</Form>') <
+      memberUpdated.indexOf('<section class="after">'),
+    'expected insert after outer </Form>, not before </Form.Input>',
+  );
+
+  // Bitwise << shift operator is tokenized before JSX dispatch
+  const shiftRes = applyEditL6(
+    '<p data-mask={1 <<p}>Hi</p>',
+    { file: 'page.astro', line: 1, column: 1, name: 'p' },
+    { kind: 'text', value: 'Bye' },
+    { text: 'Hi' },
+  );
+  assert.equal(shiftRes.ok, true);
+  assert.equal(shiftRes.text, '<p data-mask={1 <<p}>Bye</p>');
+
+  // Deep alternating expression/JSX nesting is bounded without stack overflow
+  const deepNested = '{<div>'.repeat(200) + 'x' + '</div>}'.repeat(200);
+  const deepTag = parseTag(`<Base data-x={${deepNested}}>Hi</Base>`, 0);
+  assert.ok(deepTag === null || deepTag.name === 'Base');
+
+  const unclosedBacktrack = '<Base data-x={' + '{<div>'.repeat(24);
+  const startMs = Date.now();
+  assert.equal(parseTag(unclosedBacktrack, 0), null);
+  assert.ok(Date.now() - startMs < 500, 'expected bounded O(N) scan time');
 });
 
 process.exitCode = failures ? 1 : 0;
