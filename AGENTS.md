@@ -75,7 +75,7 @@ The exploratory planning documents that predate publication are gone from the re
 ## Working here
 
 ```bash
-npm install          # Node 26.13 (.nvmrc), npm 12
+npm install          # Node >=22.23.4 (26.13.0 in .nvmrc), npm >=12.2.2
 npm start            # run the app in development
 npm run check        # type check, lint and unit tests — must pass
 npm run smoke        # package the app, open it hidden, confirm the interface renders
@@ -86,7 +86,7 @@ npm run verify:mac   # run check + local Mac smoke verification before opening a
 
 Run `npm run check` before every commit (`npm run hooks:install` once per checkout makes the pre-commit hook do it), and run `npm run verify:mac` (or `npm run smoke`) locally before opening or merging a pull request that touches app code.
 
-CI runs `check` (type check, lint, unit tests and Linux `smoke`) on pull requests, and it must be green. The `mac-build` job packages and launches the Mac download only on `v*` release tags or manual dispatch from the Actions tab (Run workflow) — run it before cutting a release. Never upload Actions artifacts from that job: it would burn the free storage quota. If you can't run local Mac verification (say, you're not on a Mac), say so plainly in your report.
+CI runs `check` (`26.13.0` from `.nvmrc`) and `check-node-lts` (`22.23.5`, oldest current LTS) on pull requests — covering type check, lint, unit tests, project lifecycle proof, and Linux `smoke` — and both must be green. The `mac-build` job packages and launches the Mac download only on `v*` release tags or manual dispatch from the Actions tab (Run workflow) — run it before cutting a release. Never upload Actions artifacts from that job: it would burn the free storage quota. **Cut a GitHub Release on every version bump** (tag `v<X.Y.Z>`, generate notes from merged PRs with headline items at the top, and attach the verified Mac zip; see `docs/contributing/releasing.md`). If you can't run local Mac verification (say, you're not on a Mac), say so plainly in your report.
 
 ## Vocabulary and decisions
 

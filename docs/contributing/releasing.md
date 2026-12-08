@@ -1,13 +1,13 @@
 # Releasing Cauldron
 
-Cauldron ships as an unsigned Apple Silicon zip attached to a GitHub release. There is no Apple Developer certificate, so signing and notarisation are not available; that is a settled decision, not something to work around in a release PR. The tag is what runs the macOS CI job, so the order is: land the version bump on `main`, build and verify the zip, then create the release that carries the tag.
+Cauldron ships as an unsigned Apple Silicon zip attached to a GitHub release. There is no Apple Developer certificate, so signing and notarisation are not available; that is a settled decision, not something to work around in a release PR. **Cut a GitHub Release on every version bump** (keep `package.json` version bumps and `v<X.Y.Z>` releases 1:1). The tag is what runs the macOS CI job, so the order is: land the version bump on `main`, build and verify the zip from that commit, then tag `v<X.Y.Z>` and publish its GitHub Release.
 
 Before you start:
 
 - Work from a merged `main` commit with CI green. A release from an unmerged branch names a commit other people cannot fetch.
 - Use a Mac for `npm run make`. The only maker configured is the zip maker for `darwin` (`forge.config.mts`).
 - Keep the version bump, any README or screenshot changes, and the release notes together as one release story. Don't fold unrelated work into the bump.
-- Check the Node version in `.nvmrc` and use npm 12, as the repo requires.
+- Check the Node version in `.nvmrc` and use npm 12 (`>=12.2.2`), as the repo requires.
 
 ## The version has to move in three places
 
@@ -67,6 +67,8 @@ The previous release used a size and SHA-256 in its notes, so keep that step. Fo
 
 ## Create the release and watch the tag build
 
+Start `notes.md` from GitHub's auto-generated merged PR changelog (`gh api -X POST repos/cre8tivoz/cauldron/releases/generate-notes -f tag_name=v<X.Y.Z> -f target_commitish="$(git rev-parse HEAD)" -f previous_tag_name=v<previous> --jq .body`), then edit the top so the headline items are easy to spot (keeping version bumps and releases 1:1).
+
 The release is the unsigned Mac build, so the title convention is `Cauldron v<X.Y.Z> (Unsigned Mac Build)`. Attach the zip you just verified and create the release on the merged `main` commit:
 
 ```bash
@@ -76,7 +78,7 @@ gh release create v<X.Y.Z> "$Z" --repo cre8tivoz/cauldron \
   --notes-file notes.md
 ```
 
-Release notes follow the v0.150.0 shape: the exact zip name, byte size and SHA-256; the unsigned first-launch steps (`Open Anyway` in System Settings → Privacy & Security); a short "what's new since <previous tag>" list keyed to real ticket outcomes; a verification list naming the commit and the checks actually run on it; a "not proven yet" list; and any known limitation a person will hit on first open. Do not list a check you did not run.
+Release notes follow the v0.150.0 shape: a short headline highlights list keyed to the main changes (placed above or edited into the auto-generated PR changelog in `notes.md`); the exact zip name, byte size and SHA-256; the unsigned first-launch steps (`Open Anyway` in System Settings → Privacy & Security); a verification list naming the commit and the checks actually run on it; a "not proven yet" list; and any known limitation a person will hit on first open. Do not list a check you did not run.
 
 `gh release create` makes the tag on the remote if it does not exist, and that tag is the CI trigger. If you created the tag locally, push it (`git push origin v<X.Y.Z>`). The local checkout will not see a remote-created tag until `git fetch --tags`, so don't read a failed `git rev-parse v<X.Y.Z>` as "no tag". Confirm the tag commit is the `main` SHA you released from.
 

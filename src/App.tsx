@@ -471,6 +471,7 @@ export function App() {
         setVersionHistoryOpen(false);
         setProjectMenuOpen(false);
         setConfirmLeaveView(null);
+        setLibraryTargetPage(null);
         setContentUnsaved(false);
         setSeoUnsaved(false);
         setEditingLayer('base');

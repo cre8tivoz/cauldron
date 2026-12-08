@@ -2604,6 +2604,18 @@ test('29 unreachable controls are keyboard failures, not focus failures', async 
   });
   assert.equal(weak.failed, true);
   assert.match(weak.thresholdDetail, /1\.09:1/);
+  const lowContrastOnly = tasteCheck.focusOutcome({
+    invisible: 0,
+    lowContrast: 2,
+    unreached: 0,
+    weakest: 1.8,
+    problems: ['a.nav 1.8:1'],
+  });
+  assert.equal(lowContrastOnly.failed, true);
+  assert.match(
+    lowContrastOnly.thresholdDetail,
+    /^2 reached control\(s\) had no indicator or one under 3:1/,
+  );
 });
 
 test('29 a run’s own taste findings do not reuse the whole-site ids', async () => {
@@ -9577,6 +9589,428 @@ test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-ed
   );
 });
 
+const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
+const { applyEdit: applyEditL6 } = await import('../src/main/edit.ts');
+const { findClosingTag } = await import('../src/main/edit.ts');
+
+test('L6: differsOnlyOnce rejects disjoint and out-of-bounds edits', () => {
+  assert.equal(differsOnlyOnce('<p>Hello</p>', '<p>World</p>'), true);
+  assert.equal(differsOnlyOnce('<p>Same</p>', '<p>Same</p>'), true);
+  assert.equal(
+    differsOnlyOnce(
+      '<p style="color: red; margin: 0">Hi</p>',
+      '<p style="color: blue; margin: 4px">Hi</p>',
+    ),
+    true,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<h1>First</h1>\n<p>Unchanged middle</p>\n<footer>Second</footer>',
+      '<h1>Updated</h1>\n<p>Unchanged middle</p>\n<footer>Changed</footer>',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<h1>First</h1><p>Keep</p><footer>Second</footer>',
+      '<h1>Updated</h1><p>Keep</p><footer>Changed</footer>',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce('<img alt="A"><img alt="B">', '<img alt="C"><img alt="D">'),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<!-- <i title=" -->\n<img alt="A"><img alt="B">',
+      '<!-- <i title=" -->\n<img alt="C"><img alt="D">',
+    ),
+    false,
+  );
+  assert.equal(
+    differsOnlyOnce(
+      '<p title="old <limit A">Hi</p>',
+      '<p title="new <limit B">Hi</p>',
+      { start: 0, end: '<p title="old <limit A">Hi</p>'.length },
+    ),
+    true,
+  );
+  assert.equal(
+    differsOnlyOnce('<p>Hello</p><p>Other</p>', '<p>Hello</p><p>Edited</p>', {
+      start: 0,
+      end: '<p>Hello</p>'.length,
+    }),
+    false,
+  );
+});
+
+test('L6: parseTag skips strings and comments inside spread braces', () => {
+  const withQuotedBrace =
+    '<Card {...{ label: "a } b", note: \'}\', tpl: `}` }} class="hero">Hello</Card>';
+  const tag1 = parseTag(withQuotedBrace, 0);
+  assert.ok(tag1, 'expected tag with quoted "}" inside spread to parse');
+  assert.equal(tag1.name, 'Card');
+  assert.equal(tag1.attributes.length, 2);
+  assert.equal(
+    tag1.attributes[0].name,
+    '{...{ label: "a } b", note: \'}\', tpl: `}` }}',
+  );
+  assert.equal(tag1.attributes[1].name, 'class');
+  assert.equal(tag1.attributes[1].value, 'hero');
+
+  const withCommentBrace =
+    '<Card {.../* } */ { a: 1 } // }\n} data-ok="yes">Hi</Card>';
+  const tag2 = parseTag(withCommentBrace, 0);
+  assert.ok(tag2, 'expected tag with "}" inside comments in spread to parse');
+  assert.equal(tag2.attributes.length, 2);
+  assert.equal(tag2.attributes[1].name, 'data-ok');
+  assert.equal(tag2.attributes[1].value, 'yes');
+
+  const unclosed = '<Card {...{ label: "x" class="broken">Hi</Card>';
+  assert.equal(parseTag(unclosed, 0), null);
+
+  const ofDiv = '<Card {...{ ratio: of / 2 }}>Hi</Card>';
+  const tag3 = parseTag(ofDiv, 0);
+  assert.ok(tag3, 'expected spread with `of / 2` division to parse');
+  assert.equal(tag3.attributes.length, 1);
+
+  const memberDiv = '<Card {...{ ratio: obj.in / 2 }}>Hi</Card>';
+  const tag4 = parseTag(memberDiv, 0);
+  assert.ok(tag4, 'expected spread with `obj.in / 2` division to parse');
+  assert.equal(tag4.attributes.length, 1);
+
+  const regexSpread = '<Card {...{ pattern: /}/ }} class="ok">Hi</Card>';
+  const tag5 = parseTag(regexSpread, 0);
+  assert.ok(tag5, 'expected spread with regex literal to parse');
+  assert.equal(tag5.attributes.length, 2);
+  assert.equal(tag5.attributes[1].name, 'class');
+  assert.equal(tag5.attributes[1].value, 'ok');
+
+  const postfixDiv = '<div data-x={count++ / 2} class="ok">Hi</div>';
+  const tag6 = parseTag(postfixDiv, 0);
+  assert.ok(tag6, 'expected postfix ++ before `/` to parse as division');
+  assert.equal(tag6.attributes.length, 2);
+  assert.equal(tag6.attributes[1].name, 'class');
+  assert.equal(tag6.attributes[1].value, 'ok');
+
+  const unicodeDiv = '<div data-x={π / 2} class="ok">Hi</div>';
+  const tag7 = parseTag(unicodeDiv, 0);
+  assert.ok(tag7, 'expected Unicode identifier before `/` to parse');
+  assert.equal(tag7.attributes.length, 2);
+  assert.equal(tag7.attributes[1].name, 'class');
+  assert.equal(tag7.attributes[1].value, 'ok');
+
+  const crComment = '<div data-x={1 // comment\r} class="ok">Hi</div>';
+  const tag8 = parseTag(crComment, 0);
+  assert.ok(tag8, 'expected CR line terminator in // comment to close expr');
+  assert.equal(tag8.attributes.length, 2);
+  assert.equal(tag8.attributes[1].name, 'class');
+  assert.equal(tag8.attributes[1].value, 'ok');
+
+  const nonNullDiv = '<div data-x={value! / 2} class="ok">Hi</div>';
+  const tag9 = parseTag(nonNullDiv, 0);
+  assert.ok(tag9, 'expected TS postfix `!` before `/` to parse');
+  assert.equal(tag9.attributes.length, 2);
+  assert.equal(tag9.attributes[1].name, 'class');
+  assert.equal(tag9.attributes[1].value, 'ok');
+});
+
+test('L6: applyEdit handles nested templates and new style', () => {
+  const nestedTpl =
+    '<div data-label={`outer ${`}>tail`}`} class="keep">Hi</div>';
+  const nestedRes = applyEditL6(
+    nestedTpl,
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(nestedRes.ok, true);
+  const expectedNested =
+    '<div data-label={`outer ${`}>tail`}`} class="new">Hi</div>';
+  assert.equal(nestedRes.text, expectedNested);
+
+  const unicodeRes = applyEditL6(
+    '<div data-x={π / 2} class="ok">Hi</div>',
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(unicodeRes.ok, true);
+  assert.equal(unicodeRes.text, '<div data-x={π / 2} class="new">Hi</div>');
+
+  const nnRes = applyEditL6(
+    '<div data-x={value! / 2} class="ok">Hi</div>',
+    { file: 'page.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'attribute', name: 'class', value: 'new' },
+    {},
+  );
+  assert.equal(nnRes.ok, true);
+  assert.equal(nnRes.text, '<div data-x={value! / 2} class="new">Hi</div>');
+
+  const styleRes = applyEditL6(
+    '<p>Hello</p>',
+    { file: 'page.astro', line: 1, column: 1, name: 'p' },
+    { kind: 'style', properties: { color: 'red' } },
+    {},
+  );
+  assert.equal(styleRes.ok, true);
+  assert.equal(styleRes.text, '<p style="color: red">Hello</p>');
+});
+
+test('L4: insertPageSection inserts inside layout wrapper on sectionless page', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const aboutPath = path.join(dir, 'src/pages/about.astro');
+  const initial = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base title="About">',
+    '  <h1>About</h1>',
+    '</Base>',
+    '',
+    '<style>',
+    '  h1 { color: red; }',
+    '</style>',
+    '',
+  ].join('\n');
+  fs.writeFileSync(aboutPath, initial, 'utf8');
+
+  const res = insertPageSection(
+    dir,
+    '/about',
+    -1,
+    '<section class="intro"><h2>Hello</h2></section>',
+    hashOf(initial),
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.sections.length, 1);
+  const updated = fs.readFileSync(aboutPath, 'utf8');
+  const sectionIdx = updated.indexOf('<section class="intro">');
+  const baseCloseIdx = updated.indexOf('</Base>');
+  assert.ok(sectionIdx !== -1, 'expected inserted section in file');
+  assert.ok(baseCloseIdx !== -1, 'expected </Base> to remain in file');
+  assert.ok(
+    sectionIdx < baseCloseIdx,
+    'expected section to be inserted before </Base>, not after it',
+  );
+});
+
+test('L4: sectionless insert ignores expressions/comments/siblings', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-l4-edge-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  const insert = (slug, initial) => {
+    const file = path.join(dir, 'src/pages', `${slug}.astro`);
+    fs.writeFileSync(file, initial, 'utf8');
+    const res = insertPageSection(
+      dir,
+      `/${slug}`,
+      -1,
+      '<section class="added"><h2>Hi</h2></section>',
+      hashOf(initial),
+    );
+    assert.equal(res.ok, true);
+    return fs.readFileSync(file, 'utf8');
+  };
+
+  // Expressions, JSX comments, and HTML comments after </Base>
+  const trailing = [
+    '<Base title="A">',
+    '  <h1>Hi</h1>',
+    '</Base>',
+    '{"</Base>"}',
+    '{/* } </Base> */}',
+    '<!-- </Base> -->',
+    '',
+  ].join('\n');
+  const out1 = insert('trailing', trailing);
+  const sec1 = out1.indexOf('<section class="added">');
+  const base1 = out1.indexOf('</Base>');
+  assert.ok(sec1 !== -1 && sec1 < base1, 'insert before real </Base>');
+  assert.ok(out1.includes('{"</Base>"}'));
+  assert.ok(out1.includes('{/* } </Base> */}'));
+  assert.ok(out1.includes('<!-- </Base> -->'));
+
+  // Nested component inside non-container after </Base>
+  const sibling = '<Base></Base><div><Badge></Badge></div>\n';
+  const out2 = insert('sibling', sibling);
+  const expectedSibling = [
+    '<Base><section class="added"><h2>Hi</h2></section>',
+    '</Base><div><Badge></Badge></div>',
+    '',
+  ].join('\n');
+  assert.equal(out2, expectedSibling);
+
+  // <main> inside <Base>
+  const mainWrap = '<Base><main><h1>About</h1></main></Base>\n';
+  const out3 = insert('main-wrap', mainWrap);
+  assert.ok(
+    out3.indexOf('<section class="added">') < out3.indexOf('</main>'),
+    'expected insert inside <main> before </main>',
+  );
+
+  // Plain HTML page with <head> and <body>
+  const plainHtml = [
+    '<!doctype html>',
+    '<html><head><title>Hi</title></head>',
+    '<body><h1>Hi</h1></body></html>',
+    '',
+  ].join('\n');
+  const out4 = insert('plain', plainHtml);
+  assert.ok(
+    out4.indexOf('<section class="added">') < out4.indexOf('</body>'),
+    'expected insert inside <body> before </body>',
+  );
+
+  // CRLF frontmatter before <Base>
+  const crlf = [
+    '---',
+    "import Base from '../layouts/Base.astro';",
+    '---',
+    '<Base><h1>Hi</h1></Base>',
+    '',
+  ].join('\r\n');
+  const out5 = insert('crlf', crlf);
+  assert.ok(
+    out5.indexOf('<section class="added">') < out5.indexOf('</Base>'),
+    'expected insert inside <Base> with CRLF frontmatter',
+  );
+
+  // Lowercase <base> stays void while PascalCase <Base> keeps its closing tag
+  const baseVoidHtml = '<Base><base href="/"><h1>Hi</h1></Base>\n';
+  const out6 = insert('void-base', baseVoidHtml);
+  assert.ok(
+    out6.indexOf('<section class="added">') < out6.indexOf('</Base>'),
+    'expected insert before </Base> when page contains <base>',
+  );
+  const voidBaseTag = parseTag('<base href="/">', 0);
+  assert.ok(voidBaseTag);
+  assert.equal(findClosingTag('<base href="/">', voidBaseTag), null);
+  const compBaseTag = parseTag(baseVoidHtml, 0);
+  assert.ok(compBaseTag);
+  const compClose = findClosingTag(baseVoidHtml, compBaseTag);
+  assert.ok(compClose);
+  assert.equal(baseVoidHtml.slice(compClose.start, compClose.end), '</Base>');
+
+  // Descend into ordinary HTML wrappers to reach <main>
+  const wrappedMain = '<Base><div><main><h1>Hi</h1></main></div></Base>\n';
+  const out7 = insert('wrapped-main', wrappedMain);
+  assert.ok(
+    out7.indexOf('<section class="added">') < out7.indexOf('</main>'),
+    'expected insert inside <main> wrapped in <div>',
+  );
+
+  // Apostrophes inside JSX text in expression blocks do not act as quotes
+  const jsxExpr = "<Base><main>{true && <p>It's ready</p>}</main></Base>\n";
+  const out8 = insert('jsx-expr', jsxExpr);
+  assert.ok(
+    out8.indexOf('<section class="added">') < out8.indexOf('</main>'),
+    'expected insert inside <main> with JSX apostrophe expression',
+  );
+
+  const fragExpr = "<Base><main>{true && <>It's fine</>}</main></Base>\n";
+  const out9 = insert('frag-expr', fragExpr);
+  assert.ok(
+    out9.indexOf('<section class="added">') < out9.indexOf('</main>'),
+    'expected insert inside <main> with JSX fragment apostrophe',
+  );
+
+  // Dotted member components inside expressions preserve outer closing bounds
+  const memberComp =
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>\n<p>Tail</p>\n';
+  const memberFile = path.join(dir, 'src/pages/member-comp.astro');
+  fs.writeFileSync(memberFile, memberComp, 'utf8');
+  const formTag = parseTag(memberComp, 0);
+  assert.ok(formTag);
+  const formClose = findClosingTag(memberComp, formTag);
+  assert.ok(formClose);
+  assert.equal(
+    memberComp.slice(0, formClose.end),
+    '<Form>{true && <Form.Input>Text</Form.Input>}</Form>',
+  );
+  const afterMember = insertPageSection(
+    dir,
+    '/member-comp',
+    0,
+    '<section class="after"><h2>Next</h2></section>',
+    hashOf(memberComp),
+  );
+  assert.equal(afterMember.ok, true);
+  const memberUpdated = fs.readFileSync(memberFile, 'utf8');
+  assert.ok(
+    memberUpdated.indexOf('</Form>') <
+      memberUpdated.indexOf('<section class="after">'),
+    'expected insert after outer </Form>, not before </Form.Input>',
+  );
+
+  // Bitwise << shift operator is tokenized before JSX dispatch
+  const shiftRes = applyEditL6(
+    '<p data-mask={1 <<p}>Hi</p>',
+    { file: 'page.astro', line: 1, column: 1, name: 'p' },
+    { kind: 'text', value: 'Bye' },
+    { text: 'Hi' },
+  );
+  assert.equal(shiftRes.ok, true);
+  assert.equal(shiftRes.text, '<p data-mask={1 <<p}>Bye</p>');
+
+  // Deep alternating expression/JSX nesting is bounded without stack overflow
+  const deepNested = '{<div>'.repeat(200) + 'x' + '</div>}'.repeat(200);
+  const deepTag = parseTag(`<Base data-x={${deepNested}}>Hi</Base>`, 0);
+  assert.ok(deepTag === null || deepTag.name === 'Base');
+
+  const unclosedBacktrack = '<Base data-x={' + '{<div>'.repeat(24);
+  const startMs = Date.now();
+  assert.equal(parseTag(unclosedBacktrack, 0), null);
+  assert.ok(Date.now() - startMs < 500, 'expected bounded O(N) scan time');
+});
+
+test('Issue #79 (L13): AssetTray & PageOutline accessibility', () => {
+  const tray = fs.readFileSync(
+    path.join(repoRoot, 'src/components/AssetTray.tsx'),
+    'utf8',
+  );
+  const outline = fs.readFileSync(
+    path.join(repoRoot, 'src/components/PageOutline.tsx'),
+    'utf8',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+
+  // AssetTray dropzone keyboard semantics, non-nested input, reset, & errors
+  assert.match(tray, /role="button"/);
+  assert.match(tray, /tabIndex=\{0\}/);
+  assert.match(tray, /e\.key === 'Enter' \|\| e\.key === ' '/);
+  assert.match(tray, /e\.currentTarget\.value = ''/);
+  assert.match(tray, /reader\.onerror/);
+  assert.ok(
+    tray.indexOf('type="file"') < tray.indexOf('role="button"'),
+    'hidden file input sits outside the role="button" dropzone',
+  );
+  assert.match(css, /\[role='button'\]:focus-visible/);
+
+  // PageOutline accessible names, expanded state, and anchor keyboard submit
+  assert.match(outline, /aria-label="Close section picker"/);
+  assert.match(outline, /aria-label="Page to outline"/);
+  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} up`\}/);
+  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} down`\}/);
+  assert.match(outline, /aria-label=\{`Duplicate \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Set anchor for \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-expanded=\{isEditingAnchor\}/);
+  assert.match(outline, /aria-label=\{`Delete \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Anchor ID for \$\{sec\.name\}`\}/);
+  assert.match(outline, /aria-label=\{`Save anchor for \$\{sec\.name\}`\}/);
+  assert.match(outline, /e\.nativeEvent\.isComposing/);
+  assert.match(outline, /anchorButtonRefs\.current/);
+
+  // App resets libraryTargetPage on site change and passes it to LibraryPanel
+  assert.match(
+    app,
+    /if \(isNewSite \|\| !next\.site\)[\s\S]{0,400}setLibraryTargetPage\(null\)/,
+  );
+  assert.match(app, /targetPage=\{libraryTargetPage \?\? currentPage\}/);
+});
+
 test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, and theme tokens', () => {
   const inspector = fs.readFileSync(
     path.join(repoRoot, 'src/components/Inspector.tsx'),
@@ -9645,8 +10079,8 @@ test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, an
 
   assert.match(
     assetTray,
-    /<Button[\s\S]*?className="asset-upload-dropzone/,
-    'AssetTray upload target uses shared Button primitive',
+    /color-mix\(in oklab, var\(--panel\) 88%, transparent\)/,
+    'AssetTray Coming Soon overlay uses theme-aware color-mix backdrop',
   );
   assert.match(
     pageOutline,

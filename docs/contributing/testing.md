@@ -66,7 +66,7 @@ The CDP suites launch the actual `out/Cauldron-darwin-arm64/Cauldron.app` with a
 
 ## Pre-commit hook and CI
 
-`npm run hooks:install` is opt-in, once per checkout. It sets `core.hooksPath` to `.githooks` for that checkout only; nothing installs it automatically. The tracked hook checks the Node version against `.nvmrc`, exports `NODE_ENV=development`, and runs `npm run check`. `git commit --no-verify` can skip it, but don't use that to land failing work.
+`npm run hooks:install` is opt-in, once per checkout. It sets `core.hooksPath` to `.githooks` for that checkout only; nothing installs it automatically. The tracked hook checks Node against `package.json`'s `engines.node` (switching via `.nvmrc` when `nvm` is available), exports `NODE_ENV=development`, and runs `npm run check`. `git commit --no-verify` can skip it, but don't use that to land failing work.
 
 One wrinkle: the installer prints "pre-commit runs: npm run check, then npm run smoke". The tracked hook currently runs only `npm run check`. Run `npm run verify:mac` yourself before a PR that touches app code.
 

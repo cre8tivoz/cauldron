@@ -13,30 +13,38 @@ repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 }
 cd "$repo_root" || exit 1
 
-expected_node=$(tr -d '[:space:]' < .nvmrc 2>/dev/null)
-if [ -z "$expected_node" ]; then
-  echo "Commit blocked: .nvmrc is missing or empty, so the Node version cannot be checked." >&2
-  exit 1
-fi
-
-node_matches() {
-  command -v node >/dev/null 2>&1 && [ "$(node --version 2>/dev/null)" = "v$expected_node" ]
+node_ok() {
+  command -v node >/dev/null 2>&1 || return 1
+  node -e "
+    const fs = require('fs');
+    const range = String(JSON.parse(fs.readFileSync('package.json', 'utf8')).engines?.node || '').trim();
+    const m = /^>=\s*(\d+)\.(\d+)\.(\d+)$/.exec(range);
+    if (!m) process.exit(1);
+    const req = m.slice(1).map(Number);
+    const cur = process.versions.node.split('.').map((n) => parseInt(n, 10));
+    for (let i = 0; i < 3; i += 1) {
+      if (cur[i] > req[i]) process.exit(0);
+      if (cur[i] < req[i]) process.exit(1);
+    }
+    process.exit(0);
+  " >/dev/null 2>&1
 }
 
-if ! node_matches; then
+if ! node_ok; then
   NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
   if [ -s "$NVM_DIR/nvm.sh" ]; then
-    # Quietly try to switch. If this cannot work, the version check below
-    # still fails loudly rather than letting the commit through.
+    # Quietly try switching to the .nvmrc version. The check below still
+    # fails loudly if Node remains below package.json engines.node.
     . "$NVM_DIR/nvm.sh" >/dev/null 2>&1
     nvm use >/dev/null 2>&1
   fi
 fi
 
-if ! node_matches; then
+if ! node_ok; then
   found=$(node --version 2>/dev/null || echo "not installed")
-  echo "Commit blocked: Node $found is not v$expected_node from .nvmrc." >&2
-  echo "Switch Node (nvm use) or install v$expected_node, then commit again." >&2
+  recommended=$(tr -d '[:space:]' < .nvmrc 2>/dev/null || echo "26.13.0")
+  echo "Commit blocked: Node $found does not satisfy package.json engines.node." >&2
+  echo "Run 'nvm use' (v$recommended in .nvmrc) or install a supported Node LTS, then commit again." >&2
   exit 1
 fi
 
