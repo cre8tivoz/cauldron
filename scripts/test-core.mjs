@@ -9594,8 +9594,23 @@ test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, an
 
   assert.match(inspector, /role="tablist"/);
   assert.match(inspector, /aria-label="Inspector"/);
+  assert.match(inspector, /<Button[\s\S]*?role="tab"/);
   assert.match(inspector, /role="tab"/);
   assert.match(inspector, /aria-selected=\{selected\}/);
+  assert.match(
+    inspector,
+    /aria-controls=\{`\$\{tabsId\}-panel-\$\{item\.id\}`\}/,
+  );
+  for (const id of ['element', 'outline', 'assets']) {
+    assert.ok(
+      inspector.includes(`id={\`\${tabsId}-panel-${id}\`}`),
+      `Inspector renders tabpanel ${id} for aria-controls`,
+    );
+    assert.ok(
+      inspector.includes(`aria-labelledby={\`\${tabsId}-tab-${id}\`}`),
+      `Inspector associates tabpanel ${id} back to its tab`,
+    );
+  }
   assert.match(inspector, /role="tabpanel"/);
   assert.match(inspector, /aria-labelledby=/);
   for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
@@ -9630,8 +9645,13 @@ test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, an
 
   assert.match(
     assetTray,
-    /<button[\s\S]*?className="asset-upload-dropzone"/,
-    'AssetTray upload target is a keyboard-accessible native button',
+    /<Button[\s\S]*?className="asset-upload-dropzone/,
+    'AssetTray upload target uses shared Button primitive',
+  );
+  assert.match(
+    pageOutline,
+    /onScroll=\{\(\)\s*=>\s*\{\s*if\s*\(dragRef\.current\)\s*cancelDrag\(true\);/,
+    'PageOutline cancels an active drag when the drawer scrolls',
   );
 
   const tabIndicator = css.slice(

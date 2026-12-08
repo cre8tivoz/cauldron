@@ -155,9 +155,11 @@ export function AssetTray({
           }
         }}
       />
-      <button
+      <Button
         type="button"
-        className="asset-upload-dropzone"
+        variant="outline"
+        size="sm"
+        className="asset-upload-dropzone h-auto w-full flex-col gap-1 rounded-md border-dashed bg-secondary px-4 py-3 text-center whitespace-normal hover:border-accent-strong hover:bg-panel-raised data-[dragging=true]:border-accent-strong data-[dragging=true]:bg-accent"
         data-dragging={isDragging ? 'true' : undefined}
         onDragOver={(e) => {
           e.preventDefault();
@@ -171,13 +173,13 @@ export function AssetTray({
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
       >
-        <span className="asset-upload-title">
+        <span className="text-[11.5px] font-semibold">
           Drag an image here, or click to upload
         </span>
-        <span className="asset-upload-hint">
+        <span className="text-[10.5px] font-normal text-muted-foreground">
           Saved directly into <code className="mono">public/images/</code>
         </span>
-      </button>
+      </Button>
 
       {/* Greyed-out Stock Photos & Live Search section with COMING SOON overlay */}
       <div

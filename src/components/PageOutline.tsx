@@ -510,6 +510,9 @@ export function PageOutline({
   return (
     <div
       className="page-outline-drawer"
+      onScroll={() => {
+        if (dragRef.current) cancelDrag(true);
+      }}
       style={{
         display: 'flex',
         flexDirection: 'column',
