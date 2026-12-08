@@ -115,6 +115,8 @@ export function AssetTray({
       style={{
         display: 'flex',
         flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
         gap: 12,
         padding: '12px 14px',
         overflowY: 'auto',
@@ -140,46 +142,42 @@ export function AssetTray({
       )}
 
       {/* Drag & Drop Target for local files */}
-      <div
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void handleFile(file);
+            e.currentTarget.value = '';
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="asset-upload-dropzone"
+        data-dragging={isDragging ? 'true' : undefined}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsDragging(false);
+          }
+        }}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
-        style={{
-          border: isDragging
-            ? '2px dashed var(--accent, #3182ce)'
-            : '1px dashed var(--hairline)',
-          borderRadius: 6,
-          padding: '10px 12px',
-          textAlign: 'center',
-          background: isDragging
-            ? 'rgba(49, 130, 206, 0.08)'
-            : 'var(--panel-sunken)',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        }}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) {
-              void handleFile(e.target.files[0]);
-            }
-          }}
-        />
-        <div style={{ fontSize: 11, fontWeight: 600 }}>
+        <span className="asset-upload-title">
           Drag an image here, or click to upload
-        </div>
-        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
+        </span>
+        <span className="asset-upload-hint">
           Saved directly into <code className="mono">public/images/</code>
-        </div>
-      </div>
+        </span>
+      </button>
 
       {/* Greyed-out Stock Photos & Live Search section with COMING SOON overlay */}
       <div
@@ -384,7 +382,7 @@ export function AssetTray({
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(18, 18, 18, 0.82)',
+            background: 'color-mix(in oklab, var(--panel) 88%, transparent)',
             backdropFilter: 'blur(3px)',
             display: 'flex',
             flexDirection: 'column',
@@ -414,7 +412,7 @@ export function AssetTray({
             style={{
               fontSize: 12,
               fontWeight: 600,
-              color: '#ffffff',
+              color: 'var(--text)',
             }}
           >
             Live Unsplash &amp; Pexels Stock Photos
@@ -422,7 +420,7 @@ export function AssetTray({
           <span
             style={{
               fontSize: 11,
-              color: 'rgba(255, 255, 255, 0.82)',
+              color: 'var(--muted)',
               lineHeight: 1.4,
               maxWidth: 280,
             }}
