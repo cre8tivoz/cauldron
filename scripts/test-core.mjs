@@ -10011,4 +10011,101 @@ test('Issue #79 (L13): AssetTray & PageOutline accessibility', () => {
   assert.match(app, /targetPage=\{libraryTargetPage \?\? currentPage\}/);
 });
 
+test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, and theme tokens', () => {
+  const inspector = fs.readFileSync(
+    path.join(repoRoot, 'src/components/Inspector.tsx'),
+    'utf8',
+  );
+  const assetTray = fs.readFileSync(
+    path.join(repoRoot, 'src/components/AssetTray.tsx'),
+    'utf8',
+  );
+  const pageOutline = fs.readFileSync(
+    path.join(repoRoot, 'src/components/PageOutline.tsx'),
+    'utf8',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+
+  assert.match(inspector, /role="tablist"/);
+  assert.match(inspector, /aria-label="Inspector"/);
+  assert.match(inspector, /<Button[\s\S]*?role="tab"/);
+  assert.match(inspector, /role="tab"/);
+  assert.match(inspector, /aria-selected=\{selected\}/);
+  assert.match(
+    inspector,
+    /aria-controls=\{`\$\{tabsId\}-panel-\$\{item\.id\}`\}/,
+  );
+  for (const id of ['element', 'outline', 'assets']) {
+    assert.ok(
+      inspector.includes(`id={\`\${tabsId}-panel-${id}\`}`),
+      `Inspector renders tabpanel ${id} for aria-controls`,
+    );
+    assert.ok(
+      inspector.includes(`aria-labelledby={\`\${tabsId}-tab-${id}\`}`),
+      `Inspector associates tabpanel ${id} back to its tab`,
+    );
+  }
+  assert.match(inspector, /role="tabpanel"/);
+  assert.match(inspector, /aria-labelledby=/);
+  for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+    assert.ok(inspector.includes(key), `Inspector handles ${key}`);
+  }
+  assert.ok(
+    inspector.includes(
+      '<h3 className="inspector-section-heading">Settings</h3>',
+    ),
+    'Settings uses semantic h3 heading matching Styles',
+  );
+
+  for (const [name, src] of [
+    ['Inspector.tsx', inspector],
+    ['AssetTray.tsx', assetTray],
+    ['PageOutline.tsx', pageOutline],
+  ]) {
+    for (const legacy of [
+      '#3182ce',
+      'rgba(49, 130, 206',
+      'rgba(18, 18, 18, 0.82)',
+      'rgba(255,255,255,0.04)',
+      'rgba(255,255,255,0.08)',
+    ]) {
+      assert.equal(
+        src.includes(legacy),
+        false,
+        `${name} must not contain legacy color ${legacy}`,
+      );
+    }
+  }
+
+  assert.match(
+    assetTray,
+    /color-mix\(in oklab, var\(--panel\) 88%, transparent\)/,
+    'AssetTray Coming Soon overlay uses theme-aware color-mix backdrop',
+  );
+  assert.match(
+    pageOutline,
+    /onScroll=\{\(\)\s*=>\s*\{\s*if\s*\(dragRef\.current\)\s*cancelDrag\(true\);/,
+    'PageOutline cancels an active drag when the drawer scrolls',
+  );
+
+  const tabIndicator = css.slice(
+    css.indexOf(".inspector-nav-tab[aria-selected='true']::after {"),
+    css.indexOf(
+      '}',
+      css.indexOf(".inspector-nav-tab[aria-selected='true']::after {"),
+    ),
+  );
+  assert.match(tabIndicator, /border-block-end:\s*2px solid var\(--accent\)/);
+  assert.match(
+    css,
+    /@media \(forced-colors:\s*active\)[\s\S]*?\.inspector-nav-tab\[aria-selected='true'\]::after[\s\S]*?border-block-end-color:\s*Highlight/,
+  );
+  const groupTitle = css.slice(
+    css.indexOf('.inspector-token-group-title {'),
+    css.indexOf('}', css.indexOf('.inspector-token-group-title {')),
+  );
+  assert.match(groupTitle, /color:\s*var\(--muted\)/);
+  assert.equal(groupTitle.includes('var(--faint)'), false);
+});
+
 process.exitCode = failures ? 1 : 0;

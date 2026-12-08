@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { PageOutline } from './PageOutline';
 import { AssetTray } from './AssetTray';
 import { MousePointer2 } from 'lucide-react';
@@ -36,6 +36,14 @@ type Props = {
   onNavigateToLibrary?: (targetPage: string) => void;
 };
 
+type InspectorTab = 'element' | 'outline' | 'assets';
+
+const INSPECTOR_TABS: ReadonlyArray<{ id: InspectorTab; label: string }> = [
+  { id: 'element', label: 'Element' },
+  { id: 'outline', label: 'Outline' },
+  { id: 'assets', label: 'Photos' },
+];
+
 export function Inspector({
   site,
   currentPage = '/',
@@ -52,10 +60,35 @@ export function Inspector({
   onDraft,
   onNavigateToLibrary,
 }: Props) {
-  const [tab, setTab] = useState<'element' | 'outline' | 'assets'>('element');
+  const [tab, setTab] = useState<InspectorTab>('element');
+  const tabsId = useId();
+  const tabRefs = useRef<
+    Partial<Record<InspectorTab, HTMLButtonElement | null>>
+  >({});
   const [text, setText] = useState('');
   const [newAttribute, setNewAttribute] = useState('');
   const [newValue, setNewValue] = useState('');
+
+  const handleTabKeyDown = (
+    index: number,
+    event: KeyboardEvent<HTMLButtonElement>,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % INSPECTOR_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + INSPECTOR_TABS.length) % INSPECTOR_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = INSPECTOR_TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = INSPECTOR_TABS[nextIndex].id;
+    setTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
 
   useEffect(() => {
     setText(selection?.text ?? '');
@@ -83,393 +116,413 @@ export function Inspector({
   return (
     <div className="inspector-container">
       {/* 3-Way Inspector Tabs */}
-      <div
-        className="inspector-nav-tabs"
-        style={{
-          display: 'flex',
-          borderBottom: '1px solid var(--hairline)',
-          background: 'var(--panel)',
-          flexShrink: 0,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setTab('element')}
-          style={{
-            flex: 1,
-            padding: '7px 4px',
-            fontSize: 11,
-            fontWeight: 600,
-            border: 'none',
-            borderBottom:
-              tab === 'element'
-                ? '2px solid var(--accent, #3182ce)'
-                : '2px solid transparent',
-            background: 'transparent',
-            color: tab === 'element' ? 'var(--text)' : 'var(--muted)',
-            cursor: 'pointer',
-          }}
-        >
-          Element
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('outline')}
-          style={{
-            flex: 1,
-            padding: '7px 4px',
-            fontSize: 11,
-            fontWeight: 600,
-            border: 'none',
-            borderBottom:
-              tab === 'outline'
-                ? '2px solid var(--accent, #3182ce)'
-                : '2px solid transparent',
-            background: 'transparent',
-            color: tab === 'outline' ? 'var(--text)' : 'var(--muted)',
-            cursor: 'pointer',
-          }}
-        >
-          Outline
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('assets')}
-          style={{
-            flex: 1,
-            padding: '7px 4px',
-            fontSize: 11,
-            fontWeight: 600,
-            border: 'none',
-            borderBottom:
-              tab === 'assets'
-                ? '2px solid var(--accent, #3182ce)'
-                : '2px solid transparent',
-            background: 'transparent',
-            color: tab === 'assets' ? 'var(--text)' : 'var(--muted)',
-            cursor: 'pointer',
-          }}
-        >
-          Photos
-        </button>
+      <div className="inspector-nav-tabs" role="tablist" aria-label="Inspector">
+        {INSPECTOR_TABS.map((item, idx) => {
+          const selected = tab === item.id;
+          return (
+            <Button
+              key={item.id}
+              ref={(node) => {
+                tabRefs.current[item.id] = node;
+              }}
+              id={`${tabsId}-tab-${item.id}`}
+              type="button"
+              variant="ghost"
+              size="sm"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${tabsId}-panel-${item.id}`}
+              tabIndex={selected ? 0 : -1}
+              className="inspector-nav-tab relative h-8 flex-1 rounded-none px-2 text-xs font-semibold text-muted-foreground hover:text-foreground aria-selected:text-foreground focus-visible:ring-inset"
+              onClick={() => setTab(item.id)}
+              onKeyDown={(event) => handleTabKeyDown(idx, event)}
+            >
+              {item.label}
+            </Button>
+          );
+        })}
       </div>
 
-      {tab === 'outline' ? (
-        <PageOutline
-          site={site ?? null}
-          currentPage={currentPage}
-          onNavigateToLibrary={onNavigateToLibrary}
-        />
-      ) : tab === 'assets' ? (
-        <AssetTray
-          site={site ?? null}
-          direction={direction}
-          selection={selection}
-          onApplyAttribute={onApplyAttribute}
-        />
-      ) : !selection ? (
-        <>
-          <div className="pane-header">
-            <span className="inspector-eyebrow">ELEMENT</span>
-          </div>
-          <div className="pane-body">
-            <EmptyState
-              icon={<MousePointer2 size={20} />}
-              hint="Click any element in the live preview to inspect and edit its typography, spacing, tokens, and content."
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          {/* Element Header */}
-          <div className="inspector-header-block">
-            <div className="inspector-eyebrow-row">
-              <span className="inspector-eyebrow">ELEMENT</span>
-            </div>
-            <div className="inspector-title-row">
-              <h2 className="inspector-element-tag">
-                &lt;{selection.name}&gt;
-              </h2>
-            </div>
-            <div className="file-line inspector-file-bar">
-              <span className="mono inspector-file-name" title={selection.file}>
-                {selection.file}
-              </span>
-              <span className="inspector-line-no">
-                line {selection.line}:{selection.column}
-              </span>
-            </div>
-          </div>
-
-          <div className="pane-body inspector-scroll-body">
-            {conflict ? (
-              <div className="notice bad" role="alert">
-                <strong>Changed on disk.</strong> {conflict.reason}
-                <div className="notice-actions">
-                  <Button type="button" onClick={onKeepMine}>
-                    Keep mine
-                  </Button>
-                  <Button variant="outline" type="button" onClick={onUseDisk}>
-                    Use the disk version
-                  </Button>
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel-element`}
+        aria-labelledby={`${tabsId}-tab-element`}
+        hidden={tab !== 'element'}
+        className="inspector-tab-panel"
+        tabIndex={tab === 'element' && !selection ? 0 : undefined}
+      >
+        {tab === 'element' ? (
+          !selection ? (
+            <>
+              <div className="pane-header">
+                <span className="inspector-eyebrow">ELEMENT</span>
+              </div>
+              <div className="pane-body">
+                <EmptyState
+                  icon={<MousePointer2 size={20} />}
+                  hint="Click any element in the live preview to inspect and edit its typography, spacing, tokens, and content."
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Element Header */}
+              <div className="inspector-header-block">
+                <div className="inspector-eyebrow-row">
+                  <span className="inspector-eyebrow">ELEMENT</span>
+                </div>
+                <div className="inspector-title-row">
+                  <h2 className="inspector-element-tag">
+                    &lt;{selection.name}&gt;
+                  </h2>
+                </div>
+                <div className="file-line inspector-file-bar">
+                  <span
+                    className="mono inspector-file-name"
+                    title={selection.file}
+                  >
+                    {selection.file}
+                  </span>
+                  <span className="inspector-line-no">
+                    line {selection.line}:{selection.column}
+                  </span>
                 </div>
               </div>
-            ) : null}
 
-            {/* Text Section */}
-            <PanelSection title="Text">
-              <div className="inspector-section-content">
-                {selection.textEditable ? (
-                  <div className="field inspector-text-field">
-                    <textarea
-                      rows={4}
-                      value={text}
-                      onChange={(event) => {
-                        setText(event.target.value);
-                        onDraft('text', event.target.value);
-                      }}
-                      onBlur={commitText}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === 'Enter' &&
-                          (event.metaKey || event.ctrlKey)
-                        ) {
-                          event.preventDefault();
-                          commitText();
-                        }
-                      }}
-                      aria-label="Element text"
-                      className="inspector-textarea"
-                    />
-                    <div className="field-caption">
-                      <span className="hint">
-                        ⌘Enter to save · or double-click on the canvas
-                      </span>
+              <div className="pane-body inspector-scroll-body">
+                {conflict ? (
+                  <div className="notice bad" role="alert">
+                    <strong>Changed on disk.</strong> {conflict.reason}
+                    <div className="notice-actions">
+                      <Button type="button" onClick={onKeepMine}>
+                        Keep mine
+                      </Button>
+                      <Button
+                        variant="outline"
+                        type="button"
+                        onClick={onUseDisk}
+                      >
+                        Use the disk version
+                      </Button>
                     </div>
                   </div>
-                ) : (
-                  <p className="hint">
-                    {selection.textEditReason ??
-                      'This element holds other child elements. Select the text inside it directly to edit.'}
-                  </p>
-                )}
-              </div>
-            </PanelSection>
+                ) : null}
 
-            {/* Styles Section */}
-            <section className="inspector-accordion-section">
-              <div className="inspector-section-heading">Styles</div>
-              <div className="inspector-section-content">
-                <div
-                  className="inspector-layer-bar"
-                  role="group"
-                  aria-label="Editing layer"
-                >
-                  {EDITING_LAYERS.map((layer) => {
-                    const count =
-                      layer.id === 'base'
-                        ? 0
-                        : Object.keys(
-                            selection.responsiveStyles?.[layer.id] ?? {},
-                          ).length;
-                    return (
-                      <button
-                        key={layer.id}
-                        type="button"
-                        className="inspector-layer-btn"
-                        aria-pressed={editingLayer === layer.id}
-                        title={
-                          layer.mediaQuery
-                            ? `Edit styles inside @media ${layer.mediaQuery}`
-                            : 'Edit base styles for all widths'
-                        }
-                        onClick={() => onEditingLayerChange(layer.id)}
-                      >
-                        <span>{layer.shortLabel}</span>
-                        {count > 0 ? (
-                          <span className="inspector-layer-count">{count}</span>
+                {/* Text Section */}
+                <PanelSection title="Text">
+                  <div className="inspector-section-content">
+                    {selection.textEditable ? (
+                      <div className="field inspector-text-field">
+                        <textarea
+                          rows={4}
+                          value={text}
+                          onChange={(event) => {
+                            setText(event.target.value);
+                            onDraft('text', event.target.value);
+                          }}
+                          onBlur={commitText}
+                          onKeyDown={(event) => {
+                            if (
+                              event.key === 'Enter' &&
+                              (event.metaKey || event.ctrlKey)
+                            ) {
+                              event.preventDefault();
+                              commitText();
+                            }
+                          }}
+                          aria-label="Element text"
+                          className="inspector-textarea"
+                        />
+                        <div className="field-caption">
+                          <span className="hint">
+                            ⌘Enter to save · or double-click on the canvas
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="hint">
+                        {selection.textEditReason ??
+                          'This element holds other child elements. Select the text inside it directly to edit.'}
+                      </p>
+                    )}
+                  </div>
+                </PanelSection>
+
+                {/* Styles Section */}
+                <section className="inspector-accordion-section">
+                  <h3 className="inspector-section-heading">Styles</h3>
+                  <div className="inspector-section-content">
+                    <div
+                      className="inspector-layer-bar"
+                      role="group"
+                      aria-label="Editing layer"
+                    >
+                      {EDITING_LAYERS.map((layer) => {
+                        const count =
+                          layer.id === 'base'
+                            ? 0
+                            : Object.keys(
+                                selection.responsiveStyles?.[layer.id] ?? {},
+                              ).length;
+                        return (
+                          <button
+                            key={layer.id}
+                            type="button"
+                            className="inspector-layer-btn"
+                            aria-pressed={editingLayer === layer.id}
+                            title={
+                              layer.mediaQuery
+                                ? `Edit styles inside @media ${layer.mediaQuery}`
+                                : 'Edit base styles for all widths'
+                            }
+                            onClick={() => onEditingLayerChange(layer.id)}
+                          >
+                            <span>{layer.shortLabel}</span>
+                            {count > 0 ? (
+                              <span className="inspector-layer-count">
+                                {count}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {activeLayerSpec.mediaQuery ? (
+                      <div className="inspector-layer-note">
+                        <span>
+                          Writes to{' '}
+                          <code className="mono">
+                            @media {activeLayerSpec.mediaQuery}
+                          </code>{' '}
+                          in{' '}
+                          <code className="mono">cauldron/responsive.css</code>{' '}
+                          — independent of preview width.
+                        </span>
+                        {styleEntries.length > 0 ? (
+                          <button
+                            type="button"
+                            className="inspector-layer-clear"
+                            onClick={() => {
+                              const cleared: Record<string, string> = {};
+                              for (const [prop] of styleEntries)
+                                cleared[prop] = '';
+                              onApplyStyle(cleared, editingLayer);
+                            }}
+                          >
+                            Clear overrides
+                          </button>
                         ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-                {activeLayerSpec.mediaQuery ? (
-                  <div className="inspector-layer-note">
-                    <span>
-                      Writes to{' '}
-                      <code className="mono">
-                        @media {activeLayerSpec.mediaQuery}
-                      </code>{' '}
-                      in <code className="mono">cauldron/responsive.css</code> —
-                      independent of preview width.
-                    </span>
+                      </div>
+                    ) : null}
+
+                    {direction ? (
+                      <div className="inspector-token-groups">
+                        {STYLE_TOKEN_GROUPS.map((group) => (
+                          <div
+                            className="inspector-token-group"
+                            key={group.heading}
+                          >
+                            <div className="inspector-token-group-title">
+                              {group.heading}
+                            </div>
+                            {group.rows.map((row) => {
+                              const choices = tokenChoicesFor(
+                                row.property,
+                                direction,
+                              );
+                              const currentVal =
+                                activeLayerStyles[row.property];
+                              const badge = describeTokenValue(
+                                row.property,
+                                currentVal,
+                                direction,
+                              );
+
+                              return (
+                                <div
+                                  className="inspector-token-row"
+                                  key={row.property}
+                                >
+                                  <div className="inspector-token-row-head">
+                                    <span className="inspector-row-label">
+                                      {row.label}
+                                    </span>
+                                    {badge ? (
+                                      <span
+                                        className="inspector-token-badge mono"
+                                        title={currentVal}
+                                      >
+                                        {badge}
+                                      </span>
+                                    ) : null}
+                                  </div>
+
+                                  {row.kind === 'swatch' ? (
+                                    <div
+                                      className="inspector-swatch-grid"
+                                      role="group"
+                                      aria-label={`${row.label} colour tokens`}
+                                    >
+                                      {choices.map((choice) => {
+                                        const active = isTokenSelected(
+                                          currentVal,
+                                          choice.value,
+                                        );
+                                        return (
+                                          <button
+                                            key={choice.value}
+                                            type="button"
+                                            className="inspector-swatch-btn"
+                                            aria-label={`${row.label} colour: ${choice.title}`}
+                                            aria-pressed={active}
+                                            title={choice.title}
+                                            style={{
+                                              backgroundColor: choice.swatch,
+                                            }}
+                                            onClick={() =>
+                                              onApplyStyle(
+                                                {
+                                                  [row.property]: choice.value,
+                                                },
+                                                editingLayer,
+                                              )
+                                            }
+                                          />
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div
+                                      className="inspector-pill-strip"
+                                      role="group"
+                                      aria-label={`${row.label} tokens`}
+                                    >
+                                      {choices.map((choice) => {
+                                        const active = isTokenSelected(
+                                          currentVal,
+                                          choice.value,
+                                        );
+                                        return (
+                                          <button
+                                            key={choice.value}
+                                            type="button"
+                                            className="inspector-token-pill"
+                                            aria-pressed={active}
+                                            title={choice.title}
+                                            onClick={() =>
+                                              onApplyStyle(
+                                                {
+                                                  [row.property]: choice.value,
+                                                },
+                                                editingLayer,
+                                              )
+                                            }
+                                          >
+                                            {choice.shortLabel}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {/* Explicit style overrides for the active layer */}
                     {styleEntries.length > 0 ? (
-                      <button
-                        type="button"
-                        className="inspector-layer-clear"
-                        onClick={() => {
-                          const cleared: Record<string, string> = {};
-                          for (const [prop] of styleEntries) cleared[prop] = '';
-                          onApplyStyle(cleared, editingLayer);
-                        }}
-                      >
-                        Clear overrides
-                      </button>
+                      <div className="inspector-inline-overrides">
+                        <div className="inspector-token-group-title">
+                          {editingLayer === 'base'
+                            ? 'Inline overrides'
+                            : `${activeLayerSpec.label} overrides`}
+                        </div>
+                        <div className="inspector-styles-grid">
+                          {styleEntries.map(([name, value]) => (
+                            <div
+                              className="inspector-grid-row"
+                              key={`${selection.id}:${editingLayer}:${name}:${value}`}
+                            >
+                              <label
+                                htmlFor={`style-${editingLayer}-${name}`}
+                                className="inspector-row-label"
+                              >
+                                {name}
+                              </label>
+                              <div className="inspector-row-control">
+                                <input
+                                  id={`style-${editingLayer}-${name}`}
+                                  defaultValue={value}
+                                  className="inspector-row-input"
+                                  onChange={(event) => {
+                                    if (editingLayer === 'base') {
+                                      onDraft(
+                                        `style:${name}`,
+                                        event.target.value,
+                                      );
+                                    }
+                                  }}
+                                  onBlur={(event) => {
+                                    if (event.target.value !== value) {
+                                      onApplyStyle(
+                                        { [name]: event.target.value },
+                                        editingLayer,
+                                      );
+                                    }
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter')
+                                      event.currentTarget.blur();
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     ) : null}
                   </div>
-                ) : null}
+                </section>
 
-                {direction ? (
-                  <div className="inspector-token-groups">
-                    {STYLE_TOKEN_GROUPS.map((group) => (
-                      <div
-                        className="inspector-token-group"
-                        key={group.heading}
-                      >
-                        <div className="inspector-token-group-title">
-                          {group.heading}
-                        </div>
-                        {group.rows.map((row) => {
-                          const choices = tokenChoicesFor(
-                            row.property,
-                            direction,
-                          );
-                          const currentVal = activeLayerStyles[row.property];
-                          const badge = describeTokenValue(
-                            row.property,
-                            currentVal,
-                            direction,
-                          );
+                {/* Settings (Attributes) Section */}
+                <section className="inspector-accordion-section">
+                  <h3 className="inspector-section-heading">Settings</h3>
+                  <div className="inspector-section-content">
+                    {visibleAttributes.length === 0 ? (
+                      <p className="hint">No attributes on this element.</p>
+                    ) : null}
 
-                          return (
-                            <div
-                              className="inspector-token-row"
-                              key={row.property}
-                            >
-                              <div className="inspector-token-row-head">
-                                <span className="inspector-row-label">
-                                  {row.label}
-                                </span>
-                                {badge ? (
-                                  <span
-                                    className="inspector-token-badge mono"
-                                    title={currentVal}
-                                  >
-                                    {badge}
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              {row.kind === 'swatch' ? (
-                                <div
-                                  className="inspector-swatch-grid"
-                                  role="group"
-                                  aria-label={`${row.label} colour tokens`}
-                                >
-                                  {choices.map((choice) => {
-                                    const active = isTokenSelected(
-                                      currentVal,
-                                      choice.value,
-                                    );
-                                    return (
-                                      <button
-                                        key={choice.value}
-                                        type="button"
-                                        className="inspector-swatch-btn"
-                                        aria-label={`${row.label} colour: ${choice.title}`}
-                                        aria-pressed={active}
-                                        title={choice.title}
-                                        style={{
-                                          backgroundColor: choice.swatch,
-                                        }}
-                                        onClick={() =>
-                                          onApplyStyle(
-                                            {
-                                              [row.property]: choice.value,
-                                            },
-                                            editingLayer,
-                                          )
-                                        }
-                                      />
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div
-                                  className="inspector-pill-strip"
-                                  role="group"
-                                  aria-label={`${row.label} tokens`}
-                                >
-                                  {choices.map((choice) => {
-                                    const active = isTokenSelected(
-                                      currentVal,
-                                      choice.value,
-                                    );
-                                    return (
-                                      <button
-                                        key={choice.value}
-                                        type="button"
-                                        className="inspector-token-pill"
-                                        aria-pressed={active}
-                                        title={choice.title}
-                                        onClick={() =>
-                                          onApplyStyle(
-                                            {
-                                              [row.property]: choice.value,
-                                            },
-                                            editingLayer,
-                                          )
-                                        }
-                                      >
-                                        {choice.shortLabel}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                {/* Explicit style overrides for the active layer */}
-                {styleEntries.length > 0 ? (
-                  <div className="inspector-inline-overrides">
-                    <div className="inspector-token-group-title">
-                      {editingLayer === 'base'
-                        ? 'Inline overrides'
-                        : `${activeLayerSpec.label} overrides`}
-                    </div>
                     <div className="inspector-styles-grid">
-                      {styleEntries.map(([name, value]) => (
+                      {visibleAttributes.map((attribute) => (
                         <div
                           className="inspector-grid-row"
-                          key={`${selection.id}:${editingLayer}:${name}:${value}`}
+                          key={`${selection.id}:attr:${attribute.name}:${attribute.value}`}
                         >
                           <label
-                            htmlFor={`style-${editingLayer}-${name}`}
+                            htmlFor={`attr-${attribute.name}`}
                             className="inspector-row-label"
                           >
-                            {name}
+                            {attribute.name}
                           </label>
                           <div className="inspector-row-control">
                             <input
-                              id={`style-${editingLayer}-${name}`}
-                              defaultValue={value}
+                              id={`attr-${attribute.name}`}
+                              defaultValue={attribute.value}
                               className="inspector-row-input"
-                              onChange={(event) => {
-                                if (editingLayer === 'base') {
-                                  onDraft(`style:${name}`, event.target.value);
-                                }
-                              }}
+                              onChange={(event) =>
+                                onDraft(
+                                  `attribute:${attribute.name}`,
+                                  event.target.value,
+                                )
+                              }
                               onBlur={(event) => {
-                                if (event.target.value !== value) {
-                                  onApplyStyle(
-                                    { [name]: event.target.value },
-                                    editingLayer,
+                                if (event.target.value !== attribute.value) {
+                                  onApplyAttribute(
+                                    attribute.name,
+                                    event.target.value,
                                   );
                                 }
                               }}
@@ -482,116 +535,89 @@ export function Inspector({
                         </div>
                       ))}
                     </div>
-                  </div>
-                ) : null}
-              </div>
-            </section>
 
-            {/* Settings (Attributes) Section */}
-            <section className="inspector-accordion-section">
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  color: 'var(--text)',
-                  marginBottom: 8,
-                }}
-              >
-                Settings
-              </div>
-              <div className="inspector-section-content">
-                {visibleAttributes.length === 0 ? (
-                  <p className="hint">No attributes on this element.</p>
-                ) : null}
-
-                <div className="inspector-styles-grid">
-                  {visibleAttributes.map((attribute) => (
-                    <div
-                      className="inspector-grid-row"
-                      key={`${selection.id}:attr:${attribute.name}:${attribute.value}`}
-                    >
+                    {/* Add setting row */}
+                    <div className="inspector-add-setting-box">
                       <label
-                        htmlFor={`attr-${attribute.name}`}
+                        htmlFor="new-attribute"
                         className="inspector-row-label"
+                        style={{ marginBottom: 6, display: 'block' }}
                       >
-                        {attribute.name}
+                        Add a setting
                       </label>
-                      <div className="inspector-row-control">
+                      <div style={{ display: 'flex', gap: 6 }}>
                         <input
-                          id={`attr-${attribute.name}`}
-                          defaultValue={attribute.value}
+                          id="new-attribute"
+                          placeholder="name"
+                          value={newAttribute}
                           className="inspector-row-input"
+                          style={{ flex: 1 }}
                           onChange={(event) =>
-                            onDraft(
-                              `attribute:${attribute.name}`,
-                              event.target.value,
-                            )
+                            setNewAttribute(event.target.value)
                           }
-                          onBlur={(event) => {
-                            if (event.target.value !== attribute.value) {
-                              onApplyAttribute(
-                                attribute.name,
-                                event.target.value,
-                              );
-                            }
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter')
-                              event.currentTarget.blur();
-                          }}
                         />
+                        <input
+                          placeholder="value"
+                          value={newValue}
+                          className="inspector-row-input"
+                          style={{ flex: 1.4 }}
+                          onChange={(event) => setNewValue(event.target.value)}
+                          aria-label="Setting value"
+                        />
+                        <Button
+                          variant="outline"
+                          type="button"
+                          disabled={newAttribute.trim() === ''}
+                          onClick={() => {
+                            onApplyAttribute(newAttribute.trim(), newValue);
+                            setNewAttribute('');
+                            setNewValue('');
+                          }}
+                        >
+                          Add
+                        </Button>
                       </div>
                     </div>
-                  ))}
-                </div>
-
-                {/* Add setting row */}
-                <div className="inspector-add-setting-box">
-                  <label
-                    htmlFor="new-attribute"
-                    className="inspector-row-label"
-                    style={{ marginBottom: 6, display: 'block' }}
-                  >
-                    Add a setting
-                  </label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      id="new-attribute"
-                      placeholder="name"
-                      value={newAttribute}
-                      className="inspector-row-input"
-                      style={{ flex: 1 }}
-                      onChange={(event) => setNewAttribute(event.target.value)}
-                    />
-                    <input
-                      placeholder="value"
-                      value={newValue}
-                      className="inspector-row-input"
-                      style={{ flex: 1.4 }}
-                      onChange={(event) => setNewValue(event.target.value)}
-                      aria-label="Setting value"
-                    />
-                    <Button
-                      variant="outline"
-                      type="button"
-                      disabled={newAttribute.trim() === ''}
-                      onClick={() => {
-                        onApplyAttribute(newAttribute.trim(), newValue);
-                        setNewAttribute('');
-                        setNewValue('');
-                      }}
-                    >
-                      Add
-                    </Button>
                   </div>
-                </div>
+                </section>
               </div>
-            </section>
-          </div>
-        </>
-      )}
+            </>
+          )
+        ) : null}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel-outline`}
+        aria-labelledby={`${tabsId}-tab-outline`}
+        hidden={tab !== 'outline'}
+        className="inspector-tab-panel"
+      >
+        {tab === 'outline' ? (
+          <PageOutline
+            site={site ?? null}
+            currentPage={currentPage}
+            onNavigateToLibrary={onNavigateToLibrary}
+          />
+        ) : null}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel-assets`}
+        aria-labelledby={`${tabsId}-tab-assets`}
+        hidden={tab !== 'assets'}
+        className="inspector-tab-panel"
+      >
+        {tab === 'assets' ? (
+          <AssetTray
+            site={site ?? null}
+            direction={direction}
+            selection={selection}
+            onApplyAttribute={onApplyAttribute}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

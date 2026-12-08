@@ -429,7 +429,7 @@ export function PageOutline({
           style={{
             padding: '8px 10px',
             borderRadius: 4,
-            background: 'rgba(255,255,255,0.04)',
+            background: 'var(--accent-soft)',
             border: '1px dashed var(--accent)',
             display: 'flex',
             flexDirection: 'column',
@@ -536,9 +536,15 @@ export function PageOutline({
   return (
     <div
       className="page-outline-drawer"
+      onScroll={() => {
+        if (dragRef.current) cancelDrag(true);
+      }}
       style={{
         display: 'flex',
         flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
         gap: 12,
         padding: '12px 14px',
         borderBottom: '1px solid var(--hairline)',
@@ -561,8 +567,10 @@ export function PageOutline({
               fontSize: 10,
               padding: '1px 6px',
               borderRadius: 4,
-              background: 'rgba(255,255,255,0.08)',
+              background: 'var(--panel-sunken)',
+              border: '1px solid var(--hairline)',
               color: 'var(--muted)',
+              fontVariantNumeric: 'tabular-nums',
             }}
           >
             {sections.length} blocks

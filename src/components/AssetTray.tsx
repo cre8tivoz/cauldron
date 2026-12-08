@@ -138,6 +138,8 @@ export function AssetTray({
       style={{
         display: 'flex',
         flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
         gap: 12,
         padding: '12px 14px',
         overflowY: 'auto',
@@ -423,7 +425,7 @@ export function AssetTray({
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(18, 18, 18, 0.82)',
+            background: 'color-mix(in oklab, var(--panel) 88%, transparent)',
             backdropFilter: 'blur(3px)',
             display: 'flex',
             flexDirection: 'column',
@@ -453,7 +455,7 @@ export function AssetTray({
             style={{
               fontSize: 12,
               fontWeight: 600,
-              color: '#ffffff',
+              color: 'var(--text)',
             }}
           >
             Live Unsplash &amp; Pexels Stock Photos
@@ -461,7 +463,7 @@ export function AssetTray({
           <span
             style={{
               fontSize: 11,
-              color: 'rgba(255, 255, 255, 0.82)',
+              color: 'var(--muted)',
               lineHeight: 1.4,
               maxWidth: 280,
             }}
