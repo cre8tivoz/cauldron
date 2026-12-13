@@ -68,7 +68,7 @@ The CDP suites launch the actual `out/Cauldron-darwin-arm64/Cauldron.app` with a
 
 `npm run hooks:install` is opt-in, once per checkout. It sets `core.hooksPath` to `.githooks` for that checkout only; nothing installs it automatically. The tracked hook checks Node against `package.json`'s `engines.node` (switching via `.nvmrc` when `nvm` is available), exports `NODE_ENV=development`, and runs `npm run check`. `git commit --no-verify` can skip it, but don't use that to land failing work.
 
-One wrinkle: the installer prints "pre-commit runs: npm run check, then npm run smoke". The tracked hook currently runs only `npm run check`. Run `npm run verify:mac` yourself before a PR that touches app code.
+The hook runs only `npm run check`, and the installer says so. Run `npm run verify:mac` yourself before a PR that touches app code.
 
 CI on a pull request is the Linux `check` job: `npm ci`, typecheck, lint, `npm test`, then `npm run test:projects` and `xvfb-run -a npm run smoke`, with pnpm installed for the project proof. The `mac-build` job runs only on `v*` tags or manual dispatch from the Actions tab. It waits for `check`, runs `npm run make`, unzips the archive into the runner's temp folder and launches it with `CAULDRON_SMOKE=1`. It uploads no Actions artifacts; downloads come from GitHub Releases.
 

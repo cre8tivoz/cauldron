@@ -25,7 +25,7 @@ npm version <X.Y.Z> --no-git-tag-version
 
 That is an npm command, not a repo script, and the flag stops npm making a Git tag. Then update the README zip names and search the tree for the old version. Historical notes can keep their old numbers; anything claiming to describe the current download cannot.
 
-The guard is the release-version test in `scripts/test-core.mjs`. It derives the expected name from `package.json` — `Cauldron-darwin-arm64-${pkg.version}.zip` — and also checks that the README still says "Open Anyway". It runs inside `npm test`, so `npm run check` fails on a bump that forgets the README. There is no test comparing `package-lock.json` to `package.json`; check both lockfile fields by eye after the bump.
+The guard is the release-version test in `scripts/test-core.mjs`. It derives the expected name from `package.json` — `Cauldron-darwin-arm64-${pkg.version}.zip` — and also checks that the README still says "Open Anyway". It also checks that `package-lock.json`'s top-level `version` and `packages[""].version` both match `package.json`. It runs inside `npm test`, so `npm run check` fails on a bump that forgets the README or the lockfile.
 
 ## Gate, then build the artifact
 

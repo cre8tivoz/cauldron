@@ -44,7 +44,10 @@ if (verify.status !== 0 || verify.stdout.trim() !== hookPath) {
 
 console.log(`Installed local commit hook for ${repoRoot}`);
 console.log(`  git config core.hooksPath ${hookPath}`);
-console.log('  pre-commit runs: npm run check, then npm run smoke');
+console.log('  pre-commit runs: npm run check');
+console.log(
+  '  Before opening or merging a PR that touches app code, run npm run verify:mac.',
+);
 console.log(
   'Bypass is possible with git commit --no-verify; do not use it for failing work.',
 );
