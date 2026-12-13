@@ -5034,6 +5034,57 @@ test('WDL-196: persisted runs and undo backups survive restart and UI copy is ho
   }
 });
 
+test('#72 reloading runs keeps direct edits and never fails a live run', () => {
+  const { Runs } = runsApi();
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-72-ud-'));
+  const previousUserData = globalThis.__cauldronUserData;
+  globalThis.__cauldronUserData = userData;
+  try {
+    const site = runSite('72');
+    const page = path.join(site, 'src/pages/index.astro');
+    fs.writeFileSync(page, '<h1>Start</h1>\n');
+    const siteHash = crypto
+      .createHash('sha256')
+      .update(Buffer.from(site))
+      .digest('hex')
+      .slice(0, 12);
+    const siteRunDir = path.join(userData, 'runs', siteHash);
+
+    // A finished run with direct edits keeps them after a restart.
+    const first = new Runs();
+    const done = first.start(site, 'claude', 'edit the page');
+    fs.writeFileSync(page, '<h1>Edited</h1>\n');
+    first.finish(site, done.id);
+    const recordPath = path.join(siteRunDir, `${done.id}.json`);
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    record.directEdits = ['src/pages/index.astro', 42];
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+    const reloaded = new Runs().load(site);
+    assert.deepEqual(
+      reloaded.runs.find((item) => item.id === done.id).directEdits,
+      ['src/pages/index.astro'],
+    );
+
+    // A run still going in this session is not rewritten as failed on disk.
+    const live = new Runs();
+    const running = live.start(site, 'claude', 'still working');
+    const runningPath = path.join(siteRunDir, `${running.id}.json`);
+    const loaded = live.load(site);
+    assert.equal(loaded.problem, null);
+    assert.equal(
+      loaded.runs.find((item) => item.id === running.id).status,
+      'running',
+    );
+    assert.equal(
+      JSON.parse(fs.readFileSync(runningPath, 'utf8')).status,
+      'running',
+      'loading must not overwrite a live run record as failed',
+    );
+  } finally {
+    globalThis.__cauldronUserData = previousUserData;
+  }
+});
+
 await (async () => {
   const compareMod = await import('../src/main/compare.ts');
   test('WDL-161: CSS rule diffs, deleted files, and other changed pages work cleanly', () => {
@@ -6427,6 +6478,25 @@ const aiStore = await (async () => {
   out.badKey = await code(
     new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey('openai', 'two words'),
   );
+  // `beforeWrite` fires only for a key that will actually be written.
+  out.beforeWrite = { valid: 0, rejected: 0, noKeychain: 0 };
+  await new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey('openai', SECRET, {
+    beforeWrite: () => (out.beforeWrite.valid += 1),
+  });
+  await code(
+    new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey(
+      'openai',
+      'two words',
+      {
+        beforeWrite: () => (out.beforeWrite.rejected += 1),
+      },
+    ),
+  );
+  await code(
+    locked.saveKey('anthropic', SECRET, {
+      beforeWrite: () => (out.beforeWrite.noKeychain += 1),
+    }),
+  );
   return out;
 })();
 
@@ -6828,6 +6898,133 @@ test('WDL-243 a follow-up to the key agent carries the earlier turn', () => {
   assert.deepEqual(
     trimmed.map((message) => message.role),
     ['user', 'assistant'],
+  );
+});
+
+test('#67 a long tool-calling turn never wipes the key agent history', () => {
+  const toolStep = (id) => [
+    {
+      role: 'assistant',
+      content: [
+        { type: 'tool-call', toolCallId: id, toolName: 'x', input: {} },
+      ],
+    },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: id,
+          toolName: 'x',
+          output: { type: 'text', value: '' },
+        },
+      ],
+    },
+  ];
+  const steps = [];
+  for (let i = 0; i < aiAgent.KEY_AGENT_MAX_STEPS; i += 1) {
+    steps.push(...toolStep(`t${i}`));
+  }
+  const history = [
+    { role: 'user', content: 'earlier' },
+    { role: 'assistant', content: 'done' },
+    { role: 'user', content: 'rebuild every page' },
+    ...steps,
+    { role: 'assistant', content: 'All pages rebuilt.' },
+  ];
+  assert.ok(steps.length + 2 > aiAgent.KEY_HISTORY_LIMIT);
+  const trimmed = aiAgent.trimHistory(history);
+  assert.notEqual(trimmed.length, 0, 'history must not be wiped');
+  assert.deepEqual(trimmed[0], { role: 'user', content: 'rebuild every page' });
+  assert.equal(trimmed.at(-1).content, 'All pages rebuilt.');
+  // Every tool result still has its tool call.
+  const calls = new Set(
+    trimmed
+      .filter((m) => m.role === 'assistant' && Array.isArray(m.content))
+      .flatMap((m) => m.content.map((part) => part.toolCallId)),
+  );
+  for (const m of trimmed.filter((item) => item.role === 'tool')) {
+    for (const part of m.content) assert.ok(calls.has(part.toolCallId));
+  }
+});
+
+test('key agent history is never replayed to a different provider', () => {
+  assert.notEqual(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/a', 'openai'),
+  );
+  assert.equal(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+  );
+  assert.notEqual(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/b', 'ollama'),
+  );
+  const mainSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const uses = mainSrc.match(/keyHistory\.(get|set)\([^)]*\)?/g) ?? [];
+  assert.equal(uses.length, 2);
+  for (const use of uses) {
+    assert.match(use, /keyHistoryKey\(site\.root, keyed\.provider/);
+  }
+  // A rejected key or missing keychain leaves history alone.
+  assert.deepEqual(aiStore.beforeWrite, {
+    valid: 1,
+    rejected: 0,
+    noKeychain: 0,
+  });
+  // A changed provider, model or key starts a fresh conversation.
+  for (const channel of [
+    'cauldron:ai-settings',
+    'cauldron:ai-key-save',
+    'cauldron:ai-key-remove',
+  ]) {
+    const start = mainSrc.indexOf(`'${channel}'`);
+    const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
+    assert.match(body, /clearKeyHistory\(\)/, `${channel} clears history`);
+  }
+  // A run that read its key before a clear can't write the old history back.
+  const clearFn = mainSrc.slice(
+    mainSrc.indexOf('function clearKeyHistory'),
+    mainSrc.indexOf('function keyStore'),
+  );
+  assert.match(clearFn, /keyHistory\.clear\(\)/);
+  assert.match(clearFn, /keyHistoryGeneration \+= 1/);
+  const keyModelFn = mainSrc.slice(
+    mainSrc.indexOf('async function keyModel'),
+    mainSrc.indexOf('async function callKeyTool'),
+  );
+  const ordered = (source, first, second, message) => {
+    const a = source.indexOf(first);
+    const b = source.indexOf(second);
+    assert.ok(a >= 0, `missing: ${first}`);
+    assert.ok(b >= 0, `missing: ${second}`);
+    assert.ok(a < b, message);
+  };
+  ordered(
+    keyModelFn,
+    'const generation = keyHistoryGeneration',
+    'readKey(',
+    'the generation is taken before the key is read',
+  );
+  const onCompleteAt = mainSrc.indexOf('onComplete: (messages)');
+  assert.ok(onCompleteAt >= 0, 'missing: onComplete');
+  ordered(
+    mainSrc.slice(onCompleteAt),
+    'keyed.generation !== keyHistoryGeneration',
+    'keyHistory.set(',
+    'stale runs return before writing history',
+  );
+  const saveAt = mainSrc.indexOf("'cauldron:ai-key-save'");
+  const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
+  ordered(
+    saveBody,
+    'beforeWrite: clearKeyHistory',
+    'clearKeyHistory();',
+    'history is cleared before and after the new key is written',
   );
 });
 

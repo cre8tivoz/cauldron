@@ -263,6 +263,13 @@ export class Runs {
       };
     }
 
+    // Runs still going in this session own their record on disk. Read them
+    // first so loading never rewrites a live run as failed.
+    const activeIds = new Set(
+      this.runs
+        .filter((item) => item.status === 'running')
+        .map((item) => item.id),
+    );
     const loaded: Run[] = [];
     const damaged: string[] = [];
     for (const entry of entries) {
@@ -276,6 +283,7 @@ export class Runs {
           damaged.push(entry.name);
           continue;
         }
+        if (activeIds.has(parsed.id)) continue;
         const wasInterrupted = parsed.status === 'running';
         const files: RunFile[] = Array.isArray(parsed.files)
           ? parsed.files.map((item) => ({
@@ -307,6 +315,12 @@ export class Runs {
           cssChanges: Array.isArray(parsed.cssChanges) ? parsed.cssChanges : [],
           otherPages: Array.isArray(parsed.otherPages) ? parsed.otherPages : [],
         };
+        const directEdits = Array.isArray(parsed.directEdits)
+          ? parsed.directEdits.filter(
+              (item): item is string => typeof item === 'string',
+            )
+          : [];
+        if (directEdits.length > 0) run.directEdits = directEdits;
         const unreadable = Array.isArray(parsed.unreadable)
           ? parsed.unreadable
           : [];
@@ -321,11 +335,6 @@ export class Runs {
     }
 
     loaded.sort((a, b) => a.startedAt - b.startedAt);
-    const activeIds = new Set(
-      this.runs
-        .filter((item) => item.status === 'running')
-        .map((item) => item.id),
-    );
     const merged = [
       ...loaded.filter((item) => !activeIds.has(item.id)),
       ...this.runs.filter((item) => activeIds.has(item.id)),

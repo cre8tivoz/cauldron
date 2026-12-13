@@ -91,7 +91,7 @@ import {
   needsKey,
   type AiProvider,
 } from './ai-keys';
-import { createModel, runKeyAgent, testModel } from './ai-agent';
+import { createModel, keyHistoryKey, runKeyAgent, testModel } from './ai-agent';
 import type { ModelMessage } from 'ai';
 import { readCollections, readEntry, saveEntry } from './content';
 import { LIBRARY, LINKS_SHELF, addPiece, piecePreview } from './library';
@@ -684,8 +684,20 @@ function designView() {
 // Bring your own AI key (WDL-243). The key store lives here, in main; the
 // renderer only ever learns whether a key is saved.
 let keyStoreInstance: KeyStore | null = null;
-/** The key agent's conversation per open site, kept for this app session. */
+/**
+ * The key agent's conversation per open site and provider, kept for this app
+ * session. Keyed with `keyHistoryKey` so a provider switch never replays one
+ * provider's context to another, and cleared whenever the provider, model or
+ * a key changes, so a new credential or a return to an earlier provider
+ * always starts a fresh conversation.
+ */
 const keyHistory = new Map<string, ModelMessage[]>();
+/** Bumped on every clear, so a run that started before it can't write back. */
+let keyHistoryGeneration = 0;
+function clearKeyHistory(): void {
+  keyHistory.clear();
+  keyHistoryGeneration += 1;
+}
 function keyStore(): KeyStore {
   keyStoreInstance ??= new KeyStore(path.join(app.getPath('userData'), 'ai'), {
     isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
@@ -704,10 +716,20 @@ function testAiBaseUrl(): string | undefined {
 }
 
 type KeyModel =
-  | { ok: true; model: ReturnType<typeof createModel>; label: string }
+  | {
+      ok: true;
+      model: ReturnType<typeof createModel>;
+      label: string;
+      provider: AiProvider;
+      /** `keyHistoryGeneration` when the key was read. */
+      generation: number;
+    }
   | { ok: false; problem: string };
 
 async function keyModel(): Promise<KeyModel> {
+  // Taken before reading the key: a key or settings change after this point
+  // makes the run's history stale, even if the old key was already read.
+  const generation = keyHistoryGeneration;
   const store = keyStore();
   const settings = store.settings();
   const label = AI_PROVIDER_LABELS[settings.provider];
@@ -721,6 +743,8 @@ async function keyModel(): Promise<KeyModel> {
     ok: true,
     model: createModel(settings, key, { baseURL: testAiBaseUrl() }),
     label,
+    provider: settings.provider,
+    generation,
   };
 }
 
@@ -1682,8 +1706,13 @@ function sendAgent(
           prompt,
           tools: toolsFor(site.name),
           call: callKeyTool,
-          history: keyHistory.get(site.root) ?? [],
-          onComplete: (messages) => keyHistory.set(site.root, messages),
+          history:
+            keyHistory.get(keyHistoryKey(site.root, keyed.provider)) ?? [],
+          onComplete: (messages) => {
+            // Key, provider or model changed mid-run: keep the clear.
+            if (keyed.generation !== keyHistoryGeneration) return;
+            keyHistory.set(keyHistoryKey(site.root, keyed.provider), messages);
+          },
           onEvent,
         })
       : runAgent({
@@ -2755,7 +2784,11 @@ function registerIpc(): void {
   handle('cauldron:ai-settings', async (_event, next: unknown) => {
     try {
       const value = (next ?? {}) as { provider?: unknown; model?: unknown };
+      const before = keyStore().settings();
       keyStore().setSettings({ provider: value.provider, model: value.model });
+      const after = keyStore().settings();
+      if (before.provider !== after.provider || before.model !== after.model)
+        clearKeyHistory();
       return { ok: true, status: await keyStore().status() };
     } catch (error) {
       return keyProblem(error);
@@ -2765,7 +2798,13 @@ function registerIpc(): void {
     'cauldron:ai-key-save',
     async (_event, provider: unknown, key: unknown) => {
       try {
-        await keyStore().saveKey(provider, key);
+        // Clear before and after the write: a send made while the new key is
+        // being encrypted starts fresh, and so does one that read the old key.
+        // A rejected key never reaches `beforeWrite`, so history is kept.
+        await keyStore().saveKey(provider, key, {
+          beforeWrite: clearKeyHistory,
+        });
+        clearKeyHistory();
         return { ok: true, status: await keyStore().status() };
       } catch (error) {
         return keyProblem(error);
@@ -2773,7 +2812,10 @@ function registerIpc(): void {
     },
   );
   handle('cauldron:ai-key-remove', async (_event, provider: unknown) => {
-    if (isAiProvider(provider)) keyStore().removeKey(provider as AiProvider);
+    if (isAiProvider(provider)) {
+      keyStore().removeKey(provider as AiProvider);
+      clearKeyHistory();
+    }
     return { ok: true, status: await keyStore().status() };
   });
   handle('cauldron:ai-test', async () => {
