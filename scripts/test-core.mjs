@@ -6434,6 +6434,79 @@ await (async () => {
           );
     });
 
+    test('#136 starters read as sections: heading, labelled field beside its button', () => {
+      const byId = Object.fromEntries(LIBRARY.map((p) => [p.id, p]));
+      const glow = byId['glow-action'];
+      assert.match(
+        glow.markup,
+        /<h2>[^<]+<\/h2>/,
+        'the button has a reason above it',
+      );
+      assert.match(
+        glow.markup,
+        /class="c-btn c-btn-primary[^"]*"/,
+        'the glowing action is still the shared primary',
+      );
+      assert.match(
+        glow.markup,
+        /class="c-kicker"/,
+        'a kicker places the section',
+      );
+      assert.doesNotMatch(glow.markup, /href="#"/, 'no dead links');
+
+      const news = byId['newsletter-footer'];
+      assert.match(
+        news.markup,
+        /<label for=\{emailId\}>Email address<\/label>/,
+        'a visible label names the field',
+      );
+      assert.match(
+        news.markup,
+        /<input id=\{emailId\}[^>]*type="email"[^>]*autocomplete="email"/,
+        'an email field with autofill, carrying the id the label points at',
+      );
+      assert.match(
+        news.markup,
+        /<button type="submit" class="c-btn c-btn-primary">/,
+        'a submit button beside the field',
+      );
+      assert.match(
+        news.markup,
+        /<form[^>]*action="\/newsletter\/"[^>]*method="post"/,
+        'a real form that posts with JavaScript off',
+      );
+      assert.match(
+        news.styles,
+        /\.row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/,
+        'field and button sit side by side on desktop',
+      );
+      assert.match(
+        news.styles,
+        /@media \(max-width: 799px\) \{\s*\.cauldron-newsletter-footer \.row \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+        'and stack on a phone',
+      );
+      assert.match(
+        news.styles,
+        /border: 1px solid color-mix\(in srgb, var\(--cauldron-c-ink\) 62%, transparent\)/,
+        'the field has a border that clears 3:1',
+      );
+      assert.doesNotMatch(news.markup, /href="#"/, 'no dead links');
+
+      const woven = byId['woven-cloth'];
+      assert.match(woven.markup, /<h2>[^<]+<\/h2>/, 'a section-scale heading');
+      assert.match(
+        woven.styles,
+        /\.panel \{[^}]*background: var\(--cauldron-c-surface\)/,
+        'the copy sits on solid paper over the threads',
+      );
+      assert.match(
+        woven.styles,
+        /border-radius: var\(--cauldron-radius-card/,
+        'the panel takes the direction card shape',
+      );
+      assert.doesNotMatch(woven.markup, /href="#"/, 'no dead links');
+    });
+
     test("cards, panels and media take the direction's card radius", () => {
       const css = EXTENDED_LIBRARY.map((p) => p.styles).join('\n');
       for (const sel of [
