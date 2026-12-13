@@ -66,7 +66,7 @@ ${p} .c-btn-primary:hover {
 }
 ${p} .c-btn-secondary {
   background: transparent;
-  border-color: color-mix(in srgb, var(--btn-ink, var(--cauldron-c-ink)) 32%, transparent);
+  border-color: color-mix(in srgb, var(--btn-ink, var(--cauldron-c-ink)) 55%, transparent);
   color: var(--btn-ink, var(--cauldron-c-ink));
 }
 ${p} .c-btn-secondary:hover {

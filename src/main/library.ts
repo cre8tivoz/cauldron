@@ -212,7 +212,8 @@ export const LIBRARY: LibraryPiece[] = [
   color: var(--cauldron-c-ink);
   background: var(--cauldron-c-bg);
   border: 1px solid var(--cauldron-c-line);
-  border-radius: var(--cauldron-radius-1);
+  border-radius: var(--cauldron-radius-control, var(--cauldron-radius-1));
+  min-height: 44px;
   padding: var(--cauldron-space-2) var(--cauldron-space-3);
 }
 .cauldron-newsletter-footer input:focus-visible {
@@ -256,7 +257,8 @@ export const LIBRARY: LibraryPiece[] = [
   background: var(--cauldron-c-primary);
   filter: blur(28px);
   opacity: 0.35;
-  border-radius: var(--cauldron-radius-control, var(--cauldron-radius-4));
+  /* Light is soft whatever the button's shape: the glow stays a rounded blob. */
+  border-radius: var(--cauldron-radius-4);
   z-index: 0;
 }
 .cauldron-glow-action .glow {
