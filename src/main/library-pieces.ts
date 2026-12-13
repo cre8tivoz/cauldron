@@ -2712,14 +2712,13 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   gap: var(--cauldron-space-2) var(--cauldron-space-6);
   padding: var(--cauldron-space-4) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
-  transition: background-color var(--cauldron-motion-quick, 180ms) ease;
 }
-.cauldron-post-list .pl-item:hover {
-  background: color-mix(in srgb, var(--cauldron-c-ink) 4%, transparent);
-}
-/* The hit area is the whole row but there is still one link and one tab stop. */
-.cauldron-post-list .pl-item:has(.pl-title a:focus-visible) {
-  background: color-mix(in srgb, var(--cauldron-c-ink) 7%, transparent);
+/* The hit area is the whole row but there is still one link and one tab stop.
+   Hover and focus show on the title (full-ink underline, focus ring), not as a
+   row tint: even a 4% tint drops the muted date and summary under 4.5:1 in the
+   palest directions. */
+.cauldron-post-list .pl-item:hover .pl-title a {
+  text-decoration-color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-date {
   font-size: var(--cauldron-size-2);
