@@ -57,7 +57,7 @@ Two more that aren't measured but matter: **no emoji in place of icons**, and **
 
 ## A worked example
 
-A pull quote — one sentence, a name, a hairline rule. Nothing in the catalogue does this yet, and it needs no script, no accent colour and no motion, which makes it a good first piece.
+A pull quote — one sentence, a name, a hairline rule. It needs no script, no accent colour and no motion, which makes it a good first piece. The catalogue's `pull-quote` grew from this sketch: it adds a decorative opening mark and a name-and-role line.
 
 ```ts
 cataloguePiece(

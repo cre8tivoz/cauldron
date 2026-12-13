@@ -1,6 +1,6 @@
 # Library catalogue
 
-What ships in the component browser today: 25 pieces in seven categories. 20 come from the section catalogue and five are the original credited starters (marked _starter_).
+What ships in the component browser today: 28 pieces in seven categories. 23 come from the section catalogue and five are the original credited starters (marked _starter_).
 
 The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` for the starters) — if this table and the code disagree, the code is right and this table is a bug. Adding a piece means adding a row here in the same pull request.
 
@@ -29,6 +29,9 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | **Stat Band**                        | Sections     | Oversized figures in a glowing band with hairline dividers and trend chips                                         | —      |
 | **Editorial Hero**                   | Sections     | A split hero — kicker, serif headline and actions beside a real photograph                                         | —      |
 | **Pricing Ticket**                   | Sections     | A perforated ticket-stub price card, not a generic box                                                             | —      |
+| **Pull Quote**                       | Sections     | One sentence from a client in large type, with their name and role under a hairline rule                           | —      |
+| **FAQ List**                         | Sections     | Questions that open in place with native disclosure, a drawn plus that turns to a minus                            | —      |
+| **Comparison Table**                 | Sections     | Three plans in a real table, the recommended one tinted; scrolls sideways inside itself on a phone                 | —      |
 | **Editorial intro** _starter_        | Sections     | A calm opening: small label, large display heading, one short paragraph and a quiet action                         | —      |
 | **Newsletter footer** _starter_      | Sections     | A quiet closing block with one field, one button and a line of reassurance                                         | —      |
 
@@ -42,9 +45,9 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | Galleries    | 2      |
 | Navigation   | 3      |
 | Buttons      | 3      |
-| Sections     | 6      |
+| Sections     | 9      |
 
-Galleries (2) is the thinnest category. On the content side there is a pricing ticket and a process stepper, but nothing yet for testimonials or quotes, an FAQ list, a team or about block, a location and opening-hours block, a post or article listing, or a comparison table — all ordinary on small-business sites. A suggestion for any of those is welcome as an issue, no code required.
+Galleries (2) is the thinnest category. On the content side there is a pricing ticket, a process stepper, a pull quote, an FAQ list and a comparison table, but nothing yet for a team or about block, a location and opening-hours block, or a post or article listing — all ordinary on small-business sites. A suggestion for any of those is welcome as an issue, no code required.
 
 ## How a piece is built
 

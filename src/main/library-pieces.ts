@@ -1969,4 +1969,334 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   }
 }`,
   ),
+
+  cataloguePiece(
+    'pull-quote',
+    'Pull Quote',
+    'Sections',
+    'One sentence from a client in large type, with their name and role under a hairline rule.',
+    `<figure class="pq-wrap">
+  <span class="pq-mark" aria-hidden="true">&ldquo;</span>
+  <blockquote class="pq-quote"><p>They rebuilt our booking page in an afternoon, and Saturday lunch has been full ever since.</p></blockquote>
+  <figcaption class="pq-caption"><span class="pq-name">Marco Dell'Aqua</span><span class="pq-role">Owner, Sunday Table, Fitzroy</span></figcaption>
+</figure>`,
+    `.cauldron-pull-quote {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+}
+.cauldron-pull-quote .pq-wrap {
+  max-width: 820px;
+  margin: 0 auto;
+}
+/* The mark is decoration: a short line box keeps its tall glyph from pushing the quote down. */
+.cauldron-pull-quote .pq-mark {
+  display: block;
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(4.5rem, 10vw, 7.5rem);
+  line-height: 0.7;
+  height: 0.42em;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-pull-quote .pq-quote {
+  margin: 0 0 var(--cauldron-space-6);
+}
+.cauldron-pull-quote .pq-quote p {
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.6rem, 4vw, var(--cauldron-size-7));
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.cauldron-pull-quote .pq-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cauldron-space-2) var(--cauldron-space-4);
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-pull-quote .pq-name {
+  font-size: var(--cauldron-size-3);
+  font-weight: 700;
+}
+.cauldron-pull-quote .pq-role {
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+}`,
+  ),
+
+  cataloguePiece(
+    'faq-list',
+    'FAQ List',
+    'Sections',
+    'Short questions that open in place, with a drawn plus that turns to a minus. No script.',
+    `<div class="fq-wrap">
+  <div class="fq-intro">
+    <span class="c-kicker">Questions</span>
+    <h2>Before you book</h2>
+    <p>Something else on your mind? <a href="/contact/">Ask us directly</a> and we reply within a working day.</p>
+  </div>
+  <div class="fq-list">
+    <details open>
+      <summary>How long does a new site take?<span class="fq-icon" aria-hidden="true"></span></summary>
+      <div class="fq-answer"><p>Most small sites go live three to four weeks after the first call, words and photos included.</p></div>
+    </details>
+    <details>
+      <summary>Can I change it myself afterwards?<span class="fq-icon" aria-hidden="true"></span></summary>
+      <div class="fq-answer"><p>Yes. Prices, hours and menus are plain text you can edit, and we show you how on handover day.</p></div>
+    </details>
+    <details>
+      <summary>Do you write the words?<span class="fq-icon" aria-hidden="true"></span></summary>
+      <div class="fq-answer"><p>We can. Most clients give us notes and we shape them, so it still sounds like you.</p></div>
+    </details>
+    <details>
+      <summary>What does it cost to keep running?<span class="fq-icon" aria-hidden="true"></span></summary>
+      <div class="fq-answer"><p>Hosting for a site this size is usually free or a few dollars a month. There is no licence fee.</p></div>
+    </details>
+  </div>
+</div>`,
+    `.cauldron-faq-list {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-faq-list .fq-wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: var(--cauldron-space-8);
+  align-items: start;
+}
+.cauldron-faq-list .fq-intro h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-7);
+  line-height: 1.05;
+  margin: var(--cauldron-space-2) 0 var(--cauldron-space-4);
+}
+.cauldron-faq-list .fq-intro p {
+  margin: 0;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+}
+.cauldron-faq-list .fq-intro a {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cauldron-faq-list details {
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+}
+.cauldron-faq-list details:last-child {
+  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+}
+.cauldron-faq-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cauldron-space-4);
+  padding: var(--cauldron-space-4) 0;
+  font-size: var(--cauldron-size-4);
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  list-style: none;
+}
+/* Safari still draws its own triangle unless told not to. */
+.cauldron-faq-list summary::-webkit-details-marker {
+  display: none;
+}
+.cauldron-faq-list summary:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 4px;
+}
+/* A plus drawn from two bars, so it needs no icon font: the upright bar turns flat when open. */
+.cauldron-faq-list .fq-icon {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.cauldron-faq-list .fq-icon::before,
+.cauldron-faq-list .fq-icon::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 16px;
+  height: 2px;
+  background: currentColor;
+}
+.cauldron-faq-list .fq-icon::after {
+  transform: rotate(90deg);
+  transition: transform 200ms ease;
+}
+.cauldron-faq-list details[open] .fq-icon::after {
+  transform: rotate(0deg);
+}
+.cauldron-faq-list .fq-answer p {
+  margin: 0 0 var(--cauldron-space-4);
+  max-width: 56ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-faq-list .fq-icon::after {
+    transition: none;
+  }
+}
+@media (max-width: 768px) {
+  .cauldron-faq-list .fq-wrap {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-6);
+  }
+}`,
+  ),
+
+  cataloguePiece(
+    'comparison-table',
+    'Comparison Table',
+    'Sections',
+    'Three plans side by side in a real table, the recommended one tinted. Scrolls sideways on a phone.',
+    `<div class="ct-wrap">
+  <div class="ct-head">
+    <h2>Pick the plan that fits</h2>
+    <p>Every plan includes hosting setup and a handover call.</p>
+  </div>
+  <div class="ct-scroll" role="region" aria-label="Plan comparison" tabindex="0">
+    <table>
+      <caption class="ct-sr">Starter, Studio and Studio Plus compared by pages, design system, writing and support</caption>
+      <thead>
+        <tr>
+          <td class="ct-corner"></td>
+          <th scope="col"><span class="ct-plan">Starter</span><span class="ct-price">$900</span></th>
+          <th scope="col" class="ct-pick"><span class="ct-badge">Most chosen</span><span class="ct-plan">Studio</span><span class="ct-price">$3,400</span></th>
+          <th scope="col"><span class="ct-plan">Studio Plus</span><span class="ct-price">$6,200</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Pages</th><td>One page</td><td class="ct-pick">Up to 8</td><td>Up to 20</td></tr>
+        <tr><th scope="row">Design system</th><td><span class="ct-no">Not included</span></td><td class="ct-pick"><svg class="ct-yes" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span class="ct-sr">Included</span></td><td><svg class="ct-yes" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span class="ct-sr">Included</span></td></tr>
+        <tr><th scope="row">Writing help</th><td>Light edit</td><td class="ct-pick">One round</td><td>Full copy</td></tr>
+        <tr><th scope="row">Support after launch</th><td>2 weeks</td><td class="ct-pick">3 months</td><td>12 months</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>`,
+    `.cauldron-comparison-table {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-comparison-table .ct-wrap {
+  /* Full width up to the cap: a centring flex parent would otherwise shrink-wrap
+     the wrap to the table's min-width, and the page, not the table, would scroll. */
+  width: 100%;
+  max-width: 920px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.cauldron-comparison-table .ct-head {
+  margin-bottom: var(--cauldron-space-6);
+}
+.cauldron-comparison-table .ct-head h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-7);
+  line-height: 1.05;
+  margin: 0 0 var(--cauldron-space-2);
+}
+.cauldron-comparison-table .ct-head p {
+  margin: 0;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+}
+/* The table scrolls inside its own region on a phone, never the page. */
+.cauldron-comparison-table .ct-scroll {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 10px);
+  background: var(--cauldron-c-surface);
+}
+.cauldron-comparison-table .ct-scroll:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-comparison-table table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-comparison-table th,
+.cauldron-comparison-table td {
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--cauldron-c-line);
+}
+.cauldron-comparison-table tbody tr:last-child > * {
+  border-bottom: none;
+}
+.cauldron-comparison-table tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+.cauldron-comparison-table thead th {
+  vertical-align: bottom;
+}
+.cauldron-comparison-table .ct-plan {
+  display: block;
+  font-size: var(--cauldron-size-2);
+  font-weight: 700;
+}
+.cauldron-comparison-table .ct-price {
+  display: block;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.cauldron-comparison-table .ct-badge {
+  display: block;
+  margin-bottom: var(--cauldron-space-1);
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* The pick is a tint across the whole column, not a bar down one side. */
+.cauldron-comparison-table .ct-pick {
+  background: color-mix(in srgb, var(--cauldron-c-primary) 16%, var(--cauldron-c-surface));
+}
+.cauldron-comparison-table .ct-no {
+  color: var(--cauldron-c-muted);
+}
+.cauldron-comparison-table .ct-yes {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cauldron-comparison-table .ct-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .cauldron-comparison-table {
+    padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+}`,
+  ),
 ];

@@ -161,6 +161,9 @@ const PIECE_PALETTE: Record<string, string> = {
   'stat-band': 'forest',
   'editorial-hero': 'terracotta',
   'pricing-ticket': 'olive',
+  'pull-quote': 'magenta',
+  'faq-list': 'forest',
+  'comparison-table': 'teal',
 };
 
 export function demoDirectionFor(pieceId: string): DesignDirection {

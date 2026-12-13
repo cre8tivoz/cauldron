@@ -6118,6 +6118,49 @@ await (async () => {
       assert.doesNotMatch(bento.styles, /span 2/, 'no spans that add a row');
     });
 
+    test('#111 #112 #116 quote, FAQ and table pieces use the real HTML for the job', () => {
+      const get = (id) => EXTENDED_LIBRARY.find((p) => p.id === id);
+      const quote = get('pull-quote');
+      const faq = get('faq-list');
+      const table = get('comparison-table');
+      for (const piece of [quote, faq, table]) {
+        assert.ok(piece, 'piece exists');
+        assert.equal(piece.category, 'Sections');
+        assert.equal(piece.needsScript, false, `${piece.id} needs no script`);
+        assert.doesNotMatch(
+          piece.markup,
+          /href="#"/,
+          `${piece.id}: no dead links`,
+        );
+      }
+      // Quote: a figure with the words in a blockquote and the person in a figcaption.
+      assert.match(quote.markup, /<figure[\s\S]*<blockquote[\s\S]*<figcaption/);
+      assert.match(quote.markup, /class="pq-mark" aria-hidden="true"/);
+      // FAQ: native disclosure, the browser triangle hidden, a drawn icon, its own focus ring.
+      assert.equal(faq.markup.match(/<details/g).length, 4);
+      assert.equal(faq.markup.match(/<summary>/g).length, 4);
+      assert.match(faq.styles, /summary \{[^}]*list-style: none/);
+      assert.match(
+        faq.styles,
+        /summary::-webkit-details-marker \{\s*display: none;/,
+      );
+      assert.match(faq.styles, /summary:focus-visible \{/);
+      assert.match(faq.styles, /prefers-reduced-motion: reduce/);
+      // Table: caption, column and row headers, and a focusable named scroll region.
+      assert.match(table.markup, /<caption/);
+      assert.equal(table.markup.match(/scope="col"/g).length, 3);
+      assert.equal(table.markup.match(/scope="row"/g).length, 4);
+      assert.match(
+        table.markup,
+        /class="ct-scroll" role="region" aria-label="[^"]+" tabindex="0"/,
+      );
+      assert.match(table.styles, /\.ct-scroll \{[^}]*overflow-x: auto/);
+      assert.match(table.styles, /\.ct-scroll:focus-visible \{/);
+      // Yes is drawn, so it's also said in words for screen readers; no is written out.
+      assert.equal(table.markup.match(/class="ct-sr">Included</g).length, 2);
+      assert.match(table.markup, /class="ct-no">Not included</);
+    });
+
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
       const ids = new Set(EXTENDED_LIBRARY.map((p) => p.id));
       assert.equal(ids.size, EXTENDED_LIBRARY.length, 'piece ids are unique');
