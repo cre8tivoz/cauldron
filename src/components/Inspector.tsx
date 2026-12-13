@@ -275,6 +275,7 @@ export function Inspector({
                           <ToggleGroupItem
                             key={layer.id}
                             value={layer.id}
+                            className="h-[26px] text-[11px] font-semibold"
                             title={
                               layer.mediaQuery
                                 ? `Edit styles inside @media ${layer.mediaQuery}`

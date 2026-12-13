@@ -215,7 +215,7 @@ export function PreviewStage({
                 aria-label="New page"
                 aria-expanded={makingPage}
                 title="Create a new page"
-                className="aria-expanded:border-accent-border aria-expanded:bg-accent-soft aria-expanded:text-violet"
+                className="aria-expanded:border-accent-border aria-expanded:bg-violet-soft aria-expanded:text-violet"
                 onClick={() => setMakingPage((open) => !open)}
               >
                 <Plus size={13} />

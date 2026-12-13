@@ -10730,6 +10730,45 @@ test('#128 async test failures are reported by name and counted', () => {
   assert.ok(exitAt > awaitAt, 'awaited before the exit code is set');
 });
 
+test('#120 colour utilities in app chrome name a colour the theme defines', () => {
+  // A Tailwind class for a colour the theme doesn't define compiles to nothing,
+  // silently: `bg-accent-soft` left selected items with no fill. The theme's
+  // colours are the `--color-*` names in src/design/tailwind.css.
+  const theme = fs.readFileSync(
+    path.join(repoRoot, 'src/design/tailwind.css'),
+    'utf8',
+  );
+  const colours = new Set(
+    [...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]),
+  );
+  const builtIn = /^(transparent|current|inherit|white|black)$/;
+  // Classes index.css defines itself (`.outline-row`) aren't utilities.
+  const legacy = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const dir = path.join(repoRoot, 'src/components');
+  const unknown = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const m of text.matchAll(
+      /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|outline|fill|stroke)-((?:[a-z]+-)*[a-z]+)(?:\/\d+)?(?=[\s`'"}])/g,
+    )) {
+      const name = m[1];
+      if (colours.has(name) || builtIn.test(name)) continue;
+      const bare = m[0].replace(/^(?:[\w-]+:)+/, '');
+      if (legacy.includes(`.${bare}`)) continue;
+      // Non-colour utilities that share the prefixes.
+      if (
+        /^(xs|sm|base|lg|xl|left|right|center|justify|start|end|none|solid|dashed|dotted|double|hidden|collapse|separate|offset|inset|clip|wrap|nowrap|balance|pretty|ellipsis|y|x|t|b|l|r|s|e|fixed|local|scroll|cover|contain|auto|top|bottom|repeat|no-repeat|origin|transparent)$/.test(
+          name,
+        ) ||
+        /^\d/.test(name)
+      )
+        continue;
+      unknown.push(`${file}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(unknown, [], 'every colour utility names a theme colour');
+});
+
 test('#120 PageOutline uses the shared Button and lucide icons, with no inline pixel styles', () => {
   const src = fs.readFileSync(
     path.join(repoRoot, 'src/components/PageOutline.tsx'),

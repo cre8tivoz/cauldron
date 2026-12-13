@@ -317,7 +317,7 @@ export function SeoPanel({
                         aria-current={active ? 'true' : undefined}
                         className={`h-auto w-full flex-col items-stretch gap-1 whitespace-normal px-2 py-2 text-left ${
                           active
-                            ? 'border-violet bg-accent-soft hover:bg-accent-soft'
+                            ? 'border-violet bg-violet-soft hover:bg-violet-soft'
                             : ''
                         }`}
                         onClick={() => void openEntry(item.file)}
@@ -364,7 +364,7 @@ export function SeoPanel({
                         aria-current={active ? 'true' : undefined}
                         className={`h-auto w-full flex-col items-stretch gap-1 whitespace-normal px-2 py-2 text-left ${
                           active
-                            ? 'border-violet bg-accent-soft hover:bg-accent-soft'
+                            ? 'border-violet bg-violet-soft hover:bg-violet-soft'
                             : ''
                         }`}
                         onClick={() => void openEntry(item.file)}

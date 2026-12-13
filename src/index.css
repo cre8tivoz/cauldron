@@ -3776,7 +3776,15 @@
     text-overflow: ellipsis;
   }
 
+  /* The name gives way first, with an ellipsis; the #anchor chip stays whole. */
+  .outline-row-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .outline-row-anchor {
+    flex: none;
     color: var(--accent);
     font-family: monospace;
     font-size: 10px;
@@ -3793,9 +3801,10 @@
 
   .outline-row-actions {
     display: flex;
+    flex: none;
     align-items: center;
     gap: var(--space-1);
-    margin-left: var(--space-4);
+    margin-left: var(--space-2);
   }
 
   .outline-insert-box {

@@ -3,6 +3,7 @@ import {
   ChevronUp,
   Copy,
   GripVertical,
+  Hash,
   Plus,
   Undo2,
   X,
@@ -495,11 +496,12 @@ export function PageOutline({
           type="button"
           variant="ghost"
           size="sm"
+          className="h-5 rounded-full border border-dashed border-hairline px-2.5 text-[10px] font-normal text-muted"
           onClick={() => setInsertingAtIndex(slotIndex)}
           aria-label={insertLabel}
           title="Add section here"
         >
-          <Plus size={14} />
+          <Plus size={12} />
           <span>Add section here</span>
         </Button>
       </div>
@@ -590,7 +592,7 @@ export function PageOutline({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      className="outline-drag-handle"
+                      className="outline-drag-handle size-5"
                       aria-label={`Drag to reorder ${sec.name}`}
                       title="Drag to reorder section"
                       disabled={loading || sections.length < 2}
@@ -599,11 +601,11 @@ export function PageOutline({
                       onPointerUp={onDragHandleUp}
                       onPointerCancel={onDragHandleCancel}
                     >
-                      <GripVertical size={14} />
+                      <GripVertical size={12} />
                     </Button>
                     <div className="outline-row-text">
                       <div className="outline-row-title">
-                        <span>{sec.name}</span>
+                        <span className="outline-row-name">{sec.name}</span>
                         {sec.anchorId && (
                           <span className="outline-row-anchor">
                             #{sec.anchorId}
@@ -623,34 +625,37 @@ export function PageOutline({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className="size-5"
                       title="Move up"
                       aria-label={`Move ${sec.name} up`}
                       disabled={idx === 0 || loading}
                       onClick={() => void move(idx, idx - 1)}
                     >
-                      <ChevronUp size={14} />
+                      <ChevronUp size={12} />
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className="size-5"
                       title="Move down"
                       aria-label={`Move ${sec.name} down`}
                       disabled={idx === sections.length - 1 || loading}
                       onClick={() => void move(idx, idx + 1)}
                     >
-                      <ChevronDown size={14} />
+                      <ChevronDown size={12} />
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className="size-5"
                       title="Duplicate section"
                       aria-label={`Duplicate ${sec.name}`}
                       disabled={loading}
                       onClick={() => void duplicate(idx)}
                     >
-                      <Copy size={14} />
+                      <Copy size={12} />
                     </Button>
                     <Button
                       ref={(node) => {
@@ -659,6 +664,7 @@ export function PageOutline({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className="size-5"
                       title="Set anchor tag"
                       aria-label={`Set anchor for ${sec.name}`}
                       aria-expanded={isEditingAnchor}
@@ -667,18 +673,19 @@ export function PageOutline({
                         setAnchorValue(sec.anchorId ?? '');
                       }}
                     >
-                      <span aria-hidden="true">#</span>
+                      <Hash size={12} />
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
+                      className="size-5"
                       title="Delete section"
                       aria-label={`Delete ${sec.name}`}
                       disabled={loading}
                       onClick={() => void remove(idx)}
                     >
-                      <X size={14} />
+                      <X size={12} />
                     </Button>
                   </div>
                 </div>

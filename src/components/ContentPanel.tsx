@@ -374,7 +374,7 @@ export function ContentPanel({
                         aria-current={isSelected ? 'true' : undefined}
                         className={`h-9 w-full justify-start px-3 text-left ${
                           isSelected
-                            ? 'border-violet bg-accent-soft font-semibold text-violet hover:bg-accent-soft'
+                            ? 'border-violet bg-violet-soft font-semibold text-violet hover:bg-violet-soft'
                             : ''
                         }`}
                         onClick={() => void open(item.file)}
@@ -407,6 +407,7 @@ export function ContentPanel({
                 <Toggle
                   type="button"
                   variant="outline"
+                  className="h-8 px-3.5"
                   pressed={asText === null}
                   onPressedChange={() => setAsText(null)}
                 >
@@ -415,6 +416,7 @@ export function ContentPanel({
                 <Toggle
                   type="button"
                   variant="outline"
+                  className="h-8 px-3.5"
                   pressed={asText !== null}
                   onPressedChange={() => setAsText(entry.text)}
                 >
