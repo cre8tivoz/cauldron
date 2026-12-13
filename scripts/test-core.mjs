@@ -4384,6 +4384,69 @@ test('WDL-191 & WDL-197: PageOutline inserts token-based library pieces and Libr
   assert.equal(librarySrc.includes('renderStageVisual'), false);
 });
 
+test('inserting a piece next to an older copy adds only the missing shared parts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-shared-parts-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
+  const pageFile = path.join(dir, 'src/pages/index.astro');
+  // An Editorial Hero inserted before the shared parts: its own CSS, no .c-btn.
+  const legacy =
+    '---\n---\n<main>\n  <section class="cauldron-editorial-hero"><a class="eh-primary" href="/work/">Work</a></section>\n</main>\n\n<style>\n.cauldron-editorial-hero.cauldron-editorial-hero .eh-primary { padding: 13px 26px; }\n</style>\n';
+  fs.writeFileSync(pageFile, legacy);
+  const once = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'editorial-hero' },
+    hashOf(legacy),
+  );
+  assert.equal(once.ok, true);
+  const first = fs.readFileSync(pageFile, 'utf8');
+  assert.ok(
+    first.includes('.eh-primary { padding: 13px 26px; }'),
+    'owner CSS kept',
+  );
+  assert.equal(
+    first.split(
+      '.cauldron-editorial-hero.cauldron-editorial-hero .c-btn-primary:hover {',
+    ).length - 1,
+    1,
+    'the shared button rules are added once',
+  );
+  // The piece's full stylesheet is not appended a second time.
+  assert.equal(first.includes('.eh-figure'), false);
+  const twice = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'editorial-hero' },
+    hashOf(first),
+  );
+  assert.equal(twice.ok, true);
+  assert.equal(
+    fs
+      .readFileSync(pageFile, 'utf8')
+      .split(
+        '.cauldron-editorial-hero.cauldron-editorial-hero .c-btn-primary:hover {',
+      ).length - 1,
+    1,
+    'and never duplicated',
+  );
+});
+
+test('the primary button hover takes its direction from the label, not a lightness guess', () => {
+  const src = fs.readFileSync(
+    path.join(process.cwd(), 'src/main/library-primitives.ts'),
+    'utf8',
+  );
+  assert.match(
+    src,
+    /--btn-away: oklch\(from var\(--btn-text, var\(--on-primary\)\) calc\(1 - l\) 0 0\)/,
+  );
+  assert.equal(src.includes('--off-primary'), false);
+});
+
 test('WDL-188: curated stock photos download in main with MIME extensions and safe collision handling', () => {
   assert.equal(extensionForImageMime('image/jpeg; charset=utf-8'), '.jpg');
   assert.equal(extensionForImageMime('image/png'), '.png');

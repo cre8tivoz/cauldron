@@ -59,10 +59,13 @@ ${p} .c-btn-primary {
   border-color: var(--btn-fill, var(--cauldron-c-primary));
   color: var(--btn-text, var(--on-primary));
 }
-/* Hover moves the fill away from the label colour, so the label never loses contrast. */
+/* Hover moves the fill away from the label: towards the label's opposite
+   lightness (black text pushes the fill lighter, white text darker), so the
+   label only ever gains contrast. */
 ${p} .c-btn-primary:hover {
-  background: var(--btn-hover, color-mix(in oklab, var(--btn-fill, var(--cauldron-c-primary)) 84%, var(--off-primary)));
-  border-color: var(--btn-hover, color-mix(in oklab, var(--btn-fill, var(--cauldron-c-primary)) 84%, var(--off-primary)));
+  --btn-away: oklch(from var(--btn-text, var(--on-primary)) calc(1 - l) 0 0);
+  background: var(--btn-hover, color-mix(in oklab, var(--btn-fill, var(--cauldron-c-primary)) 84%, var(--btn-away)));
+  border-color: var(--btn-hover, color-mix(in oklab, var(--btn-fill, var(--cauldron-c-primary)) 84%, var(--btn-away)));
 }
 ${p} .c-btn-secondary {
   background: transparent;

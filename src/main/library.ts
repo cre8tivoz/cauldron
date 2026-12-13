@@ -43,8 +43,7 @@ function piece(
   const common = `
 .cauldron-${id} { font-family: var(--cauldron-font-body); font-size: var(--cauldron-size-3);
   /* Text that reads on the site's own primary: exact when the tokens provide it. */
-  --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));
-  --off-primary: oklch(from var(--cauldron-c-primary) clamp(0, (l - 0.58) * 1000, 1) 0 0); }
+  --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));  }
 .cauldron-${id}, .cauldron-${id} * { border-radius: var(--cauldron-radius-0); }
 .cauldron-${id} p, .cauldron-${id} label, .cauldron-${id} input, .cauldron-${id} button { font-family: var(--cauldron-font-body); }
 .cauldron-${id} input:hover { border-color: var(--cauldron-c-primary); }
@@ -554,6 +553,8 @@ export function inlineLibraryPiece(pieceId: string): {
   name: string;
   sectionHtml: string;
   styleCss: string;
+  /** Just the shared parts, for a page that already has an older copy's CSS. */
+  sharedCss: string;
   markerClass: string;
 } | null {
   const found = [...LIBRARY, ...EXTENDED_LIBRARY].find(
@@ -575,6 +576,10 @@ export function inlineLibraryPiece(pieceId: string): {
     name: found.name,
     sectionHtml: `<section class="cauldron-${found.id}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
+    sharedCss: sharedParts(found.id)
+      .split(`.cauldron-${found.id}`)
+      .join(doubled)
+      .trim(),
     markerClass: `cauldron-${found.id}`,
   };
 }
