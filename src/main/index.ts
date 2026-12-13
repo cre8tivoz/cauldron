@@ -692,6 +692,12 @@ let keyStoreInstance: KeyStore | null = null;
  * always starts a fresh conversation.
  */
 const keyHistory = new Map<string, ModelMessage[]>();
+/** Bumped on every clear, so a run that started before it can't write back. */
+let keyHistoryGeneration = 0;
+function clearKeyHistory(): void {
+  keyHistory.clear();
+  keyHistoryGeneration += 1;
+}
 function keyStore(): KeyStore {
   keyStoreInstance ??= new KeyStore(path.join(app.getPath('userData'), 'ai'), {
     isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
@@ -715,10 +721,15 @@ type KeyModel =
       model: ReturnType<typeof createModel>;
       label: string;
       provider: AiProvider;
+      /** `keyHistoryGeneration` when the key was read. */
+      generation: number;
     }
   | { ok: false; problem: string };
 
 async function keyModel(): Promise<KeyModel> {
+  // Taken before reading the key: a key or settings change after this point
+  // makes the run's history stale, even if the old key was already read.
+  const generation = keyHistoryGeneration;
   const store = keyStore();
   const settings = store.settings();
   const label = AI_PROVIDER_LABELS[settings.provider];
@@ -733,6 +744,7 @@ async function keyModel(): Promise<KeyModel> {
     model: createModel(settings, key, { baseURL: testAiBaseUrl() }),
     label,
     provider: settings.provider,
+    generation,
   };
 }
 
@@ -1696,8 +1708,11 @@ function sendAgent(
           call: callKeyTool,
           history:
             keyHistory.get(keyHistoryKey(site.root, keyed.provider)) ?? [],
-          onComplete: (messages) =>
-            keyHistory.set(keyHistoryKey(site.root, keyed.provider), messages),
+          onComplete: (messages) => {
+            // Key, provider or model changed mid-run: keep the clear.
+            if (keyed.generation !== keyHistoryGeneration) return;
+            keyHistory.set(keyHistoryKey(site.root, keyed.provider), messages);
+          },
           onEvent,
         })
       : runAgent({
@@ -2773,7 +2788,7 @@ function registerIpc(): void {
       keyStore().setSettings({ provider: value.provider, model: value.model });
       const after = keyStore().settings();
       if (before.provider !== after.provider || before.model !== after.model)
-        keyHistory.clear();
+        clearKeyHistory();
       return { ok: true, status: await keyStore().status() };
     } catch (error) {
       return keyProblem(error);
@@ -2784,7 +2799,7 @@ function registerIpc(): void {
     async (_event, provider: unknown, key: unknown) => {
       try {
         await keyStore().saveKey(provider, key);
-        keyHistory.clear();
+        clearKeyHistory();
         return { ok: true, status: await keyStore().status() };
       } catch (error) {
         return keyProblem(error);
@@ -2794,7 +2809,7 @@ function registerIpc(): void {
   handle('cauldron:ai-key-remove', async (_event, provider: unknown) => {
     if (isAiProvider(provider)) {
       keyStore().removeKey(provider as AiProvider);
-      keyHistory.clear();
+      clearKeyHistory();
     }
     return { ok: true, status: await keyStore().status() };
   });

@@ -6959,8 +6959,30 @@ test('key agent history is never replayed to a different provider', () => {
   ]) {
     const start = mainSrc.indexOf(`'${channel}'`);
     const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
-    assert.match(body, /keyHistory\.clear\(\)/, `${channel} clears history`);
+    assert.match(body, /clearKeyHistory\(\)/, `${channel} clears history`);
   }
+  // A run that read its key before a clear can't write the old history back.
+  const clearFn = mainSrc.slice(
+    mainSrc.indexOf('function clearKeyHistory'),
+    mainSrc.indexOf('function keyStore'),
+  );
+  assert.match(clearFn, /keyHistory\.clear\(\)/);
+  assert.match(clearFn, /keyHistoryGeneration \+= 1/);
+  const keyModelFn = mainSrc.slice(
+    mainSrc.indexOf('async function keyModel'),
+    mainSrc.indexOf('async function callKeyTool'),
+  );
+  assert.ok(
+    keyModelFn.indexOf('const generation = keyHistoryGeneration') <
+      keyModelFn.indexOf('readKey('),
+    'the generation is taken before the key is read',
+  );
+  const onComplete = mainSrc.slice(mainSrc.indexOf('onComplete: (messages)'));
+  assert.ok(
+    onComplete.indexOf('keyed.generation !== keyHistoryGeneration') <
+      onComplete.indexOf('keyHistory.set('),
+    'stale runs return before writing history',
+  );
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {
