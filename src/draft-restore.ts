@@ -114,6 +114,20 @@ export function mergeDraftsList<T extends { key: string }>(
   return [...byKey.values()];
 }
 
+/**
+ * True when a draft request still belongs to the open project. A request made
+ * for one project must never touch another project's drafts after a switch.
+ * Requests that name no project keep the old behaviour (the open project).
+ */
+export function draftRequestMatchesSite(
+  activeRoot: string | null,
+  requestedRoot?: string | null,
+): boolean {
+  if (activeRoot === null) return false;
+  if (requestedRoot === undefined) return true;
+  return requestedRoot === activeRoot;
+}
+
 /** Removes only drafts whose `key` is in `keys`, preserving all others. */
 export function removeDraftKeys<T extends { key: string }>(
   existing: ReadonlyArray<T>,

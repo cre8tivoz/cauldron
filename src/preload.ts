@@ -351,8 +351,9 @@ const api = {
     invoke<boolean>('cauldron:save-drafts', drafts),
   mergeDrafts: (drafts: CauldronDraft[]) =>
     invoke<boolean>('cauldron:merge-drafts', drafts),
-  removeDrafts: (keys: string[]) =>
-    invoke<boolean>('cauldron:remove-drafts', keys),
+  /** `root` pins the removal to that project; main refuses it after a switch. */
+  removeDrafts: (keys: string[], root?: string) =>
+    invoke<boolean>('cauldron:remove-drafts', keys, root),
   discardDrafts: () => invoke<boolean>('cauldron:discard-drafts'),
   restoreDraft: (draft: CauldronDraft) =>
     invoke<{ ok: boolean; problem?: string }>('cauldron:restore-draft', draft),

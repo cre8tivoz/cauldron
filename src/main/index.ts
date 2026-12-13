@@ -142,6 +142,7 @@ import {
   mergeDraftsList,
   planBatchDraftRestores,
   removeDraftKeys,
+  draftRequestMatchesSite,
 } from '../draft-restore';
 import { hashOf, isInside, readFile, writeFileAtomic } from './files';
 import {
@@ -2114,8 +2115,14 @@ function registerIpc(): void {
     return true;
   });
 
-  handle('cauldron:remove-drafts', (_event, keys: string[]) => {
+  handle('cauldron:remove-drafts', (_event, keys: string[], root?: string) => {
     if (!state.site) return false;
+    if (!draftRequestMatchesSite(state.site.root, root)) {
+      console.warn(
+        'Draft removal skipped: it was asked for a project that is no longer open.',
+      );
+      return false;
+    }
     const existing = storedDrafts(state.site.root);
     const next = removeDraftKeys(existing, keys);
     if (next.length !== existing.length) {

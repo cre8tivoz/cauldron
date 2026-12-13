@@ -23,7 +23,9 @@ type Props = {
   /** Incremented when drafts are restored or discarded externally so the form reloads from disk. */
   draftResetVersion?: number;
   /** Ref populated with an action that awaits pending writes and removes drafts for the open entry. */
-  discardDraftsRef?: RefObject<(() => Promise<ContentDiscardResult>) | null>;
+  discardDraftsRef?: RefObject<
+    ((root: string) => Promise<ContentDiscardResult>) | null
+  >;
 };
 
 /**
@@ -170,7 +172,7 @@ export function ContentPanel({
 
   useEffect(() => {
     if (!discardDraftsRef) return;
-    discardDraftsRef.current = async () => {
+    discardDraftsRef.current = async (root: string) => {
       await Promise.allSettled(pendingDraftWritesRef.current);
       if (!openFile || !entry) return { ok: true, keys: [] };
       const prefix = `content:${openFile}:`;
@@ -189,7 +191,7 @@ export function ContentPanel({
       const targetKeys = [...keys];
       if (targetKeys.length === 0) return { ok: true, keys: [] };
       try {
-        const removed = await window.cauldron.removeDrafts(targetKeys);
+        const removed = await window.cauldron.removeDrafts(targetKeys, root);
         if (!removed) {
           return {
             ok: false,
