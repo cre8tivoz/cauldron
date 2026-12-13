@@ -838,6 +838,34 @@ try {
         2,
         'both tags use the bound name',
       );
+
+      // A side-effect import above it (the tokens stylesheet Cauldron itself
+      // adds) must not hide the component's import on the next line (review).
+      fs.mkdirSync(path.join(bindRoot, 'cauldron'), { recursive: true });
+      fs.writeFileSync(path.join(bindRoot, 'cauldron/tokens.css'), ':root{}\n');
+      const tokened = path.join(pages, 'tokened.astro');
+      fs.writeFileSync(tokened, '<main>Tokened</main>\n');
+      for (let i = 0; i < 2; i += 1)
+        assert.equal(
+          addPiece(bindRoot, {
+            pieceId: 'editorial-intro',
+            page: '/tokened/',
+            mode: 'add',
+          }).ok,
+          true,
+        );
+      const tokenedText = fs.readFileSync(tokened, 'utf8');
+      assert.match(tokenedText, /import ['"][^'"]*cauldron\/tokens\.css['"]/);
+      assert.equal(
+        (tokenedText.match(/^import Editorialintro\d* from /gm) ?? []).length,
+        1,
+        'one component import after a side-effect import',
+      );
+      assert.equal(
+        (tokenedText.match(/<Editorialintro \/>/g) ?? []).length,
+        2,
+        'both placements use the one bound name',
+      );
     } finally {
       fs.rmSync(bindRoot, { recursive: true, force: true });
     }

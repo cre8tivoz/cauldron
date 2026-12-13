@@ -508,8 +508,10 @@ export function importBindings(text: string): ImportBinding[] {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!frontmatter) return [];
   const bindings: ImportBinding[] = [];
+  // The clause can't contain a quote or `;`, so a side-effect import
+  // (`import './tokens.css';`) never swallows the declaration after it.
   const declaration =
-    /^[ \t]*import\s+(?:type\s+)?([\s\S]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
+    /^[ \t]*import\s+(?:type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
   for (const match of frontmatter[1].matchAll(declaration)) {
     const clause = match[1].trim();
     const specifier = match[3];
