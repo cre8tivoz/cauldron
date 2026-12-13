@@ -903,11 +903,64 @@ try {
         }).ok,
         true,
       );
-      assert.match(
-        fs.readFileSync(commented, 'utf8'),
-        /^import Editorialintro from '\.\.\/components\/Editorialintro\.astro';$/m,
+      // The fixture's template literal already holds that exact line once, so
+      // a live import means a second one (review).
+      assert.equal(
+        (
+          fs
+            .readFileSync(commented, 'utf8')
+            .match(
+              /^import Editorialintro from '\.\.\/components\/Editorialintro\.astro';$/gm,
+            ) ?? []
+        ).length,
+        2,
         'a live import is added when the only ones are in a comment or a string',
       );
+
+      // A regex literal holding `/*` is not a comment opener (review).
+      const regexPage = path.join(pages, 'regex.astro');
+      fs.writeFileSync(
+        regexPage,
+        "---\nconst pattern = /[/*]/;\nimport Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Regex</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/regex/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      assert.equal(
+        (
+          fs
+            .readFileSync(regexPage, 'utf8')
+            .match(/^import Editorialintro\d* from /gm) ?? []
+        ).length,
+        1,
+        'the import after a regex literal is still recognised',
+      );
+
+      // A type-only import of the same file can't render it: take a fresh name.
+      const typed = path.join(pages, 'typed.astro');
+      fs.writeFileSync(
+        typed,
+        "---\nimport type Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Typed</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/typed/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const typedText = fs.readFileSync(typed, 'utf8');
+      assert.match(
+        typedText,
+        /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+      );
+      assert.match(typedText, /<Editorialintro2 \/>/);
     } finally {
       fs.rmSync(bindRoot, { recursive: true, force: true });
     }
@@ -7559,6 +7612,38 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
   );
   assert.equal(later.size, 0, 'a newer clear is not undone');
   assert.equal(laterGen, 2);
+
+  // A clear that lands before the save's own clear (a model change while the
+  // key is still being validated) must not be undone either (review).
+  const early = new Map([[key, messages]]);
+  let earlyGen = 0;
+  const earlyClear = () => {
+    early.clear();
+    earlyGen += 1;
+  };
+  const slow = {
+    saveKey: async (_provider, _key, { beforeWrite }) => {
+      earlyClear(); // the model change, during validation
+      beforeWrite();
+      throw new Error('keychain locked');
+    },
+  };
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      slow,
+      'openrouter',
+      SECRET,
+      early,
+      earlyClear,
+      () => earlyGen,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(
+    early.size,
+    0,
+    'history cleared before the save began clearing stays cleared',
+  );
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {

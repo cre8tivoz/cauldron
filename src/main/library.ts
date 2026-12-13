@@ -502,7 +502,12 @@ function isSamePieceFile(existingText: string, item: LibraryPiece): boolean {
  * Every name an import in the page's frontmatter binds, and the module it comes
  * from: default, namespace, named and `{ Y as X }` forms alike.
  */
-export type ImportBinding = { identifier: string; specifier: string };
+export type ImportBinding = {
+  identifier: string;
+  specifier: string;
+  /** `import type …` or `{ type X }`: erased at runtime, so it can't render. */
+  typeOnly?: boolean;
+};
 
 /**
  * Frontmatter with comments blanked and template-literal text blanked, so only
@@ -511,6 +516,11 @@ export type ImportBinding = { identifier: string; specifier: string };
 function liveCode(code: string): string {
   let out = '';
   let quote: string | null = null;
+  // The last significant character outside strings and comments: a `/` after
+  // one of these starts a regex literal (`= /[/*]/`), not a comment or division.
+  let last = '';
+  const regexCanStart = (ch: string) =>
+    ch === '' || '(,=:[!&|?{};+-*%<>~^'.includes(ch);
   for (let i = 0; i < code.length; i += 1) {
     const c = code[i];
     const next = code[i + 1];
@@ -521,12 +531,31 @@ function liveCode(code: string): string {
       } else if (c === quote) {
         quote = null;
         out += c;
+        last = c;
       } else out += quote === '`' && c !== '\n' ? ' ' : c;
       continue;
     }
     if (c === '"' || c === "'" || c === '`') {
       quote = c;
       out += c;
+    } else if (
+      c === '/' &&
+      next !== '/' &&
+      next !== '*' &&
+      regexCanStart(last)
+    ) {
+      // Copy the regex literal through, classes and escapes included.
+      let j = i + 1;
+      let inClass = false;
+      for (; j < code.length && code[j] !== '\n'; j += 1) {
+        if (code[j] === '\\') j += 1;
+        else if (code[j] === '[') inClass = true;
+        else if (code[j] === ']') inClass = false;
+        else if (code[j] === '/' && !inClass) break;
+      }
+      out += code.slice(i, j + 1).replace(/[^\n]/g, ' ');
+      i = j;
+      last = '/';
     } else if (c === '/' && next === '/') {
       while (i < code.length && code[i] !== '\n') i += 1;
       out += '\n';
@@ -535,7 +564,10 @@ function liveCode(code: string): string {
       const stop = end < 0 ? code.length : end + 2;
       out += code.slice(i, stop).replace(/[^\n]/g, ' ');
       i = stop - 1;
-    } else out += c;
+    } else {
+      out += c;
+      if (!/\s/.test(c)) last = c;
+    }
   }
   return out;
 }
@@ -548,19 +580,21 @@ export function importBindings(text: string): ImportBinding[] {
   // quote or `;`, so a side-effect import (`import './tokens.css';`) never
   // swallows the declaration after it.
   const declaration =
-    /(?:^|(?<=;))[ \t]*import\s+(?:type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
+    /(?:^|(?<=;))[ \t]*import\s+(type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\3\s*;?/gm;
   for (const match of liveCode(frontmatter[1]).matchAll(declaration)) {
-    const clause = match[1].trim();
-    const specifier = match[3];
+    const wholeType = Boolean(match[1]);
+    const clause = match[2].trim();
+    const specifier = match[4];
     const named = /\{([^}]*)\}/.exec(clause);
     if (named) {
       for (const part of named[1].split(',')) {
+        const typeOnly = wholeType || /^\s*type\s+/.test(part);
         const piece = part.trim().replace(/^type\s+/, '');
         if (!piece) continue;
         const alias = /\bas\s+([A-Za-z_$][\w$]*)\s*$/.exec(piece);
         const name = (alias?.[1] ?? piece).trim();
         if (/^[A-Za-z_$][\w$]*$/.test(name))
-          bindings.push({ identifier: name, specifier });
+          bindings.push({ identifier: name, specifier, typeOnly });
       }
     }
     const rest = clause
@@ -568,11 +602,16 @@ export function importBindings(text: string): ImportBinding[] {
       .replace(/,\s*$/, '')
       .trim();
     const namespace = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(rest);
-    if (namespace) bindings.push({ identifier: namespace[1], specifier });
+    if (namespace)
+      bindings.push({
+        identifier: namespace[1],
+        specifier,
+        typeOnly: wholeType,
+      });
     else {
       const fallback = rest.split(',')[0].trim();
       if (/^[A-Za-z_$][\w$]*$/.test(fallback))
-        bindings.push({ identifier: fallback, specifier });
+        bindings.push({ identifier: fallback, specifier, typeOnly: wholeType });
     }
   }
   return bindings;
@@ -597,7 +636,13 @@ export function bindComponentName(
         identifier,
         importLine: `import ${identifier} from '${componentImport}';\n`,
       };
-    if (bound.every((item) => item.specifier === componentImport))
+    // Reuse only a value import of this same file; a type-only import of it is
+    // erased at runtime, so the name is taken but can't render the piece.
+    if (
+      bound.every(
+        (item) => item.specifier === componentImport && !item.typeOnly,
+      )
+    )
       return { identifier, importLine: null };
   }
 }
