@@ -965,8 +965,10 @@ export function insertPageSection(
     : false;
   // A copy inserted before the shared parts existed carries its own CSS but no
   // .c-btn / .c-kicker rules, which the current markup relies on.
+  // Either form: a current copy's own `.c-btn` rules, or parts added before.
   const hasSharedParts = pieceStyle
-    ? text.includes(`.${pieceStyle.markerClass} .c-btn {`)
+    ? text.includes(`.${pieceStyle.markerClass} .c-btn {`) ||
+      text.includes(`.${pieceStyle.markerClass} :where(.c-btn) {`)
     : false;
   const blocks = findSectionBlocks(text);
 

@@ -4409,7 +4409,7 @@ test('inserting a piece next to an older copy adds only the missing shared parts
   );
   assert.equal(
     first.split(
-      '.cauldron-editorial-hero.cauldron-editorial-hero .c-btn-primary:hover {',
+      '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
     ).length - 1,
     1,
     'the shared button rules are added once',
@@ -4428,11 +4428,27 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     fs
       .readFileSync(pageFile, 'utf8')
       .split(
-        '.cauldron-editorial-hero.cauldron-editorial-hero .c-btn-primary:hover {',
+        '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
       ).length - 1,
     1,
     'and never duplicated',
   );
+});
+
+test('shared parts appended next to an older copy never outrank its own CSS', async () => {
+  const { inlineLibraryPiece } = await import('../src/main/library.ts');
+  const shared = inlineLibraryPiece('glow-cta').sharedCss;
+  // Every part selector is wrapped in :where(), so the older copy's
+  // .gc-kicker colour (and any owner edit) keeps winning.
+  const parts = [
+    ...shared.matchAll(/\.cauldron-glow-cta\.cauldron-glow-cta ([^{,]+)/g),
+  ].map((m) => m[1].trim());
+  assert.ok(parts.length >= 10);
+  for (const part of parts)
+    assert.match(part, /^:where\(\.c-[\w-]+[^)]*\)/, part);
+  assert.match(shared, /:where\(\.c-kicker\)/);
+  assert.match(shared, /:where\(\.c-btn-primary:hover\)/);
+  assert.match(shared, /:where\(\.c-btn\[aria-disabled="true"\]\)/);
 });
 
 test('the primary button hover takes its direction from the label, not a lightness guess', () => {

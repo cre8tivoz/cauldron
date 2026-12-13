@@ -576,9 +576,13 @@ export function inlineLibraryPiece(pieceId: string): {
     name: found.name,
     sectionHtml: `<section class="cauldron-${found.id}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
+    // Appended after an older copy's own CSS, so the parts go in :where() to
+    // add nothing to specificity: the page's existing rules still win, and the
+    // parts only fill in what the older CSS never had.
     sharedCss: sharedParts(found.id)
       .split(`.cauldron-${found.id}`)
       .join(doubled)
+      .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
     markerClass: `cauldron-${found.id}`,
   };
