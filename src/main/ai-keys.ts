@@ -189,6 +189,31 @@ export class KeyStore {
   }
 }
 
+/**
+ * Saves a key, and only clears `history` for good once the key is on disk. The
+ * clear runs as `beforeWrite`, so a run that started on the old key cannot
+ * write its conversation back; if encrypting or writing the key then fails,
+ * the entries are put back. The generation bump stays either way.
+ */
+export async function saveKeyAndClearHistory<T>(
+  store: Pick<KeyStore, 'saveKey'>,
+  provider: unknown,
+  key: unknown,
+  history: Map<string, T>,
+  clear: () => void,
+): Promise<void> {
+  const snapshot = new Map(history);
+  try {
+    await store.saveKey(provider, key, { beforeWrite: clear });
+  } catch (error) {
+    for (const [name, messages] of snapshot) {
+      if (!history.has(name)) history.set(name, messages);
+    }
+    throw error;
+  }
+  clear();
+}
+
 function writeAtomic(file: string, data: string | Buffer): void {
   writeFileAtomic(file, data, { mode: 0o600 });
 }

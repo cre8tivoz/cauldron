@@ -89,6 +89,7 @@ import {
   KeyStoreError,
   isAiProvider,
   needsKey,
+  saveKeyAndClearHistory,
   type AiProvider,
 } from './ai-keys';
 import { createModel, keyHistoryKey, runKeyAgent, testModel } from './ai-agent';
@@ -2800,11 +2801,15 @@ function registerIpc(): void {
       try {
         // Clear before and after the write: a send made while the new key is
         // being encrypted starts fresh, and so does one that read the old key.
-        // A rejected key never reaches `beforeWrite`, so history is kept.
-        await keyStore().saveKey(provider, key, {
-          beforeWrite: clearKeyHistory,
-        });
-        clearKeyHistory();
+        // A rejected key never reaches `beforeWrite`, so history is kept; a
+        // valid key that then fails to encrypt or write puts it back (#130).
+        await saveKeyAndClearHistory(
+          keyStore(),
+          provider,
+          key,
+          keyHistory,
+          clearKeyHistory,
+        );
         return { ok: true, status: await keyStore().status() };
       } catch (error) {
         return keyProblem(error);

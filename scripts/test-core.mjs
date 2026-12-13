@@ -7242,11 +7242,7 @@ test('key agent history is never replayed to a different provider', () => {
     noKeychain: 0,
   });
   // A changed provider, model or key starts a fresh conversation.
-  for (const channel of [
-    'cauldron:ai-settings',
-    'cauldron:ai-key-save',
-    'cauldron:ai-key-remove',
-  ]) {
+  for (const channel of ['cauldron:ai-settings', 'cauldron:ai-key-remove']) {
     const start = mainSrc.indexOf(`'${channel}'`);
     const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
     assert.match(body, /clearKeyHistory\(\)/, `${channel} clears history`);
@@ -7285,12 +7281,79 @@ test('key agent history is never replayed to a different provider', () => {
   );
   const saveAt = mainSrc.indexOf("'cauldron:ai-key-save'");
   const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
-  ordered(
+  assert.match(
     saveBody,
-    'beforeWrite: clearKeyHistory',
-    'clearKeyHistory();',
-    'history is cleared before and after the new key is written',
+    /saveKeyAndClearHistory\(\s*keyStore\(\),\s*provider,\s*key,\s*keyHistory,\s*clearKeyHistory,?\s*\)/,
+    'a failed save puts the history back without dropping the generation bump',
   );
+});
+
+test('#130 a valid key that fails to save keeps the conversation', async () => {
+  const messages = [{ role: 'user', content: 'make the hero warmer' }];
+  const key = '/sites/a|openrouter';
+  const history = new Map([[key, messages]]);
+  let generation = 0;
+  const clear = () => {
+    history.clear();
+    generation += 1;
+  };
+
+  // Fails after the key is validated, while encrypting it.
+  const encryptDir = aiDir();
+  const failingEncrypt = new aiKeys.KeyStore(encryptDir, {
+    ...fakeKeychain(),
+    encrypt: async () => {
+      throw new Error('keychain locked');
+    },
+  });
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingEncrypt,
+      'openrouter',
+      SECRET,
+      history,
+      clear,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(history.get(key), messages, 'the conversation is still there');
+  assert.equal(generation, 1, 'the generation still bumps on failure');
+
+  // Fails after a successful encrypt, while writing the key file.
+  const writeDir = aiDir();
+  fs.writeFileSync(path.join(writeDir, 'keys'), 'not a directory');
+  const failingWrite = new aiKeys.KeyStore(writeDir, fakeKeychain());
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingWrite,
+      'openrouter',
+      SECRET,
+      history,
+      clear,
+    ),
+  );
+  assert.equal(history.get(key), messages, 'a write failure restores it too');
+  assert.equal(generation, 2);
+
+  // A rejected key never reaches the clear at all.
+  const rejected = new Map([[key, messages]]);
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingWrite,
+      'openrouter',
+      'two words',
+      rejected,
+      clear,
+    ),
+  );
+  assert.equal(rejected.size, 1);
+  assert.equal(generation, 2, 'an invalid key does not bump the generation');
+
+  // A successful save clears it before the write and again after it.
+  const ok = new aiKeys.KeyStore(aiDir(), fakeKeychain());
+  await aiKeys.saveKeyAndClearHistory(ok, 'openrouter', SECRET, history, clear);
+  assert.equal(history.size, 0, 'the new key starts a fresh conversation');
+  assert.equal(generation, 4);
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {
