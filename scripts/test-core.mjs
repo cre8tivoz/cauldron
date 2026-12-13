@@ -6868,6 +6868,30 @@ test('#67 a long tool-calling turn never wipes the key agent history', () => {
   }
 });
 
+test('key agent history is never replayed to a different provider', () => {
+  assert.notEqual(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/a', 'openai'),
+  );
+  assert.equal(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+  );
+  assert.notEqual(
+    aiAgent.keyHistoryKey('/sites/a', 'ollama'),
+    aiAgent.keyHistoryKey('/sites/b', 'ollama'),
+  );
+  const mainSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const uses = mainSrc.match(/keyHistory\.(get|set)\([^)]*\)?/g) ?? [];
+  assert.equal(uses.length, 2);
+  for (const use of uses) {
+    assert.match(use, /keyHistoryKey\(site\.root, keyed\.provider/);
+  }
+});
+
 test('WDL-243 nothing hands a saved key back to the renderer', () => {
   const preload = fs.readFileSync(
     path.join(repoRoot, 'src/preload.ts'),

@@ -91,7 +91,7 @@ import {
   needsKey,
   type AiProvider,
 } from './ai-keys';
-import { createModel, runKeyAgent, testModel } from './ai-agent';
+import { createModel, keyHistoryKey, runKeyAgent, testModel } from './ai-agent';
 import type { ModelMessage } from 'ai';
 import { readCollections, readEntry, saveEntry } from './content';
 import { LIBRARY, LINKS_SHELF, addPiece, piecePreview } from './library';
@@ -683,7 +683,11 @@ function designView() {
 // Bring your own AI key (WDL-243). The key store lives here, in main; the
 // renderer only ever learns whether a key is saved.
 let keyStoreInstance: KeyStore | null = null;
-/** The key agent's conversation per open site, kept for this app session. */
+/**
+ * The key agent's conversation per open site and provider, kept for this app
+ * session. Keyed with `keyHistoryKey` so a provider switch never replays one
+ * provider's context to another.
+ */
 const keyHistory = new Map<string, ModelMessage[]>();
 function keyStore(): KeyStore {
   keyStoreInstance ??= new KeyStore(path.join(app.getPath('userData'), 'ai'), {
@@ -703,7 +707,12 @@ function testAiBaseUrl(): string | undefined {
 }
 
 type KeyModel =
-  | { ok: true; model: ReturnType<typeof createModel>; label: string }
+  | {
+      ok: true;
+      model: ReturnType<typeof createModel>;
+      label: string;
+      provider: AiProvider;
+    }
   | { ok: false; problem: string };
 
 async function keyModel(): Promise<KeyModel> {
@@ -720,6 +729,7 @@ async function keyModel(): Promise<KeyModel> {
     ok: true,
     model: createModel(settings, key, { baseURL: testAiBaseUrl() }),
     label,
+    provider: settings.provider,
   };
 }
 
@@ -1681,8 +1691,10 @@ function sendAgent(
           prompt,
           tools: toolsFor(site.name),
           call: callKeyTool,
-          history: keyHistory.get(site.root) ?? [],
-          onComplete: (messages) => keyHistory.set(site.root, messages),
+          history:
+            keyHistory.get(keyHistoryKey(site.root, keyed.provider)) ?? [],
+          onComplete: (messages) =>
+            keyHistory.set(keyHistoryKey(site.root, keyed.provider), messages),
           onEvent,
         })
       : runAgent({

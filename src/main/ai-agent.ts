@@ -153,6 +153,15 @@ export type ToolResult = { ok: boolean; text: string };
 
 export const KEY_AGENT_MAX_STEPS = 24;
 
+/**
+ * Key agent history is kept per site *and* provider. Switching provider
+ * starts a fresh conversation, so context handled by one provider (say a
+ * local Ollama model) is never replayed to another (a hosted API).
+ */
+export function keyHistoryKey(root: string, provider: string): string {
+  return JSON.stringify([root, provider]);
+}
+
 /** Turns kept per site: enough for follow-ups, bounded for cost. */
 export const KEY_HISTORY_LIMIT = 40;
 
