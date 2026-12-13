@@ -3630,33 +3630,200 @@
     color: var(--accent);
   }
 
-  .outline-drag-handle {
-    display: inline-flex;
+  /* PageOutline (Inspector → Outline). Layout only: controls come from the
+     shared Button kit, icons from lucide-react. */
+  .page-outline-drawer {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    gap: var(--space-5);
+    padding: var(--space-5) var(--space-6);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--panel);
+  }
+
+  .page-outline-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .page-outline-title-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .page-outline-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .page-outline-count {
+    padding: 0 var(--space-3);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    background: var(--panel-sunken);
+    color: var(--muted);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .page-outline-undo {
+    margin-left: var(--space-2);
+  }
+
+  .page-outline-notice {
+    margin: 0;
+    padding: var(--space-3);
+    font-size: 11px;
+  }
+
+  .page-outline-empty {
+    margin: 0;
+    padding: var(--space-4);
+    font-size: 11px;
+    font-style: italic;
+  }
+
+  .outline-sections-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .outline-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .outline-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    background: var(--panel-sunken);
+    font-size: 12px;
+  }
+
+  .outline-row-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .outline-row-text {
+    min-width: 0;
+  }
+
+  .outline-row-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .outline-row-anchor {
+    color: var(--accent);
+    font-family: monospace;
+    font-size: 10px;
+  }
+
+  .outline-row-preview {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .outline-row-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: var(--space-4);
+  }
+
+  .outline-insert-box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: var(--space-2) 0;
+    padding: var(--space-4);
+    border: 1px dashed var(--accent);
+    border-radius: 4px;
+    background: var(--accent-soft);
+  }
+
+  .outline-insert-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .outline-insert-title {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .outline-insert-pieces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .outline-insert-divider {
+    display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--muted);
+    padding: var(--space-1) 0;
+  }
+
+  .outline-anchor-editor {
+    display: flex;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .outline-anchor-input {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--hairline);
+    border-radius: 3px;
+    background: var(--panel-sunken);
+    color: inherit;
+    font: inherit;
     font-size: 11px;
+  }
+
+  .outline-library-cta {
+    width: 100%;
+  }
+
+  /* Drag behaviour the Button kit cannot express: the grab cursor and the
+     pointer capture target that must not be text-selectable. */
+  .outline-drag-handle {
     cursor: grab;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
-    flex-shrink: 0;
-  }
-
-  .outline-drag-handle:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--panel-sunken);
-  }
-
-  .outline-drag-handle:disabled {
-    opacity: 0.4;
-    cursor: default;
   }
 
   html.cauldron-outline-dragging,

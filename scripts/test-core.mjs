@@ -10698,5 +10698,35 @@ test('#128 async test failures are reported by name and counted', () => {
   assert.ok(exitAt > awaitAt, 'awaited before the exit code is set');
 });
 
+test('#120 PageOutline uses the shared Button and lucide icons, with no inline pixel styles', () => {
+  const src = fs.readFileSync(
+    path.join(repoRoot, 'src/components/PageOutline.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(src, /<button[\s>]/, 'PageOutline has no raw <button>');
+  for (const glyph of ['▲', '▼', '⧉', '☰', '⤺', '＋', '✕'])
+    assert.equal(
+      src.includes(glyph),
+      false,
+      `PageOutline must not use the ${glyph} glyph as an icon`,
+    );
+  assert.match(src, /from 'lucide-react'/);
+  assert.match(src, /import \{ Button \} from '\.\/ui\/button'/);
+  assert.doesNotMatch(src, /style=\{\{/);
+  assert.match(
+    src,
+    /You can undo with Undo or ⌘Z\./,
+    'the remove prompt names Undo in words',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  for (const cls of [
+    '.page-outline-drawer {',
+    '.outline-row {',
+    '.outline-insert-box {',
+    '.outline-row-actions {',
+  ])
+    assert.ok(css.includes(cls), `PageOutline layout for ${cls} lives in CSS`);
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
