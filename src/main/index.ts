@@ -2800,8 +2800,10 @@ function registerIpc(): void {
       try {
         // Clear before and after the write: a send made while the new key is
         // being encrypted starts fresh, and so does one that read the old key.
-        clearKeyHistory();
-        await keyStore().saveKey(provider, key);
+        // A rejected key never reaches `beforeWrite`, so history is kept.
+        await keyStore().saveKey(provider, key, {
+          beforeWrite: clearKeyHistory,
+        });
         clearKeyHistory();
         return { ok: true, status: await keyStore().status() };
       } catch (error) {

@@ -128,7 +128,15 @@ export class KeyStore {
     return (await this.readKey(provider)) !== null;
   }
 
-  async saveKey(provider: unknown, key: unknown): Promise<void> {
+  /**
+   * `beforeWrite` runs once the key is valid and the keychain is ready, just
+   * before it is encrypted, so callers can react to a real replacement only.
+   */
+  async saveKey(
+    provider: unknown,
+    key: unknown,
+    options: { beforeWrite?: () => void } = {},
+  ): Promise<void> {
     if (!isAiProvider(provider) || !needsKey(provider))
       throw new KeyStoreError('bad-provider', 'This provider takes no key.');
     const value = typeof key === 'string' ? key.trim() : '';
@@ -142,6 +150,7 @@ export class KeyStore {
         'no-keychain',
         'This computer has no keychain Cauldron can use, so the key was not saved.',
       );
+    options.beforeWrite?.();
     const cipher = await this.keychain.encrypt(value);
     fs.mkdirSync(this.keysDir, { recursive: true, mode: 0o700 });
     writeAtomic(this.keyFile(provider), cipher);

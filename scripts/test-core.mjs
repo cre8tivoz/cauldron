@@ -6478,6 +6478,25 @@ const aiStore = await (async () => {
   out.badKey = await code(
     new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey('openai', 'two words'),
   );
+  // `beforeWrite` fires only for a key that will actually be written.
+  out.beforeWrite = { valid: 0, rejected: 0, noKeychain: 0 };
+  await new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey('openai', SECRET, {
+    beforeWrite: () => (out.beforeWrite.valid += 1),
+  });
+  await code(
+    new aiKeys.KeyStore(aiDir(), fakeKeychain()).saveKey(
+      'openai',
+      'two words',
+      {
+        beforeWrite: () => (out.beforeWrite.rejected += 1),
+      },
+    ),
+  );
+  await code(
+    locked.saveKey('anthropic', SECRET, {
+      beforeWrite: () => (out.beforeWrite.noKeychain += 1),
+    }),
+  );
   return out;
 })();
 
@@ -6951,6 +6970,12 @@ test('key agent history is never replayed to a different provider', () => {
   for (const use of uses) {
     assert.match(use, /keyHistoryKey\(site\.root, keyed\.provider/);
   }
+  // A rejected key or missing keychain leaves history alone.
+  assert.deepEqual(aiStore.beforeWrite, {
+    valid: 1,
+    rejected: 0,
+    noKeychain: 0,
+  });
   // A changed provider, model or key starts a fresh conversation.
   for (const channel of [
     'cauldron:ai-settings',
@@ -6997,9 +7022,9 @@ test('key agent history is never replayed to a different provider', () => {
   const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
   ordered(
     saveBody,
-    'clearKeyHistory()',
-    'saveKey(',
-    'history is cleared before the new key is written',
+    'beforeWrite: clearKeyHistory',
+    'clearKeyHistory();',
+    'history is cleared before and after the new key is written',
   );
 });
 
