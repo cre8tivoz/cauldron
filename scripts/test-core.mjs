@@ -3758,6 +3758,67 @@ test('WDL-251 & WDL-213 draft banner copy distinguishes startup recovery from li
   assert.match(mixed.detail, /2 changes.*1 from last time/);
 });
 
+// Imported up front: test() runs synchronously, so an async test body's
+// failures would never be counted.
+const { draftRequestMatchesSite } = await import('../src/draft-restore.ts');
+test('#106 a draft discard never acts on a project opened while it ran', () => {
+  assert.equal(draftRequestMatchesSite('/sites/a', '/sites/a'), true);
+  assert.equal(
+    draftRequestMatchesSite('/sites/b', '/sites/a'),
+    false,
+    'a removal asked for project A must not delete project B drafts',
+  );
+  assert.equal(draftRequestMatchesSite(null, '/sites/a'), false);
+  assert.equal(draftRequestMatchesSite('/sites/a'), true);
+
+  const mainSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const removeHandler = mainSrc.slice(
+    mainSrc.indexOf("handle('cauldron:remove-drafts'"),
+    mainSrc.indexOf("handle('cauldron:content-draft'"),
+  );
+  assert.match(
+    removeHandler,
+    /draftRequestMatchesSite\(state\.site\.root, root\)/,
+  );
+  assert.ok(
+    removeHandler.indexOf('draftRequestMatchesSite') <
+      removeHandler.indexOf('removeDraftKeys'),
+    'main checks the project before removing anything',
+  );
+
+  const preloadSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/preload.ts'),
+    'utf8',
+  );
+  assert.match(
+    preloadSrc,
+    /invoke<boolean>\('cauldron:remove-drafts', keys, root\)/,
+  );
+
+  const panelSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/ContentPanel.tsx'),
+    'utf8',
+  );
+  assert.match(panelSrc, /removeDrafts\(targetKeys, root\)/);
+
+  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+  const discard = appSrc.slice(
+    appSrc.indexOf('const discardAndLeaveView = useCallback'),
+    appSrc.indexOf('const discardConfirmedDrafts = useCallback'),
+  );
+  assert.match(discard, /contentDiscardDraftsRef\.current\(originRoot\)/);
+  const awaitAt = discard.indexOf('await contentDiscardDraftsRef.current');
+  const guardAt = discard.indexOf('if (switchedProject())', awaitAt);
+  const navigateAt = discard.lastIndexOf('applyNavigation(target)');
+  assert.ok(
+    awaitAt > 0 && guardAt > awaitAt && guardAt < navigateAt,
+    'after the async discard, the project is re-checked before navigating',
+  );
+});
+
 test('WDL-213 & WDL-251 mergeDraftsList, removeDraftKeys, and planBatchDraftRestores handle multi-element batches safely', async () => {
   const {
     draftEditOperation,
