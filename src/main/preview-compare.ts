@@ -206,7 +206,7 @@ export class PreviewCompare {
         width: frame.width,
         height: frame.height,
       } satisfies Rectangle);
-      view.setVisible(true);
+      view.setVisible(frame.hidden !== true);
     }
     this.frames = wanted;
   }

@@ -90,6 +90,10 @@ export function PreviewStage({
     setPageTitle('');
   };
 
+  // A ref, not state in reportFrames' deps: a new reportFrames would re-run
+  // the compare effect, whose cleanup sends no frames and destroys the views.
+  const pageMenuOpen = useRef(false);
+
   // Unmounting with the page menu open must not leave the preview hidden.
   useEffect(() => () => onPageMenuOpenChange?.(false), [onPageMenuOpenChange]);
 
@@ -122,10 +126,20 @@ export function PreviewStage({
                 }
               : null,
           ),
+        ).map((frame) =>
+          pageMenuOpen.current ? { ...frame, hidden: true } : frame,
         ),
       )
       .catch(() => undefined);
   }, [modalBlocking, stageRef]);
+
+  // The page menu drops over the compare views: hide them (keeping their page
+  // state) while it is open, and tell App so it hides the single preview.
+  const pageMenuChange = (open: boolean) => {
+    pageMenuOpen.current = open;
+    if (compare && running && !modalBlocking) reportFrames();
+    onPageMenuOpenChange?.(open);
+  };
 
   useEffect(() => {
     if (!compare || !running || modalBlocking) {
@@ -175,7 +189,7 @@ export function PreviewStage({
                 value={normalizedCurrentPage}
                 disabled={!running}
                 onValueChange={onOpenPage}
-                onOpenChange={onPageMenuOpenChange}
+                onOpenChange={pageMenuChange}
               >
                 <SelectTrigger
                   size="sm"

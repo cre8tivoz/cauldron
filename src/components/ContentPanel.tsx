@@ -16,8 +16,14 @@ import {
 } from './ui/select';
 import { contentDraftValue } from '../draft-restore';
 
-/** Radix items can't use '' as a value; this stands for "no option chosen". */
-const NO_OPTION = '__cauldron-no-option__';
+/**
+ * Radix items can't use '' as a value. The blank choice gets its own token and
+ * every real option is prefixed, so no schema value can collide with it.
+ */
+const NO_OPTION = 'none';
+const toItem = (value: string) => (value ? `option:${value}` : NO_OPTION);
+const fromItem = (item: string) =>
+  item.startsWith('option:') ? item.slice('option:'.length) : '';
 
 export type ContentDiscardResult = {
   ok: boolean;
@@ -464,10 +470,9 @@ export function ContentPanel({
                         <div className="field-row-input-wrap">
                           {field.options ? (
                             <Select
-                              value={values[field.name] || NO_OPTION}
+                              value={toItem(values[field.name] ?? '')}
                               onValueChange={(picked) => {
-                                const value =
-                                  picked === NO_OPTION ? '' : picked;
+                                const value = fromItem(picked);
                                 setValues((current) => ({
                                   ...current,
                                   [field.name]: value,
@@ -481,7 +486,10 @@ export function ContentPanel({
                               <SelectContent>
                                 <SelectItem value={NO_OPTION}>—</SelectItem>
                                 {field.options.map((option) => (
-                                  <SelectItem key={option} value={option}>
+                                  <SelectItem
+                                    key={option}
+                                    value={toItem(option)}
+                                  >
                                     {option}
                                   </SelectItem>
                                 ))}

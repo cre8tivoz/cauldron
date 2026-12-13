@@ -9073,14 +9073,34 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
   assert.match(stage, /onOpenChange=\{onPageMenuOpenChange\}/);
   const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
   assert.match(app, /onPageMenuOpenChange=\{setStagePageMenuOpen\}/);
+  assert.match(
+    app,
+    /const previewCovered = modalBlockingPreview \|\| stagePageMenuOpen;/,
+  );
+  assert.match(app, /compareWidths \|\| previewCovered\s*\?/);
+  // Compare views are hidden, never dropped, while the menu is open: dropping
+  // them destroys the views and their page state.
   const blocking = app.slice(
     app.indexOf('const modalBlockingPreview'),
     app.indexOf(');', app.indexOf('const modalBlockingPreview')),
   );
-  assert.match(blocking, /stagePageMenuOpen/);
+  assert.doesNotMatch(blocking, /stagePageMenuOpen/);
+  assert.match(
+    stage,
+    /pageMenuOpen\.current \? \{ \.\.\.frame, hidden: true \}/,
+  );
+  const compareMain = fs.readFileSync(
+    path.join(repoRoot, 'src/main/preview-compare.ts'),
+    'utf8',
+  );
+  assert.match(compareMain, /view\.setVisible\(frame\.hidden !== true\)/);
   // Radix rejects '' as an item value; the content field maps it instead.
   const content = fs.readFileSync(path.join(dir, 'ContentPanel.tsx'), 'utf8');
   assert.doesNotMatch(content, /<SelectItem value="">/);
+  // Every real option is encoded apart from the blank choice, so a schema
+  // value can never be mistaken for "no option".
+  assert.match(content, /value=\{toItem\(option\)\}/);
+  assert.match(content, /const value = fromItem\(picked\);/);
 });
 
 test('M20: LibrarySpecimen reads parent clientHeight inside resize() on every ResizeObserver callback', () => {
