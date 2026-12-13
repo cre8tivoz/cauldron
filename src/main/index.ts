@@ -687,7 +687,9 @@ let keyStoreInstance: KeyStore | null = null;
 /**
  * The key agent's conversation per open site and provider, kept for this app
  * session. Keyed with `keyHistoryKey` so a provider switch never replays one
- * provider's context to another.
+ * provider's context to another, and cleared whenever the provider, model or
+ * a key changes, so a new credential or a return to an earlier provider
+ * always starts a fresh conversation.
  */
 const keyHistory = new Map<string, ModelMessage[]>();
 function keyStore(): KeyStore {
@@ -2767,7 +2769,11 @@ function registerIpc(): void {
   handle('cauldron:ai-settings', async (_event, next: unknown) => {
     try {
       const value = (next ?? {}) as { provider?: unknown; model?: unknown };
+      const before = keyStore().settings();
       keyStore().setSettings({ provider: value.provider, model: value.model });
+      const after = keyStore().settings();
+      if (before.provider !== after.provider || before.model !== after.model)
+        keyHistory.clear();
       return { ok: true, status: await keyStore().status() };
     } catch (error) {
       return keyProblem(error);
@@ -2778,6 +2784,7 @@ function registerIpc(): void {
     async (_event, provider: unknown, key: unknown) => {
       try {
         await keyStore().saveKey(provider, key);
+        keyHistory.clear();
         return { ok: true, status: await keyStore().status() };
       } catch (error) {
         return keyProblem(error);
@@ -2785,7 +2792,10 @@ function registerIpc(): void {
     },
   );
   handle('cauldron:ai-key-remove', async (_event, provider: unknown) => {
-    if (isAiProvider(provider)) keyStore().removeKey(provider as AiProvider);
+    if (isAiProvider(provider)) {
+      keyStore().removeKey(provider as AiProvider);
+      keyHistory.clear();
+    }
     return { ok: true, status: await keyStore().status() };
   });
   handle('cauldron:ai-test', async () => {

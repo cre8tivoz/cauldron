@@ -6951,6 +6951,16 @@ test('key agent history is never replayed to a different provider', () => {
   for (const use of uses) {
     assert.match(use, /keyHistoryKey\(site\.root, keyed\.provider/);
   }
+  // A changed provider, model or key starts a fresh conversation.
+  for (const channel of [
+    'cauldron:ai-settings',
+    'cauldron:ai-key-save',
+    'cauldron:ai-key-remove',
+  ]) {
+    const start = mainSrc.indexOf(`'${channel}'`);
+    const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
+    assert.match(body, /keyHistory\.clear\(\)/, `${channel} clears history`);
+  }
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {
