@@ -2798,6 +2798,9 @@ function registerIpc(): void {
     'cauldron:ai-key-save',
     async (_event, provider: unknown, key: unknown) => {
       try {
+        // Clear before and after the write: a send made while the new key is
+        // being encrypted starts fresh, and so does one that read the old key.
+        clearKeyHistory();
         await keyStore().saveKey(provider, key);
         clearKeyHistory();
         return { ok: true, status: await keyStore().status() };

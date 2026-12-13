@@ -6972,16 +6972,34 @@ test('key agent history is never replayed to a different provider', () => {
     mainSrc.indexOf('async function keyModel'),
     mainSrc.indexOf('async function callKeyTool'),
   );
-  assert.ok(
-    keyModelFn.indexOf('const generation = keyHistoryGeneration') <
-      keyModelFn.indexOf('readKey('),
+  const ordered = (source, first, second, message) => {
+    const a = source.indexOf(first);
+    const b = source.indexOf(second);
+    assert.ok(a >= 0, `missing: ${first}`);
+    assert.ok(b >= 0, `missing: ${second}`);
+    assert.ok(a < b, message);
+  };
+  ordered(
+    keyModelFn,
+    'const generation = keyHistoryGeneration',
+    'readKey(',
     'the generation is taken before the key is read',
   );
-  const onComplete = mainSrc.slice(mainSrc.indexOf('onComplete: (messages)'));
-  assert.ok(
-    onComplete.indexOf('keyed.generation !== keyHistoryGeneration') <
-      onComplete.indexOf('keyHistory.set('),
+  const onCompleteAt = mainSrc.indexOf('onComplete: (messages)');
+  assert.ok(onCompleteAt >= 0, 'missing: onComplete');
+  ordered(
+    mainSrc.slice(onCompleteAt),
+    'keyed.generation !== keyHistoryGeneration',
+    'keyHistory.set(',
     'stale runs return before writing history',
+  );
+  const saveAt = mainSrc.indexOf("'cauldron:ai-key-save'");
+  const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
+  ordered(
+    saveBody,
+    'clearKeyHistory()',
+    'saveKey(',
+    'history is cleared before the new key is written',
   );
 });
 
