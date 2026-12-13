@@ -12,15 +12,15 @@ The browser in `src/components/LibraryPanel.tsx` offers nine pills: **Featured**
 
 | Category     | Pieces |
 | ------------ | ------ |
-| Text effects | 3      |
-| Backgrounds  | 3      |
+| Text effects | 4      |
+| Backgrounds  | 4      |
 | Cards        | 3      |
 | Galleries    | 2      |
 | Navigation   | 3      |
-| Buttons      | 2      |
-| Sections     | 4      |
+| Buttons      | 3      |
+| Sections     | 6      |
 
-That is 20 pieces across the seven categories. The Featured view holds 8 of them; All holds all 25 (the 20 catalogue pieces plus the five starters). The five older starter pieces — editorial intro, newsletter footer, glowing call to action, heading reveal and woven cloth background — carry their own single-word categories, so they turn up under All and search rather than under Featured or the seven named pills. Sorting those out is part of the work, not a hidden feature.
+That is 25 pieces across the seven categories: the 20 catalogue pieces plus the five original starters (editorial intro, newsletter footer, soft-light button, heading reveal and woven cloth background), which now sit under their named pills too. The Featured view holds 8 of them; All holds all 25.
 
 What's in the way: every piece is written by hand as its own Astro file with scoped CSS, checked against the site's tokens and the taste rules. It must work with JavaScript off unless the interaction is the point, and even then the content must still be in the HTML. A new piece needs a live preview, a description, a licence line, and a check that text clears 4.5:1 on the direction's own colours. `CONTRIBUTING.md` sets out the ground rules, including the ban on one-sided coloured accent bars. Reused code needs a permissive licence and an entry in `THIRD_PARTY_NOTICES.md`; references are studied, not copied.
 

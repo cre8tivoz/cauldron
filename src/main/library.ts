@@ -90,7 +90,7 @@ export const LIBRARY: LibraryPiece[] = [
   piece(
     'editorial-intro',
     'Editorial intro',
-    'intro',
+    'Sections',
     'A calm opening: small label, large display heading, one short paragraph and a quiet action.',
     `<div class="wrap">
   <p class="label">Cauldron starter</p>
@@ -155,7 +155,7 @@ export const LIBRARY: LibraryPiece[] = [
   piece(
     'newsletter-footer',
     'Newsletter footer',
-    'footer',
+    'Sections',
     'A quiet closing block with one field, one button and a line of reassurance.',
     `<div class="inner">
   <div>
@@ -245,8 +245,8 @@ export const LIBRARY: LibraryPiece[] = [
 
   piece(
     'glow-action',
-    'Glowing call to action',
-    'button',
+    'Soft-light button',
+    'Buttons',
     'One button with a soft light behind it, for the single most important action on a page.',
     `<div class="stage">
   <a class="glow" href="/contact/">Book a chat</a>
@@ -306,7 +306,7 @@ export const LIBRARY: LibraryPiece[] = [
   piece(
     'heading-reveal',
     'Heading reveal',
-    'heading',
+    'Text effects',
     'A large heading whose lines settle into place as the page arrives. Stops entirely for reduced motion.',
     `<h2 class="reveal">
   <span style="--i: 0">Built slowly,</span>
@@ -356,7 +356,7 @@ export const LIBRARY: LibraryPiece[] = [
   piece(
     'woven-cloth',
     'Woven cloth background',
-    'background',
+    'Backgrounds',
     'A woven texture behind a quiet message, drawn with gradients instead of images or shaders.',
     `<div class="cloth">
   <p>Woven from paper and thread.</p>
