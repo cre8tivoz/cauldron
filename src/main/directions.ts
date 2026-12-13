@@ -38,6 +38,11 @@ export type DirectionStructure = {
   mobile: string;
 };
 
+export type DirectionShape = { control: number; card: number };
+
+/** Small controls, medium cards: the middle of the shared radius scale. */
+export const DEFAULT_SHAPE: DirectionShape = { control: 1, card: 2 };
+
 export type DesignDirection = {
   id: string;
   name: string;
@@ -48,6 +53,14 @@ export type DesignDirection = {
   typeScale: number[];
   spacing: number[];
   radii: number[];
+  /**
+   * Which radius step (an index into `radii`) the direction's own surface
+   * rules give controls (buttons, inputs) and cards (cards, panels, media).
+   * Emitted as `--cauldron-radius-control` and `--cauldron-radius-card`, so a
+   * library piece follows the direction's shape instead of guessing one.
+   * Directions measured from a reference URL fall back to DEFAULT_SHAPE.
+   */
+  shape?: DirectionShape;
   motion: { quick: string; settle: string; easing: string };
   character: string;
   watch: string;
@@ -133,6 +146,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // No radius rule; flat colour fields: small controls, medium cards.
+    shape: { control: 1, card: 2 },
     motion: {
       quick: '140ms',
       settle: '240ms',
@@ -186,6 +201,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Cards may use radius-1 or radius-2.
+    shape: { control: 1, card: 2 },
     motion: {
       quick: '160ms',
       settle: '260ms',
@@ -241,6 +258,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // radius-1 on controls, radius-2 on medium cards.
+    shape: { control: 1, card: 2 },
     motion: {
       quick: '120ms',
       settle: '200ms',
@@ -295,6 +314,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Sharp corners (radius-0).
+    shape: { control: 0, card: 0 },
     motion: {
       quick: '180ms',
       settle: '320ms',
@@ -347,6 +368,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Sharp corners (radius-0).
+    shape: { control: 0, card: 0 },
     motion: {
       quick: '150ms',
       settle: '260ms',
@@ -398,6 +421,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // radius-1 on controls; radius-4 is for programme pills only.
+    shape: { control: 1, card: 1 },
     motion: {
       quick: '200ms',
       settle: '380ms',
@@ -452,6 +477,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Everything rounds to pills or circles.
+    shape: { control: 4, card: 3 },
     motion: {
       quick: '150ms',
       settle: '240ms',
@@ -503,6 +530,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // radius-3 on major containers, radius-4 for pills.
+    shape: { control: 4, card: 3 },
     motion: {
       quick: '180ms',
       settle: '340ms',
@@ -556,6 +585,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: NIKI_TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Sharp corners are the default.
+    shape: { control: 0, card: 0 },
     motion: {
       quick: '180ms',
       settle: '320ms',
@@ -607,6 +638,8 @@ export const DIRECTIONS: DesignDirection[] = [
     typeScale: TYPE_SCALE,
     spacing: SPACING,
     radii: RADII,
+    // Sharp corners (radius-0).
+    shape: { control: 0, card: 0 },
     motion: {
       quick: '120ms',
       settle: '200ms',
@@ -696,9 +729,16 @@ export function tokensCss(direction: DesignDirection): string {
   const spacing = direction.spacing
     .map((step, index) => `  --cauldron-space-${index}: ${step / 16}rem;`)
     .join('\n');
-  const radii = direction.radii
-    .map((radius, index) => `  --cauldron-radius-${index}: ${radius}px;`)
-    .join('\n');
+  const shape = direction.shape ?? DEFAULT_SHAPE;
+  const radiusAt = (step: number) =>
+    direction.radii[Math.min(step, direction.radii.length - 1)] ?? 0;
+  const radii = [
+    ...direction.radii.map(
+      (radius, index) => `  --cauldron-radius-${index}: ${radius}px;`,
+    ),
+    `  --cauldron-radius-control: ${radiusAt(shape.control)}px;`,
+    `  --cauldron-radius-card: ${radiusAt(shape.card)}px;`,
+  ].join('\n');
 
   const families = [
     direction.fonts.display,
@@ -911,7 +951,9 @@ defines (many sites use short names like \`--c-bg\`).
 ## How to use this
 
 Read \`cauldron/tokens.css\` and use \`var(--cauldron-c-…)\`, \`var(--cauldron-size-…)\`, \`var(--cauldron-space-…)\` and
-\`var(--cauldron-radius-…)\` everywhere. Do not hard-code a colour, size or spacing value.
+\`var(--cauldron-radius-…)\` everywhere. Buttons and form fields take \`var(--cauldron-radius-control)\` and cards,
+panels and images take \`var(--cauldron-radius-card)\`: those carry this direction's shape. Do not hard-code a colour,
+size or spacing value.
 Import \`cauldron/tokens.css\` in your global styles to get fonts and tokens; do not add uninstalled npm font packages.
 `;
 }

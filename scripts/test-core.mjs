@@ -5937,6 +5937,97 @@ await (async () => {
       assert.equal(new Set(names).size, names.length, 'piece names are unique');
     });
 
+    test('every direction carries its own control and card shape as tokens', async () => {
+      const { DIRECTIONS, tokensCss, DEFAULT_SHAPE } =
+        await import('../src/main/directions.ts');
+      const radius = (css, name) =>
+        Number(
+          new RegExp(`--cauldron-radius-${name}: (\\d+)px;`).exec(css)?.[1],
+        );
+      for (const d of DIRECTIONS) {
+        assert.ok(d.shape, `${d.id} states its shape`);
+        const css = tokensCss(d);
+        assert.equal(radius(css, 'control'), d.radii[d.shape.control], d.id);
+        assert.equal(radius(css, 'card'), d.radii[d.shape.card], d.id);
+      }
+      // Spot-check against the directions' own written surface rules.
+      const by = Object.fromEntries(
+        DIRECTIONS.map((d) => [d.id, tokensCss(d)]),
+      );
+      assert.equal(radius(by['silver-screen'], 'control'), 0, 'sharp corners');
+      assert.equal(radius(by['open-house'], 'control'), 999, 'pills');
+      // A reference-measured direction has no shape and falls back.
+      const { shape: _shape, ...measured } = DIRECTIONS[0];
+      assert.equal(
+        radius(tokensCss(measured), 'control'),
+        measured.radii[DEFAULT_SHAPE.control],
+      );
+    });
+
+    test('library buttons and kickers are the shared parts, shaped by the direction', () => {
+      const all = [...LIBRARY, ...EXTENDED_LIBRARY];
+      for (const piece of all) {
+        assert.match(
+          piece.astro,
+          /\.c-btn-primary/,
+          `${piece.id} ships the shared button`,
+        );
+        assert.match(
+          piece.astro,
+          /border-radius: var\(--cauldron-radius-control, var\(--cauldron-radius-1, 4px\)\)/,
+        );
+      }
+      const byId = Object.fromEntries(all.map((p) => [p.id, p]));
+      for (const id of [
+        'specular-button',
+        'glow-cta',
+        'editorial-hero',
+        'pricing-ticket',
+        'newsletter-footer',
+        'glow-action',
+      ])
+        assert.match(
+          byId[id].markup,
+          /class="c-btn c-btn-(primary|secondary)/,
+          id,
+        );
+      for (const id of ['gradient-headline', 'glow-cta', 'editorial-hero'])
+        assert.match(byId[id].markup, /class="c-kicker /, id);
+      // No piece re-draws the button's shape: the direction owns it.
+      for (const piece of all)
+        for (const [, sel, body] of piece.styles.matchAll(
+          /([^{}]*\.(?:sb-btn|gc-btn|pt-cta|glow))\s*\{([^}]*)\}/g,
+        ))
+          assert.doesNotMatch(
+            body,
+            /border-radius|padding:/,
+            `${piece.id} ${sel.trim()}`,
+          );
+    });
+
+    test("cards, panels and media take the direction's card radius", () => {
+      const css = EXTENDED_LIBRARY.map((p) => p.styles).join('\n');
+      for (const sel of [
+        '.cp-panel',
+        '.sc-card',
+        '.bg-cell',
+        '.hc-card',
+        '.mg-item',
+        '.cf-card',
+        '.dk-window',
+        '.st-band',
+        '.eh-figure',
+        '.pt-ticket',
+      ]) {
+        const block = new RegExp(`\\${sel} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+        assert.match(
+          block,
+          /border-radius: var\(--cauldron-radius-card, \d+px\)/,
+          sel,
+        );
+      }
+    });
+
     test('#109 Bento Grid tiles a 3 × 2 grid with no empty slot', () => {
       const bento = EXTENDED_LIBRARY.find((p) => p.id === 'bento-grid');
       assert.match(

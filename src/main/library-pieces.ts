@@ -1,5 +1,6 @@
 import type { LibraryPiece } from './library';
 import { lookbookImages } from './library-lookbook-images';
+import { sharedParts } from './library-primitives';
 
 function cataloguePiece(
   id: string,
@@ -34,7 +35,7 @@ function cataloguePiece(
   outline: 2px solid var(--cauldron-c-primary);
   outline-offset: 2px;
 }
-`;
+${sharedParts(id)}`;
   const strongStyles = (common + styles).split(`.cauldron-${id}`).join(doubled);
 
   const astro = `---
@@ -91,7 +92,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'Text effects',
     'A display headline filled with a slowly drifting multi-colour gradient and a soft glow.',
     `<div class="gh-wrap">
-  <span class="gh-kicker">Introducing</span>
+  <span class="c-kicker gh-kicker">Introducing</span>
   <h1 class="gh-title">Colour that moves<br />with the light.</h1>
   <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
 </div>`,
@@ -105,11 +106,6 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   margin: 0 auto;
 }
 .cauldron-gradient-headline .gh-kicker {
-  display: inline-block;
-  font-size: var(--cauldron-size-1);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--cauldron-c-muted);
   margin-bottom: var(--cauldron-space-4);
 }
 .cauldron-gradient-headline .gh-title {
@@ -239,7 +235,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
 }
 .cauldron-command-palette .cp-panel {
   width: min(520px, 100%);
-  border-radius: 16px;
+  border-radius: var(--cauldron-radius-card, 16px);
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
   box-shadow: 0 30px 80px color-mix(in srgb, var(--cauldron-c-ink) 28%, transparent);
@@ -842,7 +838,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   overflow: hidden;
   width: min(420px, 100%);
   padding: var(--cauldron-space-7);
-  border-radius: 20px;
+  border-radius: var(--cauldron-radius-card, 20px);
   background: var(--cauldron-c-surface);
   box-shadow: 0 18px 50px color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
 }
@@ -930,7 +926,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   grid-area: list;
 }
 .cauldron-bento-grid .bg-cell {
-  border-radius: 18px;
+  border-radius: var(--cauldron-radius-card, 18px);
   padding: var(--cauldron-space-5);
   border: 1px solid var(--cauldron-c-line);
   background: var(--cauldron-c-surface);
@@ -1067,7 +1063,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   overflow: hidden;
   width: min(420px, 100%);
   padding: var(--cauldron-space-7);
-  border-radius: 22px;
+  border-radius: var(--cauldron-radius-card, 22px);
   color: #fff;
   background: conic-gradient(from 210deg at 30% 30%, #ff6ad5, #c774e8, #ad8cff, #8795e8, #94d0ff, #8af5c8, #ffe58a, #ff9a8a, #ff6ad5);
   box-shadow: 0 0 0 1.5px rgba(255,255,255,0.55) inset, 0 26px 70px rgba(120, 80, 255, 0.45);
@@ -1150,7 +1146,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
 .cauldron-masonry-gallery .mg-item {
   break-inside: avoid;
   margin: 0 0 var(--cauldron-space-4);
-  border-radius: 14px;
+  border-radius: var(--cauldron-radius-card, 14px);
   overflow: hidden;
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
@@ -1212,7 +1208,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   position: absolute;
   width: 200px;
   height: 260px;
-  border-radius: 16px;
+  border-radius: var(--cauldron-radius-card, 16px);
   padding: var(--cauldron-space-5);
   display: flex;
   flex-direction: column;
@@ -1436,7 +1432,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 .cauldron-dock-nav .dk-window {
   width: min(520px, 100%);
   height: 200px;
-  border-radius: 14px;
+  border-radius: var(--cauldron-radius-card, 14px);
   background: color-mix(in srgb, var(--off-primary) 30%, transparent);
   border: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
   backdrop-filter: blur(10px);
@@ -1600,7 +1596,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   <h2 class="sb-head">Ready when you are.</h2>
   <p class="sb-lede">Two actions, one with a moving specular sheen.</p>
   <div class="sb-row">
-    <a class="sb-btn" href="#"><span>Start a project</span></a>
+    <a class="c-btn c-btn-primary c-btn-lg sb-btn" href="#"><span>Start a project</span></a>
     <a class="sb-ghost" href="#">See the work →</a>
   </div>
 </div>`,
@@ -1642,14 +1638,6 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 .cauldron-specular-button .sb-btn {
   position: relative;
   overflow: hidden;
-  display: inline-flex;
-  padding: 16px 36px;
-  border-radius: 999px;
-  background: var(--cauldron-c-primary);
-  color: var(--on-primary);
-  text-decoration: none;
-  font-weight: 700;
-  font-size: var(--cauldron-size-3);
   border: 1px solid color-mix(in srgb, var(--on-primary) 35%, transparent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--cauldron-c-primary) 30%, transparent), 0 14px 40px color-mix(in srgb, var(--cauldron-c-primary) 45%, transparent);
 }
@@ -1690,9 +1678,9 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'Buttons',
     'A pulsing glow around a single decisive button.',
     `<div class="gc-wrap">
-  <span class="gc-kicker">Limited spots this season</span>
+  <span class="c-kicker gc-kicker">Limited spots this season</span>
   <h2 class="gc-head">Let's make something good.</h2>
-  <a class="gc-btn" href="#">Book a chat</a>
+  <a class="c-btn c-btn-primary c-btn-lg gc-btn" href="#">Book a chat</a>
   <p class="gc-note">Free 20-minute call. No obligation.</p>
 </div>`,
     `.cauldron-glow-cta {
@@ -1709,10 +1697,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   gap: var(--cauldron-space-4);
 }
 .cauldron-glow-cta .gc-kicker {
-  font-size: var(--cauldron-size-1);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--cauldron-c-surface) 82%, var(--cauldron-c-accent, var(--cauldron-c-primary)));
+  --kicker-ink: color-mix(in srgb, var(--cauldron-c-surface) 82%, var(--cauldron-c-accent, var(--cauldron-c-primary)));
 }
 .cauldron-glow-cta .gc-head {
   font-family: var(--cauldron-font-display);
@@ -1729,14 +1714,6 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 }
 .cauldron-glow-cta .gc-btn {
   position: relative;
-  display: inline-flex;
-  padding: 18px 44px;
-  border-radius: 999px;
-  background: var(--cauldron-c-primary);
-  color: var(--on-primary);
-  text-decoration: none;
-  font-weight: 700;
-  font-size: var(--cauldron-size-4);
   outline: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--cauldron-c-primary) 55%, transparent);
   animation: gc-pulse 2.6s ease-out infinite;
@@ -1780,7 +1757,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   text-align: center;
-  border-radius: 22px;
+  border-radius: var(--cauldron-radius-card, 22px);
   border: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 18%, transparent);
   background: color-mix(in srgb, var(--cauldron-c-surface) 6%, transparent);
   overflow: hidden;
@@ -1838,10 +1815,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'A split hero — kicker, serif headline and actions beside a real photograph.',
     `<div class="eh-split">
   <div class="eh-copy">
-    <span class="eh-kicker">Authentic craftsmanship</span>
+    <span class="c-kicker eh-kicker">Authentic craftsmanship</span>
     <h1>Built with permanent integrity.</h1>
     <p>Structures and interiors designed to mature with dignity over generations.</p>
-    <div class="eh-actions"><a class="eh-primary" href="#">View projects</a><a class="eh-secondary" href="#">Our practice</a></div>
+    <div class="eh-actions"><a class="c-btn c-btn-primary" href="#">View projects</a><a class="c-btn c-btn-secondary" href="#">Our practice</a></div>
   </div>
   <figure class="eh-figure"><img src="${lookbookImages.pavilion}" alt="Stone vimana tower and pillared cloister of the Perumal temple, Madurai" /><figcaption>Perumal Temple, Madurai · Cleveland Museum of Art (CC0)</figcaption></figure>
 </div>`,
@@ -1858,12 +1835,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   align-items: center;
 }
 .cauldron-editorial-hero .eh-kicker {
-  display: block;
-  font-size: var(--cauldron-size-1);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
-  margin-bottom: var(--cauldron-space-3);
+  --kicker-ink: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
 }
 .cauldron-editorial-hero .eh-copy h1 {
   font-family: var(--cauldron-font-display);
@@ -1884,27 +1856,9 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   gap: var(--cauldron-space-3);
   flex-wrap: wrap;
 }
-.cauldron-editorial-hero .eh-primary {
-  padding: 13px 26px;
-  border-radius: 10px;
-  background: var(--cauldron-c-primary);
-  color: var(--on-primary);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: var(--cauldron-size-2);
-}
-.cauldron-editorial-hero .eh-secondary {
-  padding: 13px 26px;
-  border-radius: 10px;
-  border: 1px solid var(--cauldron-c-line);
-  color: var(--cauldron-c-ink);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: var(--cauldron-size-2);
-}
 .cauldron-editorial-hero .eh-figure {
   margin: 0;
-  border-radius: 18px;
+  border-radius: var(--cauldron-radius-card, 18px);
   overflow: hidden;
   border: 1px solid var(--cauldron-c-line);
   background: var(--cauldron-c-surface);
@@ -1942,7 +1896,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     </div>
     <div class="pt-stub">
       <ul><li>Full design system</li><li>Up to 8 pages</li><li>Handover &amp; support</li></ul>
-      <a class="pt-cta" href="#">Choose Studio</a>
+      <a class="c-btn c-btn-primary pt-cta" href="#">Choose Studio</a>
     </div>
   </div>
 </div>`,
@@ -1957,7 +1911,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   display: grid;
   grid-template-columns: 200px 1fr;
   width: min(560px, 100%);
-  border-radius: 18px;
+  border-radius: var(--cauldron-radius-card, 18px);
   overflow: hidden;
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
@@ -2001,14 +1955,9 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   line-height: 1.8;
 }
 .cauldron-pricing-ticket .pt-cta {
-  display: inline-flex;
-  padding: 11px 22px;
-  border-radius: 999px;
-  background: var(--cauldron-c-ink);
-  color: var(--cauldron-c-surface);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: var(--cauldron-size-2);
+  --btn-fill: var(--cauldron-c-ink);
+  --btn-text: var(--cauldron-c-surface);
+  --btn-hover: color-mix(in oklab, var(--cauldron-c-ink) 86%, var(--cauldron-c-surface));
 }
 @media (max-width: 640px) {
   .cauldron-pricing-ticket .pt-ticket {
