@@ -3,6 +3,13 @@ import { AGENT_TOOL_LABELS, type AgentTool } from '../agent-stream';
 import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 type Props = {
   site: CauldronSite | null;
@@ -335,23 +342,25 @@ export function QualityPanel({
                   Use the failing checks
                 </Button>
 
-                <div className="feedback-agent-picker">
-                  <select
-                    className="feedback-agent-select"
+                <Select
+                  value={tool}
+                  onValueChange={(value) => onToolChange(value as AgentTool)}
+                  disabled={agentRunning}
+                >
+                  <SelectTrigger
+                    size="sm"
                     aria-label="Agent to apply the feedback"
-                    value={tool}
-                    disabled={agentRunning}
-                    onChange={(event) =>
-                      onToolChange(event.target.value as AgentTool)
-                    }
+                    className="w-auto"
                   >
-                    <option value="claude">Claude Code</option>
-                    <option value="codex">Codex</option>
-                    <option value="hermes">Hermes</option>
-                    <option value="key">Your AI key</option>
-                  </select>
-                  <ChevronDown size={12} />
-                </div>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="claude">Claude Code</SelectItem>
+                    <SelectItem value="codex">Codex</SelectItem>
+                    <SelectItem value="hermes">Hermes</SelectItem>
+                    <SelectItem value="key">Your AI key</SelectItem>
+                  </SelectContent>
+                </Select>
 
                 <Button
                   variant="ghost"

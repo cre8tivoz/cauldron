@@ -375,6 +375,7 @@ export function App() {
   const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [stagePageMenuOpen, setStagePageMenuOpen] = useState(false);
   const [recentProjects, setRecentProjects] = useState<CauldronRecent[]>([]);
   const [recentProjectsProblem, setRecentProjectsProblem] = useState<
     string | null
@@ -719,6 +720,10 @@ export function App() {
     versionHistoryOpen ||
     projectMenuOpen,
   );
+  // The stage page menu drops over the native preview, so the single preview
+  // hides while it is open. PreviewStage hides (not drops) compare frames
+  // itself, so their page state survives a quick look at the menu.
+  const previewCovered = modalBlockingPreview || stagePageMenuOpen;
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
   useEffect(() => {
@@ -731,7 +736,7 @@ export function App() {
       // dialogs must not sit underneath a native child view; hide the single
       // preview whenever either is active.
       void window.cauldron.setPreviewBounds(
-        compareWidths || modalBlockingPreview
+        compareWidths || previewCovered
           ? { x: 0, y: 0, width: 0, height: 0 }
           : computePreviewBounds(rect, previewViewport),
       );
@@ -754,7 +759,7 @@ export function App() {
     site?.root,
     previewViewport,
     compareWidths,
-    modalBlockingPreview,
+    previewCovered,
   ]);
 
   useEffect(() => {
@@ -1608,6 +1613,7 @@ export function App() {
                   onViewportChange={setPreviewViewport}
                   compare={compareWidths}
                   modalBlocking={modalBlockingPreview}
+                  onPageMenuOpenChange={setStagePageMenuOpen}
                   onCompareChange={setCompareWidths}
                   onOpenPage={(route) => void openPreviewPage(route)}
                   onNewPage={(page) => void newPage(page)}

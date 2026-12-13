@@ -9,6 +9,13 @@ import {
 import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import { normalizeSiteRoute } from '../status-bar';
 
 type Props = {
@@ -21,6 +28,8 @@ type Props = {
   onViewportChange: (viewport: PreviewViewport) => void;
   compare: boolean;
   modalBlocking?: boolean;
+  /** The page menu opens over the native preview, which must hide meanwhile. */
+  onPageMenuOpenChange?: (open: boolean) => void;
   onCompareChange: (compare: boolean) => void;
   onOpenPage: (pageRoute: string) => void;
   onNewPage: (page: { path: string; title: string }) => void;
@@ -46,6 +55,7 @@ export function PreviewStage({
   onViewportChange,
   compare,
   modalBlocking = false,
+  onPageMenuOpenChange,
   onCompareChange,
   onOpenPage,
   onNewPage,
@@ -80,6 +90,13 @@ export function PreviewStage({
     setPageTitle('');
   };
 
+  // A ref, not state in reportFrames' deps: a new reportFrames would re-run
+  // the compare effect, whose cleanup sends no frames and destroys the views.
+  const pageMenuOpen = useRef(false);
+
+  // Unmounting with the page menu open must not leave the preview hidden.
+  useEffect(() => () => onPageMenuOpenChange?.(false), [onPageMenuOpenChange]);
+
   const reportFrames = useCallback(() => {
     if (modalBlocking) {
       void window.cauldron.setCompareFrames([]).catch(() => undefined);
@@ -109,10 +126,20 @@ export function PreviewStage({
                 }
               : null,
           ),
+        ).map((frame) =>
+          pageMenuOpen.current ? { ...frame, hidden: true } : frame,
         ),
       )
       .catch(() => undefined);
   }, [modalBlocking, stageRef]);
+
+  // The page menu drops over the compare views: hide them (keeping their page
+  // state) while it is open, and tell App so it hides the single preview.
+  const pageMenuChange = (open: boolean) => {
+    pageMenuOpen.current = open;
+    if (compare && running && !modalBlocking) reportFrames();
+    onPageMenuOpenChange?.(open);
+  };
 
   useEffect(() => {
     if (!compare || !running || modalBlocking) {
@@ -158,20 +185,28 @@ export function PreviewStage({
             aria-label="Preview controls"
           >
             <div className="stage-toolbar-left">
-              <select
-                className="stage-page-select mono"
-                aria-label="Current page"
+              <Select
                 value={normalizedCurrentPage}
                 disabled={!running}
-                onChange={(event) => onOpenPage(event.target.value)}
-                title="Switch preview page"
+                onValueChange={onOpenPage}
+                onOpenChange={pageMenuChange}
               >
-                {routeOptions.map((entry) => (
-                  <option key={entry.page} value={entry.page}>
-                    {entry.page}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  size="sm"
+                  className="mono w-auto max-w-[170px]"
+                  aria-label="Current page"
+                  title="Switch preview page"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {routeOptions.map((entry) => (
+                    <SelectItem key={entry.page} value={entry.page}>
+                      {entry.page}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 className="stage-icon-btn"

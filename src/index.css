@@ -520,23 +520,6 @@
     margin: 0 auto;
   }
 
-  .stage-page-select {
-    min-block-size: 26px;
-    max-width: 170px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--hairline);
-    background: var(--panel-sunken);
-    color: var(--text);
-    font-size: 12px;
-    cursor: pointer;
-  }
-
-  .stage-page-select:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
   .stage-icon-btn {
     min-inline-size: 26px;
     min-block-size: 26px;
@@ -770,31 +753,6 @@
     color: var(--muted);
   }
 
-  .agent-select-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .agent-tool-select {
-    appearance: none;
-    background: var(--panel-sunken);
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    padding: 4px 26px 4px 8px;
-    font-size: 12px;
-    color: var(--text);
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .agent-select-wrap svg {
-    position: absolute;
-    right: 8px;
-    pointer-events: none;
-    color: var(--muted);
-  }
-
   .agent-direction-subhead {
     display: flex;
     flex-direction: column;
@@ -837,8 +795,7 @@
     color: var(--muted);
   }
 
-  .ai-key-field input,
-  .ai-key-field select {
+  .ai-key-field input {
     font: inherit;
     font-size: 13px;
     color: var(--text);
@@ -2068,31 +2025,6 @@
     color: var(--muted);
   }
 
-  .library-select-wrapper {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .library-page-select {
-    appearance: none;
-    background: var(--panel);
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    padding: 4px 26px 4px 10px;
-    font: inherit;
-    font-size: 13px;
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .library-select-wrapper svg {
-    position: absolute;
-    right: 8px;
-    pointer-events: none;
-    color: var(--muted);
-  }
-
   .library-category-bar {
     display: flex;
     /* overflow-x makes this flex child's minimum height 0, so without this the
@@ -2715,8 +2647,7 @@
     width: 100%;
   }
 
-  .content-field-input,
-  .content-field-select {
+  .content-field-input {
     width: 100%;
     height: 38px;
     border-radius: 8px;
@@ -2726,19 +2657,6 @@
     font: inherit;
     font-size: 13px;
     color: var(--text);
-  }
-
-  .content-select-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-  }
-
-  .content-select-wrapper svg {
-    position: absolute;
-    right: 12px;
-    pointer-events: none;
-    color: var(--muted);
   }
 
   /* ==========================================================================
@@ -2924,31 +2842,6 @@
     background: var(--primary) !important;
     color: var(--primary-text) !important;
     border-color: var(--primary) !important;
-  }
-
-  .feedback-agent-picker {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-
-  .feedback-agent-select {
-    appearance: none;
-    background: var(--panel-sunken);
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    padding: 6px 26px 6px 10px;
-    font: inherit;
-    font-size: 12px;
-    color: var(--text);
-    cursor: pointer;
-  }
-
-  .feedback-agent-picker svg {
-    position: absolute;
-    right: 8px;
-    pointer-events: none;
-    color: var(--muted);
   }
 
   /* Quality Sidebar */

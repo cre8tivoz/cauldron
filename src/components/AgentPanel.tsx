@@ -7,9 +7,16 @@ import {
   type AgentTurn,
 } from '../agent-stream';
 import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
-import { ChevronDown, File, Sparkles } from 'lucide-react';
+import { File, Sparkles } from 'lucide-react';
 import { AiKeySettings } from './AiKeySettings';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 type Props = {
   site: CauldronSite | null;
@@ -156,23 +163,21 @@ export function AgentPanel({
       <div className="agent-header-block">
         <div className="agent-header-row">
           <span className="agent-eyebrow">AGENT</span>
-          <div className="agent-select-wrap">
-            <select
-              aria-label="Agent tool"
-              value={tool}
-              onChange={(event) =>
-                onToolChange(event.target.value as AgentTool)
-              }
-              className="agent-tool-select"
-              disabled={running}
-            >
-              <option value="claude">Claude Code</option>
-              <option value="codex">Codex</option>
-              <option value="hermes">Hermes</option>
-              <option value="key">Your AI key</option>
-            </select>
-            <ChevronDown size={12} />
-          </div>
+          <Select
+            value={tool}
+            onValueChange={(value) => onToolChange(value as AgentTool)}
+            disabled={running}
+          >
+            <SelectTrigger size="sm" aria-label="Agent tool" className="w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="claude">Claude Code</SelectItem>
+              <SelectItem value="codex">Codex</SelectItem>
+              <SelectItem value="hermes">Hermes</SelectItem>
+              <SelectItem value="key">Your AI key</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {direction ? (

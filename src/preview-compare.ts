@@ -65,6 +65,11 @@ export type CompareFrame = {
   width: number;
   height: number;
   zoom: number;
+  /**
+   * Keep the view (and its page state) but don't paint it, e.g. while a menu
+   * drops over it. Different from leaving the frame out, which destroys it.
+   */
+  hidden?: boolean;
 };
 
 /**
