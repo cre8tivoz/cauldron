@@ -10396,9 +10396,12 @@ test('#128 async test failures are reported by name and counted', () => {
     source.indexOf('function test(name, run)') + 800,
   );
   assert.match(harness, /pendingTests\.push\(/);
-  const awaitAt = source.lastIndexOf('await Promise.all(pendingTests)');
-  const exitAt = source.lastIndexOf('process.exitCode = failures');
-  assert.ok(awaitAt > 0 && exitAt > awaitAt, 'awaited before the exit code');
+  // Match the executable top-level statements (they start a line), never the
+  // search text inside this test.
+  const awaitAt = source.search(/^await Promise\.all\(pendingTests\);$/m);
+  const exitAt = source.search(/^process\.exitCode = failures \? 1 : 0;$/m);
+  assert.ok(awaitAt > 0, 'the pending tests are awaited at top level');
+  assert.ok(exitAt > awaitAt, 'awaited before the exit code is set');
 });
 
 await Promise.all(pendingTests);
