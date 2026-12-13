@@ -498,6 +498,71 @@ function isSamePieceFile(existingText: string, item: LibraryPiece): boolean {
   );
 }
 
+/**
+ * Every name an import in the page's frontmatter binds, and the module it comes
+ * from: default, namespace, named and `{ Y as X }` forms alike.
+ */
+export type ImportBinding = { identifier: string; specifier: string };
+
+export function importBindings(text: string): ImportBinding[] {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!frontmatter) return [];
+  const bindings: ImportBinding[] = [];
+  const declaration =
+    /^[ \t]*import\s+(?:type\s+)?([\s\S]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
+  for (const match of frontmatter[1].matchAll(declaration)) {
+    const clause = match[1].trim();
+    const specifier = match[3];
+    const named = /\{([^}]*)\}/.exec(clause);
+    if (named) {
+      for (const part of named[1].split(',')) {
+        const piece = part.trim().replace(/^type\s+/, '');
+        if (!piece) continue;
+        const alias = /\bas\s+([A-Za-z_$][\w$]*)\s*$/.exec(piece);
+        const name = (alias?.[1] ?? piece).trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(name))
+          bindings.push({ identifier: name, specifier });
+      }
+    }
+    const rest = clause
+      .replace(/\{[^}]*\}/, '')
+      .replace(/,\s*$/, '')
+      .trim();
+    const namespace = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(rest);
+    if (namespace) bindings.push({ identifier: namespace[1], specifier });
+    else {
+      const fallback = rest.split(',')[0].trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(fallback))
+        bindings.push({ identifier: fallback, specifier });
+    }
+  }
+  return bindings;
+}
+
+/**
+ * The name to render `componentImport` under on this page, and the import to add
+ * when it is not already bound to that same file. A name bound to another file
+ * gets a number until it is free, so the tag never renders the wrong piece.
+ */
+export function bindComponentName(
+  text: string,
+  preferred: string,
+  componentImport: string,
+): { identifier: string; importLine: string | null } {
+  const bindings = importBindings(text);
+  for (let attempt = 1; ; attempt += 1) {
+    const identifier = attempt === 1 ? preferred : `${preferred}${attempt}`;
+    const bound = bindings.filter((item) => item.identifier === identifier);
+    if (bound.length === 0)
+      return {
+        identifier,
+        importLine: `import ${identifier} from '${componentImport}';\n`,
+      };
+    if (bound.every((item) => item.specifier === componentImport))
+      return { identifier, importLine: null };
+  }
+}
+
 function resolveComponentTarget(
   root: string,
   baseName: string,
@@ -640,9 +705,11 @@ export function addPiece(
     .join('/');
   if (!componentImport.startsWith('.'))
     componentImport = `./${componentImport}`;
-  const importLine = `import ${componentName} from '${componentImport}';\n`;
+  const placement = bindComponentName(next, componentName, componentImport);
+  const localName = placement.identifier;
+  const importLine = placement.importLine;
 
-  if (!new RegExp(`import\\s+${componentName}\\s+from`).test(next)) {
+  if (importLine) {
     if (/^---\r?\n/.test(next))
       next = next.replace(/^---\r?\n/, (fence) => `${fence}${importLine}`);
     else next = `---\n${importLine}---\n${next}`;
@@ -662,11 +729,14 @@ export function addPiece(
     }
     next =
       next.slice(0, match.index) +
-      `<${componentName} />` +
+      `<${localName} />` +
       next.slice(match.index + match[0].length);
     // Drop the import of the tag it replaced when nothing else uses it, so the
     // page does not keep importing a component it no longer renders.
-    if (!new RegExp(`<${selector}[\\s/>]`).test(next)) {
+    if (
+      selector !== localName &&
+      !new RegExp(`<${selector}[\\s/>]`).test(next)
+    ) {
       next = next.replace(
         new RegExp(
           `^import\\s+${selector}\\s+from\\s+['"][^'"]+['"];\\r?\\n`,
@@ -676,7 +746,7 @@ export function addPiece(
       );
     }
   } else {
-    next = placeOnPage(next, componentName);
+    next = placeOnPage(next, localName);
   }
 
   // Re-adding the same Cauldron piece must not overwrite owner edits; an unrelated

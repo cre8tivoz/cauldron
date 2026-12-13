@@ -747,6 +747,101 @@ try {
       fs.rmSync(rollbackRoot, { recursive: true, force: true });
     }
   });
+  test('#135 a name already bound to another file gets a fresh identifier', () => {
+    const bindRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cauldron-library-bind-'),
+    );
+    try {
+      const pages = path.join(bindRoot, 'src/pages');
+      const components = path.join(bindRoot, 'src/components');
+      fs.mkdirSync(pages, { recursive: true });
+      fs.mkdirSync(components, { recursive: true });
+      fs.writeFileSync(
+        path.join(components, 'Promo.astro'),
+        '<section>Someone else’s promo</section>\n',
+      );
+
+      // The page already binds Editorialintro to a different component.
+      const different = path.join(pages, 'different.astro');
+      fs.writeFileSync(
+        different,
+        "---\nimport Editorialintro from '../components/Promo.astro';\n---\n<main><Editorialintro /></main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/different/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const differentText = fs.readFileSync(different, 'utf8');
+      assert.match(
+        differentText,
+        /import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';/,
+      );
+      assert.match(differentText, /<Editorialintro2 \/>/);
+      assert.equal(
+        (differentText.match(/<Editorialintro \/>/g) ?? []).length,
+        1,
+        'the page’s own tag is left alone',
+      );
+
+      // `{ Y as X }` binds X too, so the same rule applies.
+      const aliased = path.join(pages, 'aliased.astro');
+      fs.writeFileSync(
+        aliased,
+        "---\nimport { Promo as Editorialintro } from '../components/Promo.astro';\n---\n<main>Aliased</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/aliased/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const aliasedText = fs.readFileSync(aliased, 'utf8');
+      assert.match(
+        aliasedText,
+        /import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';/,
+      );
+      assert.match(aliasedText, /<Editorialintro2 \/>/);
+
+      // The same name already importing the same file is reused, not duplicated.
+      const same = path.join(pages, 'same.astro');
+      fs.writeFileSync(same, '<main>Same</main>\n');
+      const first = addPiece(bindRoot, {
+        pieceId: 'editorial-intro',
+        page: '/same/',
+        mode: 'add',
+      });
+      assert.equal(first.ok, true);
+      const second = addPiece(bindRoot, {
+        pieceId: 'editorial-intro',
+        page: '/same/',
+        mode: 'add',
+      });
+      assert.equal(second.ok, true);
+      const sameText = fs.readFileSync(same, 'utf8');
+      assert.equal(
+        (
+          sameText.match(
+            /import Editorialintro from '\.\.\/components\/Editorialintro\.astro';/g,
+          ) ?? []
+        ).length,
+        1,
+        'the import is not duplicated',
+      );
+      assert.equal(
+        (sameText.match(/<Editorialintro \/>/g) ?? []).length,
+        2,
+        'both tags use the bound name',
+      );
+    } finally {
+      fs.rmSync(bindRoot, { recursive: true, force: true });
+    }
+  });
   test('4.3 a piece is placed inside the page, never after its layout', () => {
     const page = path.join(root, 'src/pages/layout-page.astro');
     fs.writeFileSync(
