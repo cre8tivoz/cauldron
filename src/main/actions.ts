@@ -938,14 +938,22 @@ export function insertPageSection(
       : (sectionInput?.sectionCode ?? '');
 
   let code = rawCode.trim();
-  let pieceStyle: { styleCss: string; markerClass: string } | null = null;
+  let pieceStyle: {
+    styleCss: string;
+    sharedCss: string;
+    markerClass: string;
+  } | null = null;
   if (pieceId) {
     const piece = inlineLibraryPiece(pieceId);
     if (!piece) {
       return { ok: false, problem: 'That piece is not in the starter set.' };
     }
     code = piece.sectionHtml;
-    pieceStyle = { styleCss: piece.styleCss, markerClass: piece.markerClass };
+    pieceStyle = {
+      styleCss: piece.styleCss,
+      sharedCss: piece.sharedCss,
+      markerClass: piece.markerClass,
+    };
   }
   if (!code) {
     return { ok: false, problem: 'Provide section markup or a library piece.' };
@@ -954,6 +962,13 @@ export function insertPageSection(
   const text = disk.text;
   const alreadyStyled = pieceStyle
     ? new RegExp(`\\.${pieceStyle.markerClass}\\b`).test(text)
+    : false;
+  // A copy inserted before the shared parts existed carries its own CSS but no
+  // .c-btn / .c-kicker rules, which the current markup relies on.
+  // Either form: a current copy's own `.c-btn` rules, or parts added before.
+  const hasSharedParts = pieceStyle
+    ? text.includes(`.${pieceStyle.markerClass} .c-btn {`) ||
+      text.includes(`.${pieceStyle.markerClass} :where(.c-btn) {`)
     : false;
   const blocks = findSectionBlocks(text);
 
@@ -984,6 +999,8 @@ export function insertPageSection(
     newText = ensureTokensImport(root, file, newText);
     if (!alreadyStyled && pieceStyle.styleCss) {
       newText = `${newText.replace(/\s*$/, '')}\n\n<style>\n${pieceStyle.styleCss}\n</style>\n`;
+    } else if (alreadyStyled && !hasSharedParts && pieceStyle.sharedCss) {
+      newText = `${newText.replace(/\s*$/, '')}\n\n<style>\n${pieceStyle.sharedCss}\n</style>\n`;
     }
   }
 

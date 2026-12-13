@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createFileAtomic, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
+import { sharedParts } from './library-primitives';
 
 /**
  * The starter component library (plan 4.3). Five starter pieces here (more in
@@ -42,12 +43,12 @@ function piece(
   const common = `
 .cauldron-${id} { font-family: var(--cauldron-font-body); font-size: var(--cauldron-size-3);
   /* Text that reads on the site's own primary: exact when the tokens provide it. */
-  --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0)); }
+  --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));  }
 .cauldron-${id}, .cauldron-${id} * { border-radius: var(--cauldron-radius-0); }
 .cauldron-${id} p, .cauldron-${id} label, .cauldron-${id} input, .cauldron-${id} button { font-family: var(--cauldron-font-body); }
 .cauldron-${id} input:hover { border-color: var(--cauldron-c-primary); }
 .cauldron-${id} button:disabled, .cauldron-${id} input:disabled { opacity: .45; cursor: not-allowed; }
-`;
+${sharedParts(id)}`;
   const strongStyles = (common + styles).split(`.cauldron-${id}`).join(doubled);
 
   const astro = `---
@@ -166,7 +167,7 @@ export const LIBRARY: LibraryPiece[] = [
     <label for={emailId}>Email address</label>
     <div class="row">
       <input id={emailId} name="email" type="email" autocomplete="email" required />
-      <button type="submit">Join</button>
+      <button type="submit" class="c-btn c-btn-primary">Join</button>
     </div>
   </form>
 </div>`,
@@ -210,26 +211,13 @@ export const LIBRARY: LibraryPiece[] = [
   color: var(--cauldron-c-ink);
   background: var(--cauldron-c-bg);
   border: 1px solid var(--cauldron-c-line);
-  border-radius: var(--cauldron-radius-1);
+  border-radius: var(--cauldron-radius-control, var(--cauldron-radius-1));
+  min-height: 44px;
   padding: var(--cauldron-space-2) var(--cauldron-space-3);
 }
 .cauldron-newsletter-footer input:focus-visible {
   outline: 2px solid var(--cauldron-c-primary);
   outline-offset: 1px;
-}
-.cauldron-newsletter-footer button {
-  font: inherit;
-  font-weight: 600;
-  color: var(--on-primary, var(--cauldron-c-surface));
-  background: var(--cauldron-c-primary);
-  border: 1px solid var(--cauldron-c-primary);
-  border-radius: var(--cauldron-radius-1);
-  padding: var(--cauldron-space-2) var(--cauldron-space-4);
-  cursor: pointer;
-  transition: background var(--cauldron-motion-quick) var(--cauldron-motion-easing);
-}
-.cauldron-newsletter-footer button:hover {
-  background: var(--cauldron-c-primary-deep, var(--cauldron-c-primary));
 }
 .cauldron-newsletter-footer button:focus-visible {
   outline: 2px solid var(--cauldron-c-ink);
@@ -249,7 +237,7 @@ export const LIBRARY: LibraryPiece[] = [
     'Buttons',
     'One button with a soft light behind it, for the single most important action on a page.',
     `<div class="stage">
-  <a class="glow" href="/contact/">Book a chat</a>
+  <a class="c-btn c-btn-primary c-btn-lg glow" href="/contact/">Book a chat</a>
 </div>`,
     `.cauldron-glow-action {
   background: var(--cauldron-c-bg);
@@ -268,22 +256,13 @@ export const LIBRARY: LibraryPiece[] = [
   background: var(--cauldron-c-primary);
   filter: blur(28px);
   opacity: 0.35;
+  /* Light is soft whatever the button's shape: the glow stays a rounded blob. */
   border-radius: var(--cauldron-radius-4);
   z-index: 0;
 }
 .cauldron-glow-action .glow {
   position: relative;
   z-index: 1;
-  display: inline-block;
-  font-family: var(--cauldron-font-body);
-  font-size: var(--cauldron-size-3);
-  font-weight: 600;
-  color: var(--on-primary, var(--cauldron-c-surface));
-  background: var(--cauldron-c-primary);
-  border: 1px solid var(--cauldron-c-primary);
-  border-radius: var(--cauldron-radius-4);
-  padding: var(--cauldron-space-3) var(--cauldron-space-5);
-  text-decoration: none;
   transition:
     transform var(--cauldron-motion-quick) var(--cauldron-motion-easing),
     box-shadow var(--cauldron-motion-quick) var(--cauldron-motion-easing);
@@ -574,6 +553,8 @@ export function inlineLibraryPiece(pieceId: string): {
   name: string;
   sectionHtml: string;
   styleCss: string;
+  /** Just the shared parts, for a page that already has an older copy's CSS. */
+  sharedCss: string;
   markerClass: string;
 } | null {
   const found = [...LIBRARY, ...EXTENDED_LIBRARY].find(
@@ -595,6 +576,14 @@ export function inlineLibraryPiece(pieceId: string): {
     name: found.name,
     sectionHtml: `<section class="cauldron-${found.id}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
+    // Appended after an older copy's own CSS, so the parts go in :where() to
+    // add nothing to specificity: the page's existing rules still win, and the
+    // parts only fill in what the older CSS never had.
+    sharedCss: sharedParts(found.id)
+      .split(`.cauldron-${found.id}`)
+      .join(doubled)
+      .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
+      .trim(),
     markerClass: `cauldron-${found.id}`,
   };
 }

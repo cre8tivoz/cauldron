@@ -26,6 +26,21 @@ The result is copied into the person's site as an ordinary `.astro` file. It has
 
 Put your piece in the block for its category, keeping the existing order, with a short `//` comment only where the CSS does something surprising.
 
+## Shared parts: don't draw your own button
+
+Every piece gets a small set of shared parts, generated into its own file by `cataloguePiece` (see `src/main/library-primitives.ts`). Use them instead of drawing your own:
+
+| Class                   | What it is                                                            |
+| ----------------------- | --------------------------------------------------------------------- |
+| `c-btn c-btn-primary`   | The main action: the site's primary fill, with text that reads on it. |
+| `c-btn c-btn-secondary` | A second action: an outlined button in ink.                           |
+| `c-btn-lg`              | Add to either for a large call to action.                             |
+| `c-kicker`              | The small uppercase label above a heading.                            |
+
+The button's corners come from `--cauldron-radius-control`, so it is sharp on Silver Screen and a pill on Open House, as each direction's own rules say. Cards, panels and images use `border-radius: var(--cauldron-radius-card, <your px>)` for the same reason. Never give a button its own `border-radius` or `padding`.
+
+To tune a part without redrawing it, set a variable on it: `--btn-fill`, `--btn-text` and `--btn-hover` for the primary button, `--btn-ink` for the secondary one (use the surface colour on a dark field), and `--kicker-ink` for the kicker. Your piece's own class can sit alongside for anything extra, like a sheen or a glow: `<a class="c-btn c-btn-primary c-btn-lg sb-btn">`.
+
 ## The four rules
 
 A piece that breaks one of these will be measured and rejected — not because of taste, because the harness fails it.

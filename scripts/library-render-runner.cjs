@@ -8,6 +8,11 @@ const path = require('node:path');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.commandLine.appendSwitch('force-color-profile', 'srgb');
+// Greyscale glyph smoothing on every platform. Linux defaults to coloured LCD
+// subpixel smoothing, which tints each channel of a glyph edge differently and
+// throws off the per-pixel coverage maths in measure() (Silver Screen's "Join"
+// read 2.68:1 on Linux against a true 4.98:1). macOS already renders greyscale.
+app.commandLine.appendSwitch('disable-lcd-text');
 app.disableHardwareAcceleration();
 
 const dir = process.argv[process.argv.length - 1];
