@@ -2299,4 +2299,493 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   }
 }`,
   ),
+
+  cataloguePiece(
+    'team-grid',
+    'Team Grid',
+    'Sections',
+    'Three people in a row, each with initials, a role and one line about them, on a single hairline.',
+    `<div class="tg-wrap">
+  <div class="tg-head">
+    <div class="tg-title">
+      <span class="c-kicker">The studio</span>
+      <h2>Three of us, one long bench</h2>
+    </div>
+    <p>We are a three-person design studio on Gertrude Street in Fitzroy, building small, fast websites for people who care how a page reads and how quickly it opens.</p>
+  </div>
+  <ul class="tg-people">
+    <li class="tg-person">
+      <span class="tg-monogram" aria-hidden="true">MO</span>
+      <h3>Mira Okonkwo</h3>
+      <p class="tg-role">Founder, design lead</p>
+      <p class="tg-bio">Trained in editorial design, she still draws every grid on paper before it reaches a screen.</p>
+    </li>
+    <li class="tg-person">
+      <span class="tg-monogram" aria-hidden="true">TM</span>
+      <h3>Theo Marchetti</h3>
+      <p class="tg-role">Developer</p>
+      <p class="tg-bio">Builds the Astro sites and the motion, and keeps each page under forty kilobytes of script.</p>
+    </li>
+    <li class="tg-person">
+      <span class="tg-monogram" aria-hidden="true">PR</span>
+      <h3>Priya Raman</h3>
+      <p class="tg-role">Words and content</p>
+      <p class="tg-bio">Writes the copy, chases the photographs, and runs the handover call when a site goes live.</p>
+    </li>
+  </ul>
+  <p class="tg-foot">We take on four projects a quarter. <a href="/contact/">Tell us what you are building</a>.</p>
+</div>`,
+    `.cauldron-team-grid {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-team-grid .tg-wrap {
+  /* Full width up to the cap: the specimen frame is a centring flex column,
+     so without this the wrap shrink-wraps instead of filling the frame. */
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.cauldron-team-grid .tg-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: end;
+  gap: var(--cauldron-space-4) var(--cauldron-space-7);
+  margin-bottom: var(--cauldron-space-6);
+}
+.cauldron-team-grid .tg-head h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 3.4vw, var(--cauldron-size-7));
+  line-height: 1.06;
+  margin: 0;
+  text-wrap: balance;
+}
+.cauldron-team-grid .tg-head p {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.cauldron-team-grid .tg-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cauldron-space-7);
+}
+/* Each person is a column sitting on one even hairline, not a card inside the
+   block, so there is no surface stacked on a surface. */
+.cauldron-team-grid .tg-person {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+/* The monogram is drawn from the person's initials; the name follows in text,
+   so the initials are decoration and stay out of the accessibility tree. */
+.cauldron-team-grid .tg-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--cauldron-space-4);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 22%, transparent);
+  border-radius: var(--cauldron-radius-card, 50%);
+  background: color-mix(in srgb, var(--cauldron-c-ink) 7%, transparent);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.cauldron-team-grid .tg-person h3 {
+  margin: 0 0 var(--cauldron-space-1);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.2;
+}
+.cauldron-team-grid .tg-role {
+  margin: 0 0 var(--cauldron-space-3);
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.cauldron-team-grid .tg-bio {
+  margin: 0;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.cauldron-team-grid .tg-foot {
+  margin: var(--cauldron-space-6) 0 0;
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+}
+.cauldron-team-grid .tg-foot a {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+@media (max-width: 720px) {
+  .cauldron-team-grid {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-team-grid .tg-people {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-5);
+  }
+  .cauldron-team-grid .tg-head {
+    grid-template-columns: 1fr;
+    align-items: start;
+    margin-bottom: var(--cauldron-space-5);
+  }
+}`,
+  ),
+
+  cataloguePiece(
+    'location-hours',
+    'Location & Opening Hours',
+    'Sections',
+    'A shopfront address, phone and email in real address markup, with the week of opening hours beside it.',
+    `<div class="lh-wrap">
+  <div class="lh-intro">
+    <span class="c-kicker">Visit us</span>
+    <h2>On Gertrude Street, at the George corner</h2>
+    <address class="lh-contact">
+      <span class="lh-name">Gertrude &amp; George</span>
+      <span class="lh-street">214 Gertrude Street<br />Fitzroy VIC 3065</span>
+      <a class="lh-link" href="tel:+61394172840">(03) 9417 2840</a>
+      <a class="lh-link" href="mailto:hello@gertrudeandgeorge.com.au">hello@gertrudeandgeorge.com.au</a>
+    </address>
+    <p class="lh-note">The 86 tram stops at the corner, and there are racks out front for bikes.</p>
+    <a class="c-btn c-btn-secondary lh-directions" href="https://www.openstreetmap.org/search?query=214%20Gertrude%20Street%2C%20Fitzroy%20VIC%203065">Directions on OpenStreetMap</a>
+  </div>
+  <div class="lh-hours">
+    <h3>Opening hours</h3>
+    <dl class="lh-schedule">
+      <div class="lh-row"><dt>Monday</dt><dd>Closed</dd></div>
+      <div class="lh-row"><dt>Tuesday</dt><dd>Closed</dd></div>
+      <div class="lh-row"><dt>Wednesday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row"><dt>Thursday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row"><dt>Friday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row"><dt>Saturday</dt><dd><time datetime="08:00">8am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row"><dt>Sunday</dt><dd><time datetime="08:00">8am</time> to <time datetime="14:00">2pm</time></dd></div>
+    </dl>
+    <p class="lh-foot">Kitchen closes half an hour before the doors.</p>
+  </div>
+</div>`,
+    `.cauldron-location-hours {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-location-hours .lh-wrap {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: var(--cauldron-space-7);
+  align-items: start;
+}
+.cauldron-location-hours .lh-intro h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 3.4vw, var(--cauldron-size-7));
+  line-height: 1.05;
+  margin: var(--cauldron-space-2) 0 var(--cauldron-space-5);
+  text-wrap: balance;
+}
+/* The browser italicises address by default; the street is set in the body face. */
+.cauldron-location-hours .lh-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cauldron-space-1);
+  padding-top: var(--cauldron-space-5);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  font-style: normal;
+  font-size: var(--cauldron-size-3);
+  line-height: 1.5;
+}
+.cauldron-location-hours .lh-name {
+  font-weight: 700;
+}
+.cauldron-location-hours .lh-street {
+  color: var(--cauldron-c-muted);
+  margin-bottom: var(--cauldron-space-3);
+}
+.cauldron-location-hours .lh-link {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.cauldron-location-hours .lh-link:hover {
+  text-decoration-thickness: 2px;
+}
+.cauldron-location-hours .lh-link:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-location-hours .lh-note {
+  margin: var(--cauldron-space-5) 0;
+  max-width: 34ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.55;
+}
+.cauldron-location-hours .lh-hours {
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 12px);
+  padding: var(--cauldron-space-6);
+}
+.cauldron-location-hours .lh-hours h3 {
+  margin: 0 0 var(--cauldron-space-4);
+  font-size: var(--cauldron-size-4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cauldron-location-hours .lh-schedule {
+  margin: 0;
+}
+/* Hairlines between rows keep the week one list, not seven little cards. */
+.cauldron-location-hours .lh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cauldron-space-4);
+  align-items: baseline;
+  padding: var(--cauldron-space-3) 0;
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+}
+.cauldron-location-hours .lh-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+.cauldron-location-hours .lh-row dt {
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-location-hours .lh-row dd {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cauldron-location-hours .lh-foot {
+  margin: var(--cauldron-space-4) 0 0;
+  padding-top: var(--cauldron-space-3);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-1);
+  line-height: 1.5;
+}
+@media (max-width: 768px) {
+  .cauldron-location-hours .lh-wrap {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-6);
+  }
+  .cauldron-location-hours .lh-hours {
+    padding: var(--cauldron-space-5);
+  }
+}
+@media (max-width: 640px) {
+  .cauldron-location-hours {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-location-hours .lh-intro h2 {
+    font-size: var(--cauldron-size-6);
+  }
+}`,
+  ),
+
+  cataloguePiece(
+    'post-list',
+    'Post List',
+    'Sections',
+    'A dated journal index: each entry is an article with a kicker, a linked title and a one-line summary, the whole row clickable through one link.',
+    `<div class="pl-wrap">
+  <header class="pl-head">
+    <div class="pl-heading">
+      <span class="c-kicker">Journal</span>
+      <h2>Notes from the counter</h2>
+    </div>
+    <a class="pl-all" href="/posts/">All entries</a>
+  </header>
+  <div class="pl-list">
+    <article class="pl-item">
+      <time class="pl-date" datetime="2026-11-18">18 Nov 2026</time>
+      <div class="pl-body">
+        <span class="c-kicker">Menu</span>
+        <h3 class="pl-title"><a href="/posts/winter-menu/">The winter menu, and the three dishes we cut</a></h3>
+        <p class="pl-summary">Twelve dishes became nine. Here is what left the card, and why.</p>
+      </div>
+    </article>
+    <article class="pl-item">
+      <time class="pl-date" datetime="2026-10-02">2 Oct 2026</time>
+      <div class="pl-body">
+        <span class="c-kicker">Sourcing</span>
+        <h3 class="pl-title"><a href="/posts/yirgacheffe-lot-14/">A single lot from Yirgacheffe, and how we brew it</a></h3>
+        <p class="pl-summary">Brighter than anything we have poured. The recipe, in grams.</p>
+      </div>
+    </article>
+    <article class="pl-item">
+      <time class="pl-date" datetime="2026-09-09">9 Sep 2026</time>
+      <div class="pl-body">
+        <span class="c-kicker">The room</span>
+        <h3 class="pl-title"><a href="/posts/quiet-mornings/">Quiet mornings are the whole point</a></h3>
+        <p class="pl-summary">We keep the music off until nine. It started as a compromise.</p>
+      </div>
+    </article>
+  </div>
+</div>`,
+    `.cauldron-post-list {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+}
+.cauldron-post-list .pl-wrap {
+  /* Full width up to the cap: the specimen frame centres as a flex column,
+     so a wrap without width would shrink to its widest title. */
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.cauldron-post-list .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  /* Last baseline: the archive link sits on the heading's baseline in every
+     direction, including the condensed faces whose line box crops it. */
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--cauldron-space-3) var(--cauldron-space-6);
+  padding-bottom: var(--cauldron-space-4);
+}
+.cauldron-post-list .pl-heading h2 {
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.cauldron-post-list .pl-all {
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cauldron-post-list .pl-all:hover {
+  text-decoration-thickness: 2px;
+}
+.cauldron-post-list .pl-all:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-post-list .pl-list {
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-post-list .pl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  /* Baselines line up, so the date sits level with the kicker beside it. */
+  align-items: baseline;
+  gap: var(--cauldron-space-2) var(--cauldron-space-6);
+  padding: var(--cauldron-space-4) 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+/* The hit area is the whole row but there is still one link and one tab stop.
+   Hover and focus show on the title (full-ink underline, focus ring), not as a
+   row tint: even a 4% tint drops the muted date and summary under 4.5:1 in the
+   palest directions. */
+.cauldron-post-list .pl-item:hover .pl-title a {
+  text-decoration-color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-date {
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cauldron-post-list .pl-item .c-kicker {
+  margin: 0 0 var(--cauldron-space-2);
+  color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-title {
+  margin: 0 0 var(--cauldron-space-2);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.cauldron-post-list .pl-title a {
+  color: var(--cauldron-c-ink);
+  /* A quiet underline keeps the row readable as a link without turning the
+     index into a wall of blue; hover and focus bring it to full ink. */
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--cauldron-c-ink) 28%, transparent);
+  text-underline-offset: 4px;
+}
+.cauldron-post-list .pl-title a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.cauldron-post-list .pl-title a:hover {
+  text-decoration-color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-title a:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 4px;
+}
+.cauldron-post-list .pl-summary {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-post-list .pl-item {
+    transition: none;
+  }
+}
+@media (max-width: 620px) {
+  .cauldron-post-list {
+    padding: var(--cauldron-space-6) var(--cauldron-space-4);
+  }
+  .cauldron-post-list .pl-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cauldron-space-2);
+    padding: var(--cauldron-space-4) 0;
+  }
+  .cauldron-post-list .pl-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--cauldron-space-4);
+  }
+}`,
+  ),
 ];
