@@ -9070,7 +9070,8 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
   // The page menu drops over the native preview view, which would paint over
   // it, so opening it must count as a modal blocking the preview.
   const stage = fs.readFileSync(path.join(dir, 'PreviewStage.tsx'), 'utf8');
-  assert.match(stage, /onOpenChange=\{onPageMenuOpenChange\}/);
+  assert.match(stage, /onOpenChange=\{pageMenuChange\}/);
+  assert.match(stage, /onPageMenuOpenChange\?\.\(open\)/);
   const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
   assert.match(app, /onPageMenuOpenChange=\{setStagePageMenuOpen\}/);
   assert.match(
