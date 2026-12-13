@@ -6511,6 +6511,92 @@ await (async () => {
       assert.match(table.markup, /class="ct-no">Not included</);
     });
 
+    test('#113 team piece uses real HTML for people', () => {
+      const team = EXTENDED_LIBRARY.find((p) => p.id === 'team-grid');
+      assert.ok(team, 'piece exists');
+      assert.equal(team.category, 'Sections');
+      assert.equal(team.needsScript, false, 'team-grid needs no script');
+      assert.doesNotMatch(team.markup, /href="#"/, 'no dead links');
+      assert.doesNotMatch(team.markup, /<img/i, 'monograms, no images');
+      // People are a list, with a heading per person under the section heading.
+      assert.match(team.markup, /<ul[\s\S]*<li[\s\S]*<\/li>[\s\S]*<\/ul>/);
+      assert.equal(team.markup.match(/<li[ >]/g).length, 3);
+      assert.match(team.markup, /<h2[\s\S]*<h3/);
+      assert.equal(team.markup.match(/<h3>/g).length, 3);
+      // The initials are decoration drawn in CSS; the name is still text.
+      assert.match(
+        team.markup,
+        /class="tg-monogram" aria-hidden="true">[A-Z]{2}</,
+      );
+      assert.equal(
+        team.markup.match(/class="tg-monogram" aria-hidden="true"/g).length,
+        3,
+      );
+      // Three across, one on a phone.
+      assert.match(
+        team.styles,
+        /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/,
+      );
+      assert.match(team.styles, /@media \(max-width: 720px\) \{/);
+      assert.match(team.styles, /border-radius: var\(--cauldron-radius-card,/);
+    });
+
+    test('#114 location piece uses real HTML for address and hours', () => {
+      const location = EXTENDED_LIBRARY.find((p) => p.id === 'location-hours');
+      assert.ok(location, 'piece exists');
+      assert.equal(location.category, 'Sections');
+      assert.equal(
+        location.needsScript,
+        false,
+        'location piece needs no script',
+      );
+      assert.doesNotMatch(location.markup, /href="#"/, 'no dead links');
+      assert.doesNotMatch(location.markup, /<iframe/i, 'no embedded map frame');
+      assert.doesNotMatch(location.astro, /<script/i, 'no script at all');
+      // The shopfront is an address, the week is real times, and contact is dialable.
+      assert.match(location.markup, /<address[\s>]/);
+      assert.match(location.markup, /<time datetime="\d{2}:\d{2}"/);
+      assert.match(location.markup, /href="tel:\+?\d+"/);
+      assert.match(location.markup, /href="mailto:[^"]+"/);
+      assert.match(
+        location.markup,
+        /href="https:\/\/www\.openstreetmap\.org\/search\?query=/,
+        'directions are a plain link to a real map',
+      );
+    });
+
+    test('#115 post list uses articles, dates and real links', () => {
+      const piece = EXTENDED_LIBRARY.find((p) => p.id === 'post-list');
+      assert.ok(piece, 'piece exists');
+      assert.equal(piece.category, 'Sections');
+      assert.equal(piece.needsScript, false, 'post-list needs no script');
+      assert.doesNotMatch(piece.markup, /href="#"/, 'no dead links');
+      // Three posts, each its own article with a heading inside it.
+      assert.equal(piece.markup.match(/<article/g).length, 3);
+      assert.equal(piece.markup.match(/<h3 class="pl-title">/g).length, 3);
+      // The publication date is machine-readable, not just painted text.
+      assert.match(
+        piece.markup,
+        /<time class="pl-date" datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time>/,
+      );
+      assert.equal(piece.markup.match(/<time /g).length, 3);
+      // Every destination is a real relative path inside the site.
+      const hrefs = [...piece.markup.matchAll(/href="([^"]*)"/g)].map(
+        (m) => m[1],
+      );
+      assert.equal(hrefs.length, 4, 'three titles and the archive link');
+      for (const href of hrefs)
+        assert.match(href, /^\/[A-Za-z0-9/-]*$/, `${href} is relative`);
+      // One link per row, stretched over the whole card rather than a second
+      // wrapper link around the summary.
+      assert.match(
+        piece.styles,
+        /\.pl-title a::after \{[^}]*position: absolute;[^}]*inset: 0;/,
+      );
+      assert.match(piece.styles, /\.pl-title a:focus-visible \{/);
+      assert.match(piece.styles, /prefers-reduced-motion: reduce/);
+    });
+
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
       const ids = new Set(EXTENDED_LIBRARY.map((p) => p.id));
       assert.equal(ids.size, EXTENDED_LIBRARY.length, 'piece ids are unique');
