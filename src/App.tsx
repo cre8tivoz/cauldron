@@ -370,7 +370,7 @@ export function App() {
   const [unsavedEdits, setUnsavedEdits] = useState(0);
   const [contentUnsaved, setContentUnsaved] = useState(false);
   const contentDiscardDraftsRef = useRef<
-    (() => Promise<ContentDiscardResult>) | null
+    ((root: string) => Promise<ContentDiscardResult>) | null
   >(null);
   const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
@@ -1132,10 +1132,27 @@ export function App() {
   const discardAndLeaveView = useCallback(async () => {
     const target = confirmLeaveView;
     if (!target || discardingLeave) return;
+    // The project this discard was asked for. A native Open Project switch can
+    // land while the discard is in flight; nothing below may then act on the
+    // new project (#106).
+    const originRoot = currentSiteRootRef.current;
+    if (!originRoot) {
+      // No project open, so there are no drafts to discard.
+      setConfirmLeaveView(null);
+      applyNavigation(target);
+      return;
+    }
+    const switchedProject = () => currentSiteRootRef.current !== originRoot;
     setDiscardingLeave(true);
     try {
       if (view === 'content' && contentDiscardDraftsRef.current) {
-        const result = await contentDiscardDraftsRef.current();
+        const result = await contentDiscardDraftsRef.current(originRoot);
+        if (switchedProject()) {
+          console.warn(
+            'Discard finished after the project changed; leaving the new project as it is.',
+          );
+          return;
+        }
         if (!result.ok) {
           const msg =
             result.problem ?? 'Unsaved content drafts could not be discarded.';
