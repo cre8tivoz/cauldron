@@ -15,6 +15,8 @@ import {
   type EditingLayer,
 } from '../responsive-layer';
 import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 type Props = {
   site?: CauldronSite | null;
@@ -252,10 +254,15 @@ export function Inspector({
                 <section className="inspector-accordion-section">
                   <h3 className="inspector-section-heading">Styles</h3>
                   <div className="inspector-section-content">
-                    <div
-                      className="inspector-layer-bar"
-                      role="group"
+                    <ToggleGroup
+                      type="single"
+                      value={editingLayer}
+                      onValueChange={(next) => {
+                        if (next) onEditingLayerChange(next as EditingLayer);
+                      }}
+                      rovingFocus={false}
                       aria-label="Editing layer"
+                      className="inspector-layer-bar grid w-full gap-1"
                     >
                       {EDITING_LAYERS.map((layer) => {
                         const count =
@@ -265,17 +272,14 @@ export function Inspector({
                                 selection.responsiveStyles?.[layer.id] ?? {},
                               ).length;
                         return (
-                          <button
+                          <ToggleGroupItem
                             key={layer.id}
-                            type="button"
-                            className="inspector-layer-btn"
-                            aria-pressed={editingLayer === layer.id}
+                            value={layer.id}
                             title={
                               layer.mediaQuery
                                 ? `Edit styles inside @media ${layer.mediaQuery}`
                                 : 'Edit base styles for all widths'
                             }
-                            onClick={() => onEditingLayerChange(layer.id)}
                           >
                             <span>{layer.shortLabel}</span>
                             {count > 0 ? (
@@ -283,10 +287,10 @@ export function Inspector({
                                 {count}
                               </span>
                             ) : null}
-                          </button>
+                          </ToggleGroupItem>
                         );
                       })}
-                    </div>
+                    </ToggleGroup>
                     {activeLayerSpec.mediaQuery ? (
                       <div className="inspector-layer-note">
                         <span>
@@ -299,9 +303,11 @@ export function Inspector({
                           — independent of preview width.
                         </span>
                         {styleEntries.length > 0 ? (
-                          <button
+                          <Button
+                            variant="outline"
+                            size="sm"
                             type="button"
-                            className="inspector-layer-clear"
+                            className="self-start"
                             onClick={() => {
                               const cleared: Record<string, string> = {};
                               for (const [prop] of styleEntries)
@@ -310,7 +316,7 @@ export function Inspector({
                             }}
                           >
                             Clear overrides
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     ) : null}
@@ -369,17 +375,18 @@ export function Inspector({
                                           choice.value,
                                         );
                                         return (
-                                          <button
+                                          <Toggle
                                             key={choice.value}
                                             type="button"
-                                            className="inspector-swatch-btn"
+                                            variant="outline"
                                             aria-label={`${row.label} colour: ${choice.title}`}
-                                            aria-pressed={active}
+                                            pressed={active}
                                             title={choice.title}
+                                            className="size-7 rounded-md data-[state=on]:outline data-[state=on]:outline-2 data-[state=on]:outline-offset-2 data-[state=on]:outline-violet"
                                             style={{
                                               backgroundColor: choice.swatch,
                                             }}
-                                            onClick={() =>
+                                            onPressedChange={() =>
                                               onApplyStyle(
                                                 {
                                                   [row.property]: choice.value,
@@ -403,13 +410,15 @@ export function Inspector({
                                           choice.value,
                                         );
                                         return (
-                                          <button
+                                          <Toggle
                                             key={choice.value}
                                             type="button"
-                                            className="inspector-token-pill"
-                                            aria-pressed={active}
+                                            variant="outline"
+                                            size="sm"
+                                            className="px-2 font-normal"
+                                            pressed={active}
                                             title={choice.title}
-                                            onClick={() =>
+                                            onPressedChange={() =>
                                               onApplyStyle(
                                                 {
                                                   [row.property]: choice.value,
@@ -419,7 +428,7 @@ export function Inspector({
                                             }
                                           >
                                             {choice.shortLabel}
-                                          </button>
+                                          </Toggle>
                                         );
                                       })}
                                     </div>
@@ -540,18 +549,16 @@ export function Inspector({
                     <div className="inspector-add-setting-box">
                       <label
                         htmlFor="new-attribute"
-                        className="inspector-row-label"
-                        style={{ marginBottom: 6, display: 'block' }}
+                        className="inspector-row-label mb-1 block"
                       >
                         Add a setting
                       </label>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div className="flex gap-1.5">
                         <input
                           id="new-attribute"
                           placeholder="name"
                           value={newAttribute}
-                          className="inspector-row-input"
-                          style={{ flex: 1 }}
+                          className="inspector-row-input flex-1"
                           onChange={(event) =>
                             setNewAttribute(event.target.value)
                           }
@@ -559,8 +566,7 @@ export function Inspector({
                         <input
                           placeholder="value"
                           value={newValue}
-                          className="inspector-row-input"
-                          style={{ flex: 1.4 }}
+                          className="inspector-row-input flex-[1.4]"
                           onChange={(event) => setNewValue(event.target.value)}
                           aria-label="Setting value"
                         />

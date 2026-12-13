@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
 import {
   Select,
   SelectContent,
@@ -299,10 +300,7 @@ export function ContentPanel({
     'Content Entry';
 
   return (
-    <div
-      className="pane-body content-panel-container"
-      style={{ overflowY: 'auto', padding: 24 }}
-    >
+    <div className="pane-body content-panel-container overflow-y-auto p-6">
       {/* Header bar */}
       <div className="content-header-bar">
         <div className="content-title-group">
@@ -319,19 +317,15 @@ export function ContentPanel({
       {!site ? <p className="hint">Open a site first.</p> : null}
 
       {problem ? (
-        <div className="notice bad" style={{ marginTop: 12 }} role="alert">
+        <div className="notice bad mt-3" role="alert">
           {problem}
         </div>
       ) : null}
 
-      {saved ? (
-        <div className="notice good" style={{ marginTop: 12 }}>
-          {saved}
-        </div>
-      ) : null}
+      {saved ? <div className="notice good mt-3">{saved}</div> : null}
 
       {conflict ? (
-        <div className="notice bad" style={{ marginTop: 12 }} role="alert">
+        <div className="notice bad mt-3" role="alert">
           <strong>Changed on disk.</strong> This entry changed since the form
           was opened. Nothing was overwritten.
           <div className="notice-actions">
@@ -366,9 +360,7 @@ export function ContentPanel({
               </div>
 
               {collection.entries.length === 0 ? (
-                <p className="hint" style={{ paddingLeft: 16 }}>
-                  No entries.
-                </p>
+                <p className="hint pl-4">No entries.</p>
               ) : null}
 
               <ul className="collection-entries-list">
@@ -376,13 +368,19 @@ export function ContentPanel({
                   const isSelected = openFile === item.file;
                   return (
                     <li key={item.file} className="collection-entry-item">
-                      <button
-                        className={`entry-pill-btn ${isSelected ? 'selected-entry-pill' : ''}`}
+                      <Button
+                        variant="outline"
                         type="button"
+                        aria-current={isSelected ? 'true' : undefined}
+                        className={`h-9 w-full justify-start px-3 text-left ${
+                          isSelected
+                            ? 'border-violet bg-accent-soft font-semibold text-violet hover:bg-accent-soft'
+                            : ''
+                        }`}
                         onClick={() => void open(item.file)}
                       >
                         {item.id}
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
@@ -406,22 +404,22 @@ export function ContentPanel({
 
               {/* Form / Plain text Toggle */}
               <div className="entry-view-toggle-bar">
-                <button
-                  className={`toggle-tab-btn ${asText === null ? 'active-tab' : ''}`}
+                <Toggle
                   type="button"
-                  onClick={() => setAsText(null)}
-                  aria-pressed={asText === null}
+                  variant="outline"
+                  pressed={asText === null}
+                  onPressedChange={() => setAsText(null)}
                 >
                   Form
-                </button>
-                <button
-                  className={`toggle-tab-btn ${asText !== null ? 'active-tab' : ''}`}
+                </Toggle>
+                <Toggle
                   type="button"
-                  onClick={() => setAsText(entry.text)}
-                  aria-pressed={asText !== null}
+                  variant="outline"
+                  pressed={asText !== null}
+                  onPressedChange={() => setAsText(entry.text)}
                 >
                   Edit as plain text
-                </button>
+                </Toggle>
               </div>
 
               <div className="entry-content-divider" />
@@ -441,7 +439,7 @@ export function ContentPanel({
                     className="plain-text-textarea"
                     aria-label="Entry text"
                   />
-                  <div className="notice-actions" style={{ marginTop: 12 }}>
+                  <div className="notice-actions mt-3">
                     <Button onClick={() => void save({ text: asText })}>
                       Save the text
                     </Button>

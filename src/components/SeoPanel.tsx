@@ -255,10 +255,7 @@ export function SeoPanel({
   const descLength = values.description.trim().length;
 
   return (
-    <div
-      className="pane-body seo-panel-container"
-      style={{ overflowY: 'auto', padding: 24 }}
-    >
+    <div className="pane-body seo-panel-container overflow-y-auto p-6">
       <div className="content-header-bar">
         <div className="content-title-group">
           <h2 className="content-heading">SEO</h2>
@@ -314,10 +311,15 @@ export function SeoPanel({
                   const active = item.file === selectedFile;
                   return (
                     <li key={item.file}>
-                      <button
+                      <Button
                         type="button"
-                        className={`seo-audit-item${active ? ' active' : ''}`}
+                        variant="outline"
                         aria-current={active ? 'true' : undefined}
+                        className={`h-auto w-full flex-col items-stretch gap-1 whitespace-normal px-2 py-2 text-left ${
+                          active
+                            ? 'border-violet bg-accent-soft hover:bg-accent-soft'
+                            : ''
+                        }`}
                         onClick={() => void openEntry(item.file)}
                       >
                         <div className="seo-audit-item-top">
@@ -340,7 +342,7 @@ export function SeoPanel({
                         <span className="seo-audit-sub">
                           {item.title || 'Untitled page'}
                         </span>
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
@@ -356,10 +358,15 @@ export function SeoPanel({
                   const active = item.file === selectedFile;
                   return (
                     <li key={item.file}>
-                      <button
+                      <Button
                         type="button"
-                        className={`seo-audit-item${active ? ' active' : ''}`}
+                        variant="outline"
                         aria-current={active ? 'true' : undefined}
+                        className={`h-auto w-full flex-col items-stretch gap-1 whitespace-normal px-2 py-2 text-left ${
+                          active
+                            ? 'border-violet bg-accent-soft hover:bg-accent-soft'
+                            : ''
+                        }`}
                         onClick={() => void openEntry(item.file)}
                       >
                         <div className="seo-audit-item-top">
@@ -378,7 +385,7 @@ export function SeoPanel({
                         <span className="seo-audit-sub">
                           {item.title || item.file}
                         </span>
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}

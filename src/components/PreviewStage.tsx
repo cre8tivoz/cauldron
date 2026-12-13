@@ -8,6 +8,7 @@ import {
 } from '../preview-compare';
 import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import {
   Select,
@@ -207,16 +208,18 @@ export function PreviewStage({
                   ))}
                 </SelectContent>
               </Select>
-              <button
+              <Button
                 type="button"
-                className="stage-icon-btn"
+                variant="outline"
+                size="icon-sm"
                 aria-label="New page"
                 aria-expanded={makingPage}
                 title="Create a new page"
+                className="aria-expanded:border-accent-border aria-expanded:bg-accent-soft aria-expanded:text-violet"
                 onClick={() => setMakingPage((open) => !open)}
               >
                 <Plus size={13} />
-              </button>
+              </Button>
             </div>
 
             <div className="stage-toolbar-center">
@@ -235,29 +238,29 @@ export function PreviewStage({
                   </ToggleGroupItem>
                 ))}
               </ToggleGroup>
-              <button
+              <Toggle
                 type="button"
-                className={
-                  compare ? 'stage-compare-btn active' : 'stage-compare-btn'
-                }
-                aria-pressed={compare}
-                onClick={() => onCompareChange(!compare)}
+                variant="outline"
+                className="ml-1 text-xs"
+                pressed={compare}
+                onPressedChange={(next) => onCompareChange(next)}
               >
                 Compare widths
-              </button>
+              </Toggle>
             </div>
 
             <div className="stage-toolbar-right">
-              <button
+              <Button
                 type="button"
-                className="stage-icon-btn"
+                variant="outline"
+                size="icon-sm"
                 onClick={onReload}
                 disabled={!running}
                 aria-label="Reload preview"
                 title="Reload preview"
               >
                 <RotateCw size={14} />
-              </button>
+              </Button>
             </div>
           </div>
 
