@@ -961,6 +961,138 @@ try {
         /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
       );
       assert.match(typedText, /<Editorialintro2 \/>/);
+
+      // Import kinds and expression context (review).
+      const pagePostfix = path.join(pages, 'postfix.astro');
+      fs.writeFileSync(
+        pagePostfix,
+        "---\nlet n = 4;\nconst ratio = n++ / 2; import Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Postfix</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/postfix/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pagePostfix, 'utf8');
+        assert.equal(
+          (out.match(/import Editorialintro\d* from /g) ?? []).length,
+          1,
+          'division after a postfix ++ is not a regex: no import added',
+        );
+        assert.match(
+          out,
+          /<Editorialintro \/>/,
+          'division after a postfix ++ is not a regex',
+        );
+      }
+      const pageCombined = path.join(pages, 'combined.astro');
+      fs.writeFileSync(
+        pageCombined,
+        "---\nimport Editorialintro, * as Promo from '../components/Promo.astro';\n---\n<main>Combined</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/combined/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageCombined, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a default bound alongside a namespace is seen',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a default bound alongside a namespace is seen',
+        );
+      }
+      const pageNamespace = path.join(pages, 'namespace.astro');
+      fs.writeFileSync(
+        pageNamespace,
+        "---\nimport * as Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Namespace</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/namespace/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageNamespace, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a namespace import of the file is not the component',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a namespace import of the file is not the component',
+        );
+      }
+      const pageNamed = path.join(pages, 'named.astro');
+      fs.writeFileSync(
+        pageNamed,
+        "---\nimport { Editorialintro } from '../components/Editorialintro.astro';\n---\n<main>Named</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/named/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageNamed, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a named import of the file is not the component',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a named import of the file is not the component',
+        );
+      }
+      const pageDefaultas = path.join(pages, 'defaultas.astro');
+      fs.writeFileSync(
+        pageDefaultas,
+        "---\nimport { default as Editorialintro } from '../components/Editorialintro.astro';\n---\n<main>Default as</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/defaultas/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageDefaultas, 'utf8');
+        assert.equal(
+          (out.match(/^import Editorialintro\d* from /gm) ?? []).length,
+          0,
+          '{ default as X } is the component and is reused: no import added',
+        );
+        assert.match(
+          out,
+          /<Editorialintro \/>/,
+          '{ default as X } is the component and is reused',
+        );
+      }
     } finally {
       fs.rmSync(bindRoot, { recursive: true, force: true });
     }
