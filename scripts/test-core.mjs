@@ -4973,6 +4973,57 @@ test('WDL-196: persisted runs and undo backups survive restart and UI copy is ho
   }
 });
 
+test('#72 reloading runs keeps direct edits and never fails a live run', () => {
+  const { Runs } = runsApi();
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-72-ud-'));
+  const previousUserData = globalThis.__cauldronUserData;
+  globalThis.__cauldronUserData = userData;
+  try {
+    const site = runSite('72');
+    const page = path.join(site, 'src/pages/index.astro');
+    fs.writeFileSync(page, '<h1>Start</h1>\n');
+    const siteHash = crypto
+      .createHash('sha256')
+      .update(Buffer.from(site))
+      .digest('hex')
+      .slice(0, 12);
+    const siteRunDir = path.join(userData, 'runs', siteHash);
+
+    // A finished run with direct edits keeps them after a restart.
+    const first = new Runs();
+    const done = first.start(site, 'claude', 'edit the page');
+    fs.writeFileSync(page, '<h1>Edited</h1>\n');
+    first.finish(site, done.id);
+    const recordPath = path.join(siteRunDir, `${done.id}.json`);
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+    record.directEdits = ['src/pages/index.astro', 42];
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+    const reloaded = new Runs().load(site);
+    assert.deepEqual(
+      reloaded.runs.find((item) => item.id === done.id).directEdits,
+      ['src/pages/index.astro'],
+    );
+
+    // A run still going in this session is not rewritten as failed on disk.
+    const live = new Runs();
+    const running = live.start(site, 'claude', 'still working');
+    const runningPath = path.join(siteRunDir, `${running.id}.json`);
+    const loaded = live.load(site);
+    assert.equal(loaded.problem, null);
+    assert.equal(
+      loaded.runs.find((item) => item.id === running.id).status,
+      'running',
+    );
+    assert.equal(
+      JSON.parse(fs.readFileSync(runningPath, 'utf8')).status,
+      'running',
+      'loading must not overwrite a live run record as failed',
+    );
+  } finally {
+    globalThis.__cauldronUserData = previousUserData;
+  }
+});
+
 await (async () => {
   const compareMod = await import('../src/main/compare.ts');
   test('WDL-161: CSS rule diffs, deleted files, and other changed pages work cleanly', () => {
@@ -6768,6 +6819,53 @@ test('WDL-243 a follow-up to the key agent carries the earlier turn', () => {
     trimmed.map((message) => message.role),
     ['user', 'assistant'],
   );
+});
+
+test('#67 a long tool-calling turn never wipes the key agent history', () => {
+  const toolStep = (id) => [
+    {
+      role: 'assistant',
+      content: [
+        { type: 'tool-call', toolCallId: id, toolName: 'x', input: {} },
+      ],
+    },
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: id,
+          toolName: 'x',
+          output: { type: 'text', value: '' },
+        },
+      ],
+    },
+  ];
+  const steps = [];
+  for (let i = 0; i < aiAgent.KEY_AGENT_MAX_STEPS; i += 1) {
+    steps.push(...toolStep(`t${i}`));
+  }
+  const history = [
+    { role: 'user', content: 'earlier' },
+    { role: 'assistant', content: 'done' },
+    { role: 'user', content: 'rebuild every page' },
+    ...steps,
+    { role: 'assistant', content: 'All pages rebuilt.' },
+  ];
+  assert.ok(steps.length + 2 > aiAgent.KEY_HISTORY_LIMIT);
+  const trimmed = aiAgent.trimHistory(history);
+  assert.notEqual(trimmed.length, 0, 'history must not be wiped');
+  assert.deepEqual(trimmed[0], { role: 'user', content: 'rebuild every page' });
+  assert.equal(trimmed.at(-1).content, 'All pages rebuilt.');
+  // Every tool result still has its tool call.
+  const calls = new Set(
+    trimmed
+      .filter((m) => m.role === 'assistant' && Array.isArray(m.content))
+      .flatMap((m) => m.content.map((part) => part.toolCallId)),
+  );
+  for (const m of trimmed.filter((item) => item.role === 'tool')) {
+    for (const part of m.content) assert.ok(calls.has(part.toolCallId));
+  }
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {

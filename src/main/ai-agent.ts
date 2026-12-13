@@ -159,6 +159,11 @@ export const KEY_HISTORY_LIMIT = 40;
 /**
  * Keep the last `limit` messages, starting at a person's message so a tool
  * result is never sent without the tool call that asked for it.
+ *
+ * A single long tool-calling turn can be longer than `limit` on its own
+ * (`KEY_AGENT_MAX_STEPS` steps produce up to 2 × steps + 1 messages). When no
+ * person's message falls inside the window, keep the whole latest turn rather
+ * than dropping the conversation to nothing.
  */
 export function trimHistory(
   messages: ModelMessage[],
@@ -166,7 +171,9 @@ export function trimHistory(
 ): ModelMessage[] {
   const kept = messages.slice(-limit);
   const start = kept.findIndex((message) => message.role === 'user');
-  return start < 0 ? [] : kept.slice(start);
+  if (start >= 0) return kept.slice(start);
+  const lastUser = messages.findLastIndex((message) => message.role === 'user');
+  return lastUser < 0 ? [] : messages.slice(lastUser);
 }
 
 export function runKeyAgent(options: {
