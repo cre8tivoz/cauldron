@@ -747,6 +747,356 @@ try {
       fs.rmSync(rollbackRoot, { recursive: true, force: true });
     }
   });
+  test('#135 a name already bound to another file gets a fresh identifier', () => {
+    const bindRoot = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cauldron-library-bind-'),
+    );
+    try {
+      const pages = path.join(bindRoot, 'src/pages');
+      const components = path.join(bindRoot, 'src/components');
+      fs.mkdirSync(pages, { recursive: true });
+      fs.mkdirSync(components, { recursive: true });
+      fs.writeFileSync(
+        path.join(components, 'Promo.astro'),
+        '<section>Someone else’s promo</section>\n',
+      );
+
+      // The page already binds Editorialintro to a different component.
+      const different = path.join(pages, 'different.astro');
+      fs.writeFileSync(
+        different,
+        "---\nimport Editorialintro from '../components/Promo.astro';\n---\n<main><Editorialintro /></main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/different/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const differentText = fs.readFileSync(different, 'utf8');
+      assert.match(
+        differentText,
+        /import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';/,
+      );
+      assert.match(differentText, /<Editorialintro2 \/>/);
+      assert.equal(
+        (differentText.match(/<Editorialintro \/>/g) ?? []).length,
+        1,
+        'the page’s own tag is left alone',
+      );
+
+      // `{ Y as X }` binds X too, so the same rule applies.
+      const aliased = path.join(pages, 'aliased.astro');
+      fs.writeFileSync(
+        aliased,
+        "---\nimport { Promo as Editorialintro } from '../components/Promo.astro';\n---\n<main>Aliased</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/aliased/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const aliasedText = fs.readFileSync(aliased, 'utf8');
+      assert.match(
+        aliasedText,
+        /import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';/,
+      );
+      assert.match(aliasedText, /<Editorialintro2 \/>/);
+
+      // The same name already importing the same file is reused, not duplicated.
+      const same = path.join(pages, 'same.astro');
+      fs.writeFileSync(same, '<main>Same</main>\n');
+      const first = addPiece(bindRoot, {
+        pieceId: 'editorial-intro',
+        page: '/same/',
+        mode: 'add',
+      });
+      assert.equal(first.ok, true);
+      const second = addPiece(bindRoot, {
+        pieceId: 'editorial-intro',
+        page: '/same/',
+        mode: 'add',
+      });
+      assert.equal(second.ok, true);
+      const sameText = fs.readFileSync(same, 'utf8');
+      assert.equal(
+        (
+          sameText.match(
+            /import Editorialintro from '\.\.\/components\/Editorialintro\.astro';/g,
+          ) ?? []
+        ).length,
+        1,
+        'the import is not duplicated',
+      );
+      assert.equal(
+        (sameText.match(/<Editorialintro \/>/g) ?? []).length,
+        2,
+        'both tags use the bound name',
+      );
+
+      // A side-effect import above it (the tokens stylesheet Cauldron itself
+      // adds) must not hide the component's import on the next line (review).
+      fs.mkdirSync(path.join(bindRoot, 'cauldron'), { recursive: true });
+      fs.writeFileSync(path.join(bindRoot, 'cauldron/tokens.css'), ':root{}\n');
+      const tokened = path.join(pages, 'tokened.astro');
+      fs.writeFileSync(tokened, '<main>Tokened</main>\n');
+      for (let i = 0; i < 2; i += 1)
+        assert.equal(
+          addPiece(bindRoot, {
+            pieceId: 'editorial-intro',
+            page: '/tokened/',
+            mode: 'add',
+          }).ok,
+          true,
+        );
+      const tokenedText = fs.readFileSync(tokened, 'utf8');
+      assert.match(tokenedText, /import ['"][^'"]*cauldron\/tokens\.css['"]/);
+      assert.equal(
+        (tokenedText.match(/^import Editorialintro\d* from /gm) ?? []).length,
+        1,
+        'one component import after a side-effect import',
+      );
+      assert.equal(
+        (tokenedText.match(/<Editorialintro \/>/g) ?? []).length,
+        2,
+        'both placements use the one bound name',
+      );
+
+      // Two declarations on one line: the second still binds (review).
+      const oneLine = path.join(pages, 'one-line.astro');
+      fs.writeFileSync(
+        oneLine,
+        "---\nimport Base from '../components/Promo.astro'; import Editorialintro from '../components/Editorialintro.astro';\n---\n<main>One line</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/one-line/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const oneLineText = fs.readFileSync(oneLine, 'utf8');
+      assert.equal(
+        (oneLineText.match(/import Editorialintro\d* from /g) ?? []).length,
+        1,
+        'a same-line import is recognised, not duplicated',
+      );
+      assert.match(oneLineText, /<Editorialintro \/>/);
+
+      // A commented-out import binds nothing, so a live one is added (review).
+      const commented = path.join(pages, 'commented.astro');
+      fs.writeFileSync(
+        commented,
+        "---\n/*\nimport { default as Editorialintro } from '../components/Editorialintro.astro';\n*/\nconst sample = `\nimport Editorialintro from '../components/Editorialintro.astro';\n`;\n---\n<main>Commented</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/commented/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      // The fixture's template literal already holds that exact line once, so
+      // a live import means a second one (review).
+      assert.equal(
+        (
+          fs
+            .readFileSync(commented, 'utf8')
+            .match(
+              /^import Editorialintro from '\.\.\/components\/Editorialintro\.astro';$/gm,
+            ) ?? []
+        ).length,
+        2,
+        'a live import is added when the only ones are in a comment or a string',
+      );
+
+      // A regex literal holding `/*` is not a comment opener (review).
+      const regexPage = path.join(pages, 'regex.astro');
+      fs.writeFileSync(
+        regexPage,
+        "---\nconst pattern = /[/*]/;\nimport Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Regex</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/regex/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      assert.equal(
+        (
+          fs
+            .readFileSync(regexPage, 'utf8')
+            .match(/^import Editorialintro\d* from /gm) ?? []
+        ).length,
+        1,
+        'the import after a regex literal is still recognised',
+      );
+
+      // A type-only import of the same file can't render it: take a fresh name.
+      const typed = path.join(pages, 'typed.astro');
+      fs.writeFileSync(
+        typed,
+        "---\nimport type Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Typed</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/typed/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const typedText = fs.readFileSync(typed, 'utf8');
+      assert.match(
+        typedText,
+        /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+      );
+      assert.match(typedText, /<Editorialintro2 \/>/);
+
+      // Import kinds and expression context (review).
+      const pagePostfix = path.join(pages, 'postfix.astro');
+      fs.writeFileSync(
+        pagePostfix,
+        "---\nlet n = 4;\nconst ratio = n++ / 2; import Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Postfix</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/postfix/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pagePostfix, 'utf8');
+        assert.equal(
+          (out.match(/import Editorialintro\d* from /g) ?? []).length,
+          1,
+          'division after a postfix ++ is not a regex: no import added',
+        );
+        assert.match(
+          out,
+          /<Editorialintro \/>/,
+          'division after a postfix ++ is not a regex',
+        );
+      }
+      const pageCombined = path.join(pages, 'combined.astro');
+      fs.writeFileSync(
+        pageCombined,
+        "---\nimport Editorialintro, * as Promo from '../components/Promo.astro';\n---\n<main>Combined</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/combined/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageCombined, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a default bound alongside a namespace is seen',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a default bound alongside a namespace is seen',
+        );
+      }
+      const pageNamespace = path.join(pages, 'namespace.astro');
+      fs.writeFileSync(
+        pageNamespace,
+        "---\nimport * as Editorialintro from '../components/Editorialintro.astro';\n---\n<main>Namespace</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/namespace/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageNamespace, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a namespace import of the file is not the component',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a namespace import of the file is not the component',
+        );
+      }
+      const pageNamed = path.join(pages, 'named.astro');
+      fs.writeFileSync(
+        pageNamed,
+        "---\nimport { Editorialintro } from '../components/Editorialintro.astro';\n---\n<main>Named</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/named/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageNamed, 'utf8');
+        assert.match(
+          out,
+          /^import Editorialintro2 from '\.\.\/components\/Editorialintro\.astro';$/m,
+          'a named import of the file is not the component',
+        );
+        assert.match(
+          out,
+          /<Editorialintro2 \/>/,
+          'a named import of the file is not the component',
+        );
+      }
+      const pageDefaultas = path.join(pages, 'defaultas.astro');
+      fs.writeFileSync(
+        pageDefaultas,
+        "---\nimport { default as Editorialintro } from '../components/Editorialintro.astro';\n---\n<main>Default as</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/defaultas/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      {
+        const out = fs.readFileSync(pageDefaultas, 'utf8');
+        assert.equal(
+          (out.match(/^import Editorialintro\d* from /gm) ?? []).length,
+          0,
+          '{ default as X } is the component and is reused: no import added',
+        );
+        assert.match(
+          out,
+          /<Editorialintro \/>/,
+          '{ default as X } is the component and is reused',
+        );
+      }
+    } finally {
+      fs.rmSync(bindRoot, { recursive: true, force: true });
+    }
+  });
   test('4.3 a piece is placed inside the page, never after its layout', () => {
     const page = path.join(root, 'src/pages/layout-page.astro');
     fs.writeFileSync(
@@ -7242,11 +7592,7 @@ test('key agent history is never replayed to a different provider', () => {
     noKeychain: 0,
   });
   // A changed provider, model or key starts a fresh conversation.
-  for (const channel of [
-    'cauldron:ai-settings',
-    'cauldron:ai-key-save',
-    'cauldron:ai-key-remove',
-  ]) {
+  for (const channel of ['cauldron:ai-settings', 'cauldron:ai-key-remove']) {
     const start = mainSrc.indexOf(`'${channel}'`);
     const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
     assert.match(body, /clearKeyHistory\(\)/, `${channel} clears history`);
@@ -7285,11 +7631,150 @@ test('key agent history is never replayed to a different provider', () => {
   );
   const saveAt = mainSrc.indexOf("'cauldron:ai-key-save'");
   const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
-  ordered(
+  assert.match(
     saveBody,
-    'beforeWrite: clearKeyHistory',
-    'clearKeyHistory();',
-    'history is cleared before and after the new key is written',
+    /saveKeyAndClearHistory\(\s*keyStore\(\),\s*provider,\s*key,\s*keyHistory,\s*clearKeyHistory,\s*\(\) => keyHistoryGeneration,?\s*\)/,
+    'a failed save puts the history back without dropping the generation bump',
+  );
+});
+
+test('#130 a valid key that fails to save keeps the conversation', async () => {
+  const messages = [{ role: 'user', content: 'make the hero warmer' }];
+  const key = '/sites/a|openrouter';
+  const history = new Map([[key, messages]]);
+  let generation = 0;
+  const clear = () => {
+    history.clear();
+    generation += 1;
+  };
+  const gen = () => generation;
+
+  // Fails after the key is validated, while encrypting it.
+  const encryptDir = aiDir();
+  const failingEncrypt = new aiKeys.KeyStore(encryptDir, {
+    ...fakeKeychain(),
+    encrypt: async () => {
+      throw new Error('keychain locked');
+    },
+  });
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingEncrypt,
+      'openrouter',
+      SECRET,
+      history,
+      clear,
+      gen,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(history.get(key), messages, 'the conversation is still there');
+  assert.equal(generation, 1, 'the generation still bumps on failure');
+
+  // Fails after a successful encrypt, while writing the key file.
+  const writeDir = aiDir();
+  fs.writeFileSync(path.join(writeDir, 'keys'), 'not a directory');
+  const failingWrite = new aiKeys.KeyStore(writeDir, fakeKeychain());
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingWrite,
+      'openrouter',
+      SECRET,
+      history,
+      clear,
+      gen,
+    ),
+  );
+  assert.equal(history.get(key), messages, 'a write failure restores it too');
+  assert.equal(generation, 2);
+
+  // A rejected key never reaches the clear at all.
+  const rejected = new Map([[key, messages]]);
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      failingWrite,
+      'openrouter',
+      'two words',
+      rejected,
+      clear,
+      gen,
+    ),
+  );
+  assert.equal(rejected.size, 1);
+  assert.equal(generation, 2, 'an invalid key does not bump the generation');
+
+  // A successful save clears it before the write and again after it.
+  const ok = new aiKeys.KeyStore(aiDir(), fakeKeychain());
+  await aiKeys.saveKeyAndClearHistory(
+    ok,
+    'openrouter',
+    SECRET,
+    history,
+    clear,
+    gen,
+  );
+  assert.equal(history.size, 0, 'the new key starts a fresh conversation');
+  assert.equal(generation, 4);
+
+  // A clear made by something else while the save is pending (a model change)
+  // wins: a failed save then puts nothing back (review).
+  const later = new Map([[key, messages]]);
+  let laterGen = 0;
+  const laterClear = () => {
+    later.clear();
+    laterGen += 1;
+  };
+  const racing = new aiKeys.KeyStore(aiDir(), {
+    ...fakeKeychain(),
+    encrypt: async () => {
+      laterClear();
+      throw new Error('keychain locked');
+    },
+  });
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      racing,
+      'openrouter',
+      SECRET,
+      later,
+      laterClear,
+      () => laterGen,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(later.size, 0, 'a newer clear is not undone');
+  assert.equal(laterGen, 2);
+
+  // A clear that lands before the save's own clear (a model change while the
+  // key is still being validated) must not be undone either (review).
+  const early = new Map([[key, messages]]);
+  let earlyGen = 0;
+  const earlyClear = () => {
+    early.clear();
+    earlyGen += 1;
+  };
+  const slow = {
+    saveKey: async (_provider, _key, { beforeWrite }) => {
+      earlyClear(); // the model change, during validation
+      beforeWrite();
+      throw new Error('keychain locked');
+    },
+  };
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      slow,
+      'openrouter',
+      SECRET,
+      early,
+      earlyClear,
+      () => earlyGen,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(
+    early.size,
+    0,
+    'history cleared before the save began clearing stays cleared',
   );
 });
 

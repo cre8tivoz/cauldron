@@ -498,6 +498,170 @@ function isSamePieceFile(existingText: string, item: LibraryPiece): boolean {
   );
 }
 
+/**
+ * Every name an import in the page's frontmatter binds, and the module it comes
+ * from: default, namespace, named and `{ Y as X }` forms alike.
+ */
+export type ImportBinding = {
+  identifier: string;
+  specifier: string;
+  /** `import type …` or `{ type X }`: erased at runtime, so it can't render. */
+  typeOnly?: boolean;
+  /** What the name holds: the default export, the whole module, or a named export. */
+  kind: 'default' | 'namespace' | 'named';
+};
+
+/**
+ * Frontmatter with comments blanked and template-literal text blanked, so only
+ * live declarations are read: a commented-out import binds nothing.
+ */
+function liveCode(code: string): string {
+  let out = '';
+  let quote: string | null = null;
+  // The last significant character outside strings and comments: a `/` after
+  // one of these starts a regex literal (`= /[/*]/`), not a comment or division.
+  let last = '';
+  let beforeLast = '';
+  const regexCanStart = () =>
+    // `n++ / 2` and `n-- / 2` are division: a postfix operator ends an expression.
+    !((last === '+' || last === '-') && beforeLast === last) &&
+    (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last));
+  for (let i = 0; i < code.length; i += 1) {
+    const c = code[i];
+    const next = code[i + 1];
+    if (quote) {
+      if (c === '\\') {
+        out += quote === '`' ? '  ' : c + (next ?? '');
+        i += 1;
+      } else if (c === quote) {
+        quote = null;
+        out += c;
+        beforeLast = last;
+        last = c;
+      } else out += quote === '`' && c !== '\n' ? ' ' : c;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+      out += c;
+    } else if (c === '/' && next !== '/' && next !== '*' && regexCanStart()) {
+      // Copy the regex literal through, classes and escapes included.
+      let j = i + 1;
+      let inClass = false;
+      for (; j < code.length && code[j] !== '\n'; j += 1) {
+        if (code[j] === '\\') j += 1;
+        else if (code[j] === '[') inClass = true;
+        else if (code[j] === ']') inClass = false;
+        else if (code[j] === '/' && !inClass) break;
+      }
+      out += code.slice(i, j + 1).replace(/[^\n]/g, ' ');
+      i = j;
+      beforeLast = last;
+      last = '/';
+    } else if (c === '/' && next === '/') {
+      while (i < code.length && code[i] !== '\n') i += 1;
+      out += '\n';
+    } else if (c === '/' && next === '*') {
+      const end = code.indexOf('*/', i + 2);
+      const stop = end < 0 ? code.length : end + 2;
+      out += code.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else {
+      out += c;
+      if (!/\s/.test(c)) {
+        beforeLast = last;
+        last = c;
+      }
+    }
+  }
+  return out;
+}
+
+export function importBindings(text: string): ImportBinding[] {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!frontmatter) return [];
+  const bindings: ImportBinding[] = [];
+  // A declaration starts a line or follows a `;`. The clause can't contain a
+  // quote or `;`, so a side-effect import (`import './tokens.css';`) never
+  // swallows the declaration after it.
+  const declaration =
+    /(?:^|(?<=;))[ \t]*import\s+(type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\3\s*;?/gm;
+  for (const match of liveCode(frontmatter[1]).matchAll(declaration)) {
+    const wholeType = Boolean(match[1]);
+    const clause = match[2].trim();
+    const specifier = match[4];
+    const named = /\{([^}]*)\}/.exec(clause);
+    if (named) {
+      for (const part of named[1].split(',')) {
+        const typeOnly = wholeType || /^\s*type\s+/.test(part);
+        const piece = part.trim().replace(/^type\s+/, '');
+        if (!piece) continue;
+        const alias = /^([\w$]+)\s+as\s+([A-Za-z_$][\w$]*)\s*$/.exec(piece);
+        const name = (alias?.[2] ?? piece).trim();
+        const imported = (alias?.[1] ?? piece).trim();
+        if (/^[A-Za-z_$][\w$]*$/.test(name))
+          bindings.push({
+            identifier: name,
+            specifier,
+            typeOnly,
+            kind: imported === 'default' ? 'default' : 'named',
+          });
+      }
+    }
+    const rest = clause
+      .replace(/\{[^}]*\}/, '')
+      .replace(/,\s*$/, '')
+      .trim();
+    // What's left is `Default`, `* as NS` or both (`Default, * as NS`).
+    for (const part of rest.split(',')) {
+      const namespace = /^\s*\*\s+as\s+([A-Za-z_$][\w$]*)\s*$/.exec(part);
+      const name = namespace?.[1] ?? part.trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(name))
+        bindings.push({
+          identifier: name,
+          specifier,
+          typeOnly: wholeType,
+          kind: namespace ? 'namespace' : 'default',
+        });
+    }
+  }
+  return bindings;
+}
+
+/**
+ * The name to render `componentImport` under on this page, and the import to add
+ * when it is not already bound to that same file. A name bound to another file
+ * gets a number until it is free, so the tag never renders the wrong piece.
+ */
+export function bindComponentName(
+  text: string,
+  preferred: string,
+  componentImport: string,
+): { identifier: string; importLine: string | null } {
+  const bindings = importBindings(text);
+  for (let attempt = 1; ; attempt += 1) {
+    const identifier = attempt === 1 ? preferred : `${preferred}${attempt}`;
+    const bound = bindings.filter((item) => item.identifier === identifier);
+    if (bound.length === 0)
+      return {
+        identifier,
+        importLine: `import ${identifier} from '${componentImport}';\n`,
+      };
+    // Reuse only a value import of this same file's default export. A type-only,
+    // namespace or named import of it holds something else, so the name is
+    // taken but can't render the piece.
+    if (
+      bound.every(
+        (item) =>
+          item.specifier === componentImport &&
+          !item.typeOnly &&
+          item.kind === 'default',
+      )
+    )
+      return { identifier, importLine: null };
+  }
+}
+
 function resolveComponentTarget(
   root: string,
   baseName: string,
@@ -640,9 +804,11 @@ export function addPiece(
     .join('/');
   if (!componentImport.startsWith('.'))
     componentImport = `./${componentImport}`;
-  const importLine = `import ${componentName} from '${componentImport}';\n`;
+  const placement = bindComponentName(next, componentName, componentImport);
+  const localName = placement.identifier;
+  const importLine = placement.importLine;
 
-  if (!new RegExp(`import\\s+${componentName}\\s+from`).test(next)) {
+  if (importLine) {
     if (/^---\r?\n/.test(next))
       next = next.replace(/^---\r?\n/, (fence) => `${fence}${importLine}`);
     else next = `---\n${importLine}---\n${next}`;
@@ -662,11 +828,14 @@ export function addPiece(
     }
     next =
       next.slice(0, match.index) +
-      `<${componentName} />` +
+      `<${localName} />` +
       next.slice(match.index + match[0].length);
     // Drop the import of the tag it replaced when nothing else uses it, so the
     // page does not keep importing a component it no longer renders.
-    if (!new RegExp(`<${selector}[\\s/>]`).test(next)) {
+    if (
+      selector !== localName &&
+      !new RegExp(`<${selector}[\\s/>]`).test(next)
+    ) {
       next = next.replace(
         new RegExp(
           `^import\\s+${selector}\\s+from\\s+['"][^'"]+['"];\\r?\\n`,
@@ -676,7 +845,7 @@ export function addPiece(
       );
     }
   } else {
-    next = placeOnPage(next, componentName);
+    next = placeOnPage(next, localName);
   }
 
   // Re-adding the same Cauldron piece must not overwrite owner edits; an unrelated
