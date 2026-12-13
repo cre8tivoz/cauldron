@@ -387,14 +387,27 @@ const batchEResults = await (async () => {
 })();
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-safety-'));
 let failures = 0;
+/** Async test bodies, awaited before the exit code is set (#128). */
+const pendingTests = [];
 function test(name, run) {
-  try {
-    run();
-    console.log(`PASS ${name}`);
-  } catch (error) {
+  const fail = (error) => {
     failures++;
-    console.error(`FAIL ${name}: ${error.message}`);
+    console.error(`FAIL ${name}: ${error?.message ?? error}`);
+  };
+  let result;
+  try {
+    result = run();
+  } catch (error) {
+    fail(error);
+    return;
   }
+  if (result && typeof result.then === 'function') {
+    pendingTests.push(
+      Promise.resolve(result).then(() => console.log(`PASS ${name}`), fail),
+    );
+    return;
+  }
+  console.log(`PASS ${name}`);
 }
 try {
   fs.mkdirSync(path.join(root, 'src/pages'), { recursive: true });
@@ -5634,6 +5647,16 @@ await (async () => {
         true,
       );
       assert.equal(readme.includes('Open Anyway'), true);
+      // The lockfile carries the version twice; both must move with the bump.
+      const lock = JSON.parse(
+        fs.readFileSync(path.join(process.cwd(), 'package-lock.json'), 'utf8'),
+      );
+      assert.equal(lock.version, pkg.version, 'package-lock.json version');
+      assert.equal(
+        lock.packages?.['']?.version,
+        pkg.version,
+        'package-lock.json packages[""].version',
+      );
     });
 
     test('WDL-198: Publishing removes fake Mac download bar and macBuild IPC', () => {
@@ -10366,4 +10389,17 @@ test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, an
   assert.equal(groupTitle.includes('var(--faint)'), false);
 });
 
+test('#128 async test failures are reported by name and counted', () => {
+  const source = fs.readFileSync(new URL(import.meta.url), 'utf8');
+  const harness = source.slice(
+    source.indexOf('function test(name, run)'),
+    source.indexOf('function test(name, run)') + 800,
+  );
+  assert.match(harness, /pendingTests\.push\(/);
+  const awaitAt = source.lastIndexOf('await Promise.all(pendingTests)');
+  const exitAt = source.lastIndexOf('process.exitCode = failures');
+  assert.ok(awaitAt > 0 && exitAt > awaitAt, 'awaited before the exit code');
+});
+
+await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
