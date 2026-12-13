@@ -9802,6 +9802,38 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
   assert.match(content, /const value = fromItem\(picked\);/);
 });
 
+test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {
+  const dir = path.join(repoRoot, 'src/components');
+  // The one inline style left is the token swatch's runtime colour
+  // (choice.swatch comes from the direction), not a static pixel value.
+  const budget = {
+    'AssetTray.tsx': { buttons: 0, styles: 0 },
+    'Inspector.tsx': { buttons: 0, styles: 1 },
+    'PreviewStage.tsx': { buttons: 0, styles: 0 },
+    'ContentPanel.tsx': { buttons: 0, styles: 0 },
+    'SeoPanel.tsx': { buttons: 0, styles: 0 },
+  };
+  for (const [file, allowed] of Object.entries(budget)) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    const buttons = src.match(/<button[\s>]/g) ?? [];
+    assert.equal(
+      buttons.length,
+      allowed.buttons,
+      `${file} hand-rolls ${buttons.length} raw <button> element(s); use the shared Button or Toggle`,
+    );
+    const styles = src.match(/style=\{\{/g) ?? [];
+    assert.ok(
+      styles.length <= allowed.styles,
+      `${file} has ${styles.length} inline style object(s); static values belong in class rules, at most ${allowed.styles} runtime value(s) may stay`,
+    );
+    assert.match(
+      src,
+      /from '\.\/ui\/button'/,
+      `${file} must import the shared Button`,
+    );
+  }
+});
+
 test('M20: LibrarySpecimen reads parent clientHeight inside resize() on every ResizeObserver callback', () => {
   const specSrc = fs.readFileSync(
     path.join(repoRoot, 'src/components/LibrarySpecimen.tsx'),
@@ -11138,8 +11170,8 @@ test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, an
   }
 
   assert.match(
-    assetTray,
-    /color-mix\(in oklab, var\(--panel\) 88%, transparent\)/,
+    css,
+    /\.asset-coming-soon-overlay \{[\s\S]*?color-mix\(in oklab, var\(--panel\) 88%, transparent\)/,
     'AssetTray Coming Soon overlay uses theme-aware color-mix backdrop',
   );
   assert.match(
@@ -11181,6 +11213,75 @@ test('#128 async test failures are reported by name and counted', () => {
   const exitAt = source.search(/^process\.exitCode = failures \? 1 : 0;$/m);
   assert.ok(awaitAt > 0, 'the pending tests are awaited at top level');
   assert.ok(exitAt > awaitAt, 'awaited before the exit code is set');
+});
+
+test('#120 colour utilities in app chrome name a colour the theme defines', () => {
+  // A Tailwind class for a colour the theme doesn't define compiles to nothing,
+  // silently: `bg-accent-soft` left selected items with no fill. The theme's
+  // colours are the `--color-*` names in src/design/tailwind.css.
+  const theme = fs.readFileSync(
+    path.join(repoRoot, 'src/design/tailwind.css'),
+    'utf8',
+  );
+  const colours = new Set(
+    [...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]),
+  );
+  const builtIn = /^(transparent|current|inherit|white|black)$/;
+  // Classes index.css defines itself (`.outline-row`) aren't utilities.
+  const legacy = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  const dir = path.join(repoRoot, 'src/components');
+  const unknown = [];
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
+    const text = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const m of text.matchAll(
+      /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|outline|fill|stroke)-((?:[a-z]+-)*[a-z]+)(?:\/\d+)?(?=[\s`'"}])/g,
+    )) {
+      const name = m[1];
+      if (colours.has(name) || builtIn.test(name)) continue;
+      const bare = m[0].replace(/^(?:[\w-]+:)+/, '');
+      if (legacy.includes(`.${bare}`)) continue;
+      // Non-colour utilities that share the prefixes.
+      if (
+        /^(xs|sm|base|lg|xl|left|right|center|justify|start|end|none|solid|dashed|dotted|double|hidden|collapse|separate|offset|inset|clip|wrap|nowrap|balance|pretty|ellipsis|y|x|t|b|l|r|s|e|fixed|local|scroll|cover|contain|auto|top|bottom|repeat|no-repeat|origin|transparent)$/.test(
+          name,
+        ) ||
+        /^\d/.test(name)
+      )
+        continue;
+      unknown.push(`${file}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(unknown, [], 'every colour utility names a theme colour');
+});
+
+test('#120 PageOutline uses the shared Button and lucide icons, with no inline pixel styles', () => {
+  const src = fs.readFileSync(
+    path.join(repoRoot, 'src/components/PageOutline.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(src, /<button[\s>]/, 'PageOutline has no raw <button>');
+  for (const glyph of ['▲', '▼', '⧉', '☰', '⤺', '＋', '✕'])
+    assert.equal(
+      src.includes(glyph),
+      false,
+      `PageOutline must not use the ${glyph} glyph as an icon`,
+    );
+  assert.match(src, /from 'lucide-react'/);
+  assert.match(src, /import \{ Button \} from '\.\/ui\/button'/);
+  assert.doesNotMatch(src, /style=\{\{/);
+  assert.match(
+    src,
+    /You can undo with Undo or ⌘Z\./,
+    'the remove prompt names Undo in words',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  for (const cls of [
+    '.page-outline-drawer {',
+    '.outline-row {',
+    '.outline-insert-box {',
+    '.outline-row-actions {',
+  ])
+    assert.ok(css.includes(cls), `PageOutline layout for ${cls} lives in CSS`);
 });
 
 await Promise.all(pendingTests);

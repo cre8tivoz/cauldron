@@ -1,4 +1,14 @@
 import {
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  GripVertical,
+  Hash,
+  Plus,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
   useCallback,
   useEffect,
   useRef,
@@ -370,7 +380,7 @@ export function PageOutline({
   const remove = async (sectionIndex: number) => {
     if (
       !confirm(
-        `Remove "${sections[sectionIndex]?.name}" from this page? You can undo with ⤺ Undo or ⌘Z.`,
+        `Remove "${sections[sectionIndex]?.name}" from this page? You can undo with Undo or ⌘Z.`,
       )
     )
       return;
@@ -431,56 +441,32 @@ export function PageOutline({
 
     if (isInserting) {
       return (
-        <div
-          key={`insert-box-${slotIndex}`}
-          style={{
-            padding: '8px 10px',
-            borderRadius: 4,
-            background: 'var(--accent-soft)',
-            border: '1px dashed var(--accent)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            margin: '4px 0',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <span style={{ fontSize: 11, fontWeight: 600 }}>
+        <div key={`insert-box-${slotIndex}`} className="outline-insert-box">
+          <div className="outline-insert-head">
+            <span className="outline-insert-title">
               Insert section{' '}
               {slotIndex === -1
                 ? 'at top'
                 : `after ${sections[slotIndex]?.name || 'section'}`}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label="Close section picker"
               title="Close section picker"
               onClick={() => setInsertingAtIndex(null)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--muted)',
-                cursor: 'pointer',
-                fontSize: 11,
-                padding: 2,
-              }}
             >
-              <span aria-hidden="true">✕</span>
-            </button>
+              <X size={14} />
+            </Button>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div className="outline-insert-pieces">
             {quickPieces.map((piece) => (
               <Button
                 key={piece.id}
                 variant="outline"
+                size="sm"
                 type="button"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => void insert(slotIndex, piece.id)}
               >
                 {piece.label}
@@ -489,8 +475,8 @@ export function PageOutline({
             {onNavigateToLibrary && (
               <Button
                 variant="outline"
+                size="sm"
                 type="button"
-                style={{ fontSize: 10, padding: '3px 8px' }}
                 onClick={() => {
                   setInsertingAtIndex(null);
                   onNavigateToLibrary(page);
@@ -505,37 +491,19 @@ export function PageOutline({
     }
 
     return (
-      <div
-        key={`insert-chip-${slotIndex}`}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '2px 0',
-        }}
-      >
-        <button
+      <div key={`insert-chip-${slotIndex}`} className="outline-insert-divider">
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
+          className="h-5 rounded-full border border-dashed border-hairline px-2.5 text-[10px] font-normal text-muted"
           onClick={() => setInsertingAtIndex(slotIndex)}
-          style={{
-            background: 'transparent',
-            border: '1px dashed var(--hairline)',
-            borderRadius: 12,
-            padding: '2px 10px',
-            fontSize: 10,
-            color: 'var(--muted)',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            transition: 'all 0.15s ease',
-          }}
           aria-label={insertLabel}
           title="Add section here"
         >
-          <span aria-hidden="true">＋</span>
+          <Plus size={12} />
           <span>Add section here</span>
-        </button>
+        </Button>
       </div>
     );
   };
@@ -546,65 +514,23 @@ export function PageOutline({
       onScroll={() => {
         if (dragRef.current) cancelDrag(true);
       }}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        gap: 12,
-        padding: '12px 14px',
-        borderBottom: '1px solid var(--hairline)',
-        background: 'var(--panel)',
-      }}
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: -0.01 }}>
-            Page Structure
-          </span>
-          <span
-            style={{
-              fontSize: 10,
-              padding: '1px 6px',
-              borderRadius: 4,
-              background: 'var(--panel-sunken)',
-              border: '1px solid var(--hairline)',
-              color: 'var(--muted)',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {sections.length} blocks
-          </span>
-          <button
+      <div className="page-outline-head">
+        <div className="page-outline-title-group">
+          <span className="page-outline-title">Page Structure</span>
+          <span className="page-outline-count">{sections.length} blocks</span>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
+            className="page-outline-undo"
             title="Undo last change (⌘Z)"
             disabled={!canUndo || loading}
             onClick={() => void undo()}
-            style={{
-              background: 'transparent',
-              border: '1px solid var(--hairline)',
-              borderRadius: 4,
-              color: !canUndo ? 'var(--muted)' : 'inherit',
-              cursor: !canUndo ? 'default' : 'pointer',
-              padding: '2px 6px',
-              fontSize: 11,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              opacity: !canUndo ? 0.4 : 1,
-              marginLeft: 4,
-            }}
           >
-            <span aria-hidden="true">⤺</span>
+            <Undo2 size={14} />
             <span>Undo</span>
-          </button>
+          </Button>
         </div>
         {pages.length > 1 && (
           <Select
@@ -633,27 +559,16 @@ export function PageOutline({
       </div>
 
       {message && (
-        <div
-          className="notice"
-          style={{ fontSize: 11, padding: 6, margin: 0 }}
-          role="alert"
-        >
+        <div className="notice page-outline-notice" role="alert">
           {message}
         </div>
       )}
 
-      <div
-        ref={listRef}
-        className="outline-sections-list"
-        style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
-      >
+      <div ref={listRef} className="outline-sections-list">
         {renderInsertDivider(-1)}
 
         {sections.length === 0 ? (
-          <p
-            className="hint"
-            style={{ fontSize: 11, margin: 0, fontStyle: 'italic', padding: 8 }}
-          >
+          <p className="hint page-outline-empty">
             {loading ? 'Reading structure…' : 'No sections detected.'}
           </p>
         ) : (
@@ -661,42 +576,23 @@ export function PageOutline({
             const isEditingAnchor = editingAnchorIndex === idx;
             const isDragging = draggingIndex === idx;
             return (
-              <div
-                key={sec.index}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                }}
-              >
+              <div key={sec.index} className="outline-section">
                 <div
                   ref={(node) => {
                     rowRefs.current[idx] = node;
                   }}
-                  className={isDragging ? 'outline-row-dragging' : undefined}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 8px',
-                    borderRadius: 4,
-                    background: 'var(--panel-sunken)',
-                    border: '1px solid var(--hairline)',
-                    fontSize: 12,
-                  }}
+                  className={
+                    isDragging
+                      ? 'outline-row outline-row-dragging'
+                      : 'outline-row'
+                  }
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      minWidth: 0,
-                      flex: 1,
-                    }}
-                  >
-                    <button
+                  <div className="outline-row-main">
+                    <Button
                       type="button"
-                      className="outline-drag-handle"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="outline-drag-handle size-5"
                       aria-label={`Drag to reorder ${sec.name}`}
                       title="Drag to reorder section"
                       disabled={loading || sections.length < 2}
@@ -705,118 +601,70 @@ export function PageOutline({
                       onPointerUp={onDragHandleUp}
                       onPointerCancel={onDragHandleCancel}
                     >
-                      <span aria-hidden="true">☰</span>
-                    </button>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 4,
-                        }}
-                      >
-                        <span>{sec.name}</span>
+                      <GripVertical size={12} />
+                    </Button>
+                    <div className="outline-row-text">
+                      <div className="outline-row-title">
+                        <span className="outline-row-name">{sec.name}</span>
                         {sec.anchorId && (
-                          <span
-                            style={{
-                              fontSize: 10,
-                              color: 'var(--accent)',
-                              fontFamily: 'monospace',
-                            }}
-                          >
+                          <span className="outline-row-anchor">
                             #{sec.anchorId}
                           </span>
                         )}
                       </div>
                       {sec.preview && (
-                        <span
-                          style={{
-                            fontSize: 10,
-                            color: 'var(--muted)',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            display: 'block',
-                          }}
-                        >
+                        <span className="outline-row-preview">
                           {sec.preview}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 3,
-                      marginLeft: 8,
-                    }}
-                  >
-                    <button
+                  <div className="outline-row-actions">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-5"
                       title="Move up"
                       aria-label={`Move ${sec.name} up`}
                       disabled={idx === 0 || loading}
                       onClick={() => void move(idx, idx - 1)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: idx === 0 ? 'var(--muted)' : 'inherit',
-                        cursor: idx === 0 ? 'default' : 'pointer',
-                        padding: '2px 4px',
-                        fontSize: 10,
-                      }}
                     >
-                      <span aria-hidden="true">▲</span>
-                    </button>
-                    <button
+                      <ChevronUp size={12} />
+                    </Button>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-5"
                       title="Move down"
                       aria-label={`Move ${sec.name} down`}
                       disabled={idx === sections.length - 1 || loading}
                       onClick={() => void move(idx, idx + 1)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color:
-                          idx === sections.length - 1
-                            ? 'var(--muted)'
-                            : 'inherit',
-                        cursor:
-                          idx === sections.length - 1 ? 'default' : 'pointer',
-                        padding: '2px 4px',
-                        fontSize: 10,
-                      }}
                     >
-                      <span aria-hidden="true">▼</span>
-                    </button>
-                    <button
+                      <ChevronDown size={12} />
+                    </Button>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-5"
                       title="Duplicate section"
                       aria-label={`Duplicate ${sec.name}`}
                       disabled={loading}
                       onClick={() => void duplicate(idx)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--muted)',
-                        cursor: 'pointer',
-                        padding: '2px 4px',
-                        fontSize: 11,
-                      }}
                     >
-                      <span aria-hidden="true">⧉</span>
-                    </button>
-                    <button
+                      <Copy size={12} />
+                    </Button>
+                    <Button
                       ref={(node) => {
                         anchorButtonRefs.current[idx] = node;
                       }}
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-5"
                       title="Set anchor tag"
                       aria-label={`Set anchor for ${sec.name}`}
                       aria-expanded={isEditingAnchor}
@@ -824,47 +672,26 @@ export function PageOutline({
                         setEditingAnchorIndex(isEditingAnchor ? null : idx);
                         setAnchorValue(sec.anchorId ?? '');
                       }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--muted)',
-                        cursor: 'pointer',
-                        padding: '2px 4px',
-                        fontSize: 10,
-                      }}
                     >
-                      <span aria-hidden="true">#</span>
-                    </button>
-                    <button
+                      <Hash size={12} />
+                    </Button>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="size-5"
                       title="Delete section"
                       aria-label={`Delete ${sec.name}`}
                       disabled={loading}
                       onClick={() => void remove(idx)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--muted)',
-                        cursor: 'pointer',
-                        padding: '2px 4px',
-                        fontSize: 10,
-                      }}
                     >
-                      <span aria-hidden="true">✕</span>
-                    </button>
+                      <X size={12} />
+                    </Button>
                   </div>
                 </div>
 
                 {isEditingAnchor && (
-                  <div
-                    ref={anchorEditorRef}
-                    style={{
-                      display: 'flex',
-                      gap: 4,
-                      marginTop: 2,
-                      width: '100%',
-                    }}
-                  >
+                  <div ref={anchorEditorRef} className="outline-anchor-editor">
                     <input
                       type="text"
                       aria-label={`Anchor ID for ${sec.name}`}
@@ -882,22 +709,14 @@ export function PageOutline({
                           setEditingAnchorIndex(null);
                         }
                       }}
-                      style={{
-                        flex: 1,
-                        fontSize: 11,
-                        padding: '2px 6px',
-                        borderRadius: 3,
-                        border: '1px solid var(--hairline)',
-                        background: 'var(--panel-sunken)',
-                        color: 'inherit',
-                      }}
+                      className="outline-anchor-input"
                     />
                     <Button
                       variant="outline"
+                      size="sm"
                       type="button"
                       aria-label={`Save anchor for ${sec.name}`}
                       disabled={loading}
-                      style={{ fontSize: 10, padding: '2px 6px' }}
                       onClick={() => void saveAnchor(idx)}
                     >
                       Save #
@@ -916,18 +735,11 @@ export function PageOutline({
         <Button
           type="button"
           variant="outline"
+          className="outline-library-cta"
           onClick={() => onNavigateToLibrary(page)}
-          style={{
-            fontSize: 11,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            width: '100%',
-            marginTop: 4,
-          }}
         >
-          <span>+ Add component from library</span>
+          <Plus size={14} />
+          <span>Add component from library</span>
         </Button>
       )}
       <div className="sr-only" role="status" aria-live="polite">

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
 
 type Props = {
   site: CauldronSite | null;
@@ -133,33 +134,16 @@ export function AssetTray({
       : photos.filter((p) => p.category === categoryFilter);
 
   return (
-    <div
-      className="asset-tray-container"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        gap: 12,
-        padding: '12px 14px',
-        overflowY: 'auto',
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: -0.01 }}>
-          Photography &amp; Assets
-        </span>
-        <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+    <div className="asset-tray-container">
+      <div className="asset-tray-head">
+        <span className="asset-tray-title">Photography &amp; Assets</span>
+        <span className="asset-tray-caption">
           Local asset management (stock photography is coming soon).
         </span>
       </div>
 
       {statusMessage && (
-        <div
-          className="notice"
-          style={{ fontSize: 11, padding: '6px 8px', margin: 0 }}
-          role="status"
-        >
+        <div className="notice asset-tray-notice" role="status">
           {statusMessage}
         </div>
       )}
@@ -171,7 +155,7 @@ export function AssetTray({
         accept="image/*"
         tabIndex={-1}
         aria-hidden="true"
-        style={{ display: 'none' }}
+        className="hidden"
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
@@ -184,6 +168,8 @@ export function AssetTray({
         role="button"
         tabIndex={0}
         aria-label="Upload an image into public/images"
+        className="asset-dropzone"
+        data-dragging={isDragging}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
@@ -202,80 +188,34 @@ export function AssetTray({
             fileInputRef.current?.click();
           }
         }}
-        style={{
-          border: isDragging
-            ? '2px dashed var(--accent)'
-            : '1px dashed var(--hairline)',
-          borderRadius: 6,
-          padding: '10px 12px',
-          textAlign: 'center',
-          background: isDragging ? 'var(--accent-soft)' : 'var(--panel-sunken)',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        }}
       >
-        <div style={{ fontSize: 11, fontWeight: 600 }}>
+        <div className="asset-dropzone-title">
           Drag an image here, or click to upload
         </div>
-        <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
+        <div className="asset-dropzone-hint">
           Saved directly into <code className="mono">public/images/</code>
         </div>
       </div>
 
       {/* Greyed-out Stock Photos & Live Search section with COMING SOON overlay */}
-      <div
-        aria-disabled="true"
-        style={{
-          position: 'relative',
-          borderRadius: 6,
-          border: '1px solid var(--hairline)',
-          background: 'var(--panel)',
-          padding: 12,
-          overflow: 'hidden',
-          minHeight: 280,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            opacity: 0.25,
-            filter: 'grayscale(100%)',
-            pointerEvents: 'none',
-            userSelect: 'none',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 600 }}>
-              Stock Photography
-            </span>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <div aria-disabled="true" className="asset-coming-soon">
+        <div aria-hidden="true" className="asset-coming-soon-inner">
+          <div className="asset-stock-head">
+            <span className="asset-stock-title">Stock Photography</span>
+            <div className="asset-stock-search">
               <input
                 type="text"
                 tabIndex={-1}
                 readOnly
                 placeholder="Search Unsplash &amp; Pexels photos…"
-                style={{
-                  flex: 1,
-                  fontSize: 11,
-                  padding: '4px 8px',
-                  borderRadius: 4,
-                  border: '1px solid var(--hairline)',
-                  background: 'var(--panel-sunken)',
-                  color: 'inherit',
-                }}
+                className="asset-stock-search-input"
               />
               <Button
                 tabIndex={-1}
                 disabled
                 variant="outline"
+                size="sm"
                 type="button"
-                style={{ fontSize: 11, padding: '4px 8px' }}
               >
                 Search
               </Button>
@@ -283,65 +223,46 @@ export function AssetTray({
           </div>
 
           {categories.length > 1 && (
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 4,
-                alignItems: 'center',
-              }}
-            >
+            <div className="asset-category-strip">
               {categories.map((cat) => (
-                <button
+                <Toggle
                   key={cat}
                   type="button"
+                  variant="outline"
+                  size="sm"
                   tabIndex={-1}
                   disabled
-                  onClick={() => setCategoryFilter(cat)}
-                  style={{
-                    fontSize: 10,
-                    padding: '2px 7px',
-                    borderRadius: 10,
-                    border: '1px solid var(--hairline)',
-                    background: 'transparent',
-                    color: 'var(--muted)',
-                  }}
+                  className="rounded-full px-2"
+                  pressed={categoryFilter === cat}
+                  onPressedChange={() => setCategoryFilter(cat)}
                 >
                   {cat}
-                </button>
+                </Toggle>
               ))}
             </div>
           )}
 
           {loading ? (
-            <p className="hint" style={{ fontSize: 11, margin: 0 }}>
+            <p className="hint asset-tray-loading">
               Loading stock photography…
             </p>
           ) : displayedPhotos.length > 0 ? (
             displayedPhotos.map((photo) => (
-              <div
-                key={photo.id}
-                style={{
-                  borderRadius: 6,
-                  border: '1px solid var(--hairline)',
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                }}
-              >
+              <div key={photo.id} className="asset-photo-card">
                 <img
                   src={photo.thumbUrl}
                   alt={photo.title}
                   loading="lazy"
-                  style={{ width: '100%', height: 96, objectFit: 'cover' }}
+                  className="asset-photo-thumb"
                 />
-                <div style={{ padding: '8px 10px', display: 'flex', gap: 6 }}>
+                <div className="asset-photo-actions">
                   <Button
                     tabIndex={-1}
                     disabled
                     variant="outline"
+                    size="sm"
                     type="button"
-                    style={{ flex: 1, fontSize: 10, padding: '3px 6px' }}
+                    className="flex-1"
                     onClick={() => void handleSavePhotoToSite(photo)}
                   >
                     Save to /images/
@@ -352,8 +273,8 @@ export function AssetTray({
                       <Button
                         tabIndex={-1}
                         disabled
+                        size="sm"
                         type="button"
-                        style={{ fontSize: 10, padding: '3px 6px' }}
                         onClick={() => {
                           onApplyAttribute('src', photo.fullUrl);
                           setStatusMessage(`Applied ${photo.title} to image.`);
@@ -366,54 +287,13 @@ export function AssetTray({
               </div>
             ))
           ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: 8,
-              }}
-            >
+            <div className="asset-skeleton-grid">
               {[1, 2, 3, 4].map((slot) => (
-                <div
-                  key={slot}
-                  style={{
-                    borderRadius: 6,
-                    border: '1px solid var(--hairline)',
-                    overflow: 'hidden',
-                    background: 'var(--panel-sunken)',
-                  }}
-                >
-                  <div
-                    style={{
-                      height: 76,
-                      background:
-                        'repeating-linear-gradient(135deg, rgba(128,128,128,0.12) 0 8px, rgba(128,128,128,0.06) 8px 16px)',
-                    }}
-                  />
-                  <div
-                    style={{
-                      padding: '8px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 5,
-                    }}
-                  >
-                    <div
-                      style={{
-                        height: 8,
-                        width: '72%',
-                        borderRadius: 3,
-                        background: 'rgba(128,128,128,0.28)',
-                      }}
-                    />
-                    <div
-                      style={{
-                        height: 7,
-                        width: '48%',
-                        borderRadius: 3,
-                        background: 'rgba(128,128,128,0.2)',
-                      }}
-                    />
+                <div key={slot} className="asset-skeleton-card">
+                  <div className="asset-skeleton-media" />
+                  <div className="asset-skeleton-body">
+                    <div className="asset-skeleton-line" />
+                    <div className="asset-skeleton-line asset-skeleton-line-short" />
                   </div>
                 </div>
               ))}
@@ -421,53 +301,12 @@ export function AssetTray({
           )}
         </div>
 
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'color-mix(in oklab, var(--panel) 88%, transparent)',
-            backdropFilter: 'blur(3px)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            padding: '16px 14px',
-            gap: 8,
-          }}
-        >
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              padding: '4px 10px',
-              borderRadius: 999,
-              background: 'var(--primary)',
-              border: '1px solid var(--primary)',
-              color: 'var(--primary-text)',
-            }}
-          >
-            COMING SOON
-          </span>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--text)',
-            }}
-          >
+        <div className="asset-coming-soon-overlay">
+          <span className="asset-coming-soon-badge">COMING SOON</span>
+          <span className="asset-coming-soon-title">
             Live Unsplash &amp; Pexels Stock Photos
           </span>
-          <span
-            style={{
-              fontSize: 11,
-              color: 'var(--muted)',
-              lineHeight: 1.4,
-              maxWidth: 280,
-            }}
-          >
+          <span className="asset-coming-soon-copy">
             Built-in stock photography is disabled until live Unsplash &amp;
             Pexels search is connected. Drag or upload your own images above for
             now.
