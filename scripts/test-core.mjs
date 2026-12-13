@@ -866,6 +866,48 @@ try {
         2,
         'both placements use the one bound name',
       );
+
+      // Two declarations on one line: the second still binds (review).
+      const oneLine = path.join(pages, 'one-line.astro');
+      fs.writeFileSync(
+        oneLine,
+        "---\nimport Base from '../components/Promo.astro'; import Editorialintro from '../components/Editorialintro.astro';\n---\n<main>One line</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/one-line/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      const oneLineText = fs.readFileSync(oneLine, 'utf8');
+      assert.equal(
+        (oneLineText.match(/import Editorialintro\d* from /g) ?? []).length,
+        1,
+        'a same-line import is recognised, not duplicated',
+      );
+      assert.match(oneLineText, /<Editorialintro \/>/);
+
+      // A commented-out import binds nothing, so a live one is added (review).
+      const commented = path.join(pages, 'commented.astro');
+      fs.writeFileSync(
+        commented,
+        "---\n/*\nimport { default as Editorialintro } from '../components/Editorialintro.astro';\n*/\nconst sample = `\nimport Editorialintro from '../components/Editorialintro.astro';\n`;\n---\n<main>Commented</main>\n",
+      );
+      assert.equal(
+        addPiece(bindRoot, {
+          pieceId: 'editorial-intro',
+          page: '/commented/',
+          mode: 'add',
+        }).ok,
+        true,
+      );
+      assert.match(
+        fs.readFileSync(commented, 'utf8'),
+        /^import Editorialintro from '\.\.\/components\/Editorialintro\.astro';$/m,
+        'a live import is added when the only ones are in a comment or a string',
+      );
     } finally {
       fs.rmSync(bindRoot, { recursive: true, force: true });
     }
@@ -7406,7 +7448,7 @@ test('key agent history is never replayed to a different provider', () => {
   const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
   assert.match(
     saveBody,
-    /saveKeyAndClearHistory\(\s*keyStore\(\),\s*provider,\s*key,\s*keyHistory,\s*clearKeyHistory,?\s*\)/,
+    /saveKeyAndClearHistory\(\s*keyStore\(\),\s*provider,\s*key,\s*keyHistory,\s*clearKeyHistory,\s*\(\) => keyHistoryGeneration,?\s*\)/,
     'a failed save puts the history back without dropping the generation bump',
   );
 });
@@ -7420,6 +7462,7 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
     history.clear();
     generation += 1;
   };
+  const gen = () => generation;
 
   // Fails after the key is validated, while encrypting it.
   const encryptDir = aiDir();
@@ -7436,6 +7479,7 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
       SECRET,
       history,
       clear,
+      gen,
     ),
     /keychain locked/,
   );
@@ -7453,6 +7497,7 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
       SECRET,
       history,
       clear,
+      gen,
     ),
   );
   assert.equal(history.get(key), messages, 'a write failure restores it too');
@@ -7467,6 +7512,7 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
       'two words',
       rejected,
       clear,
+      gen,
     ),
   );
   assert.equal(rejected.size, 1);
@@ -7474,9 +7520,45 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
 
   // A successful save clears it before the write and again after it.
   const ok = new aiKeys.KeyStore(aiDir(), fakeKeychain());
-  await aiKeys.saveKeyAndClearHistory(ok, 'openrouter', SECRET, history, clear);
+  await aiKeys.saveKeyAndClearHistory(
+    ok,
+    'openrouter',
+    SECRET,
+    history,
+    clear,
+    gen,
+  );
   assert.equal(history.size, 0, 'the new key starts a fresh conversation');
   assert.equal(generation, 4);
+
+  // A clear made by something else while the save is pending (a model change)
+  // wins: a failed save then puts nothing back (review).
+  const later = new Map([[key, messages]]);
+  let laterGen = 0;
+  const laterClear = () => {
+    later.clear();
+    laterGen += 1;
+  };
+  const racing = new aiKeys.KeyStore(aiDir(), {
+    ...fakeKeychain(),
+    encrypt: async () => {
+      laterClear();
+      throw new Error('keychain locked');
+    },
+  });
+  await assert.rejects(
+    aiKeys.saveKeyAndClearHistory(
+      racing,
+      'openrouter',
+      SECRET,
+      later,
+      laterClear,
+      () => laterGen,
+    ),
+    /keychain locked/,
+  );
+  assert.equal(later.size, 0, 'a newer clear is not undone');
+  assert.equal(laterGen, 2);
 });
 
 test('WDL-243 nothing hands a saved key back to the renderer', () => {

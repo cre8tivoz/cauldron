@@ -504,15 +504,52 @@ function isSamePieceFile(existingText: string, item: LibraryPiece): boolean {
  */
 export type ImportBinding = { identifier: string; specifier: string };
 
+/**
+ * Frontmatter with comments blanked and template-literal text blanked, so only
+ * live declarations are read: a commented-out import binds nothing.
+ */
+function liveCode(code: string): string {
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < code.length; i += 1) {
+    const c = code[i];
+    const next = code[i + 1];
+    if (quote) {
+      if (c === '\\') {
+        out += quote === '`' ? '  ' : c + (next ?? '');
+        i += 1;
+      } else if (c === quote) {
+        quote = null;
+        out += c;
+      } else out += quote === '`' && c !== '\n' ? ' ' : c;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+      out += c;
+    } else if (c === '/' && next === '/') {
+      while (i < code.length && code[i] !== '\n') i += 1;
+      out += '\n';
+    } else if (c === '/' && next === '*') {
+      const end = code.indexOf('*/', i + 2);
+      const stop = end < 0 ? code.length : end + 2;
+      out += code.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else out += c;
+  }
+  return out;
+}
+
 export function importBindings(text: string): ImportBinding[] {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!frontmatter) return [];
   const bindings: ImportBinding[] = [];
-  // The clause can't contain a quote or `;`, so a side-effect import
-  // (`import './tokens.css';`) never swallows the declaration after it.
+  // A declaration starts a line or follows a `;`. The clause can't contain a
+  // quote or `;`, so a side-effect import (`import './tokens.css';`) never
+  // swallows the declaration after it.
   const declaration =
-    /^[ \t]*import\s+(?:type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
-  for (const match of frontmatter[1].matchAll(declaration)) {
+    /(?:^|(?<=;))[ \t]*import\s+(?:type\s+)?([^'"`;]*?)\s+from\s+(['"])([^'"]+)\2\s*;?/gm;
+  for (const match of liveCode(frontmatter[1]).matchAll(declaration)) {
     const clause = match[1].trim();
     const specifier = match[3];
     const named = /\{([^}]*)\}/.exec(clause);

@@ -2809,6 +2809,7 @@ function registerIpc(): void {
           key,
           keyHistory,
           clearKeyHistory,
+          () => keyHistoryGeneration,
         );
         return { ok: true, status: await keyStore().status() };
       } catch (error) {

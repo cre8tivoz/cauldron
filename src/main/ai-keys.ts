@@ -201,13 +201,24 @@ export async function saveKeyAndClearHistory<T>(
   key: unknown,
   history: Map<string, T>,
   clear: () => void,
+  generation: () => number,
 ): Promise<void> {
   const snapshot = new Map(history);
+  // The generation this save's own clear produced. If anything clears again
+  // before the save fails (a model change, say), that clear wins: put nothing back.
+  let owned: number | undefined;
   try {
-    await store.saveKey(provider, key, { beforeWrite: clear });
+    await store.saveKey(provider, key, {
+      beforeWrite: () => {
+        clear();
+        owned = generation();
+      },
+    });
   } catch (error) {
-    for (const [name, messages] of snapshot) {
-      if (!history.has(name)) history.set(name, messages);
+    if (owned !== undefined && generation() === owned) {
+      for (const [name, messages] of snapshot) {
+        if (!history.has(name)) history.set(name, messages);
+      }
     }
     throw error;
   }
