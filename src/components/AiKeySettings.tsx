@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { CauldronAiProvider, CauldronAiStatus } from '../cauldron-types';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 const PROVIDERS: Array<{
   id: CauldronAiProvider;
@@ -86,27 +93,31 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
 
       <label className="ai-key-field">
         <span>Provider</span>
-        <select
-          aria-label="AI provider"
+        <Select
           value={provider}
           disabled={disabled || busy}
-          onChange={(event) =>
+          onValueChange={(value) =>
             void run(async () =>
               apply(
                 await window.cauldron.aiSettings({
-                  provider: event.target.value,
+                  provider: value,
                   model: '',
                 }),
               ),
             )
           }
         >
-          {PROVIDERS.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label="AI provider">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PROVIDERS.map((item) => (
+              <SelectItem key={item.id} value={item.id}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </label>
       <p className="hint">{info.hint}</p>
 

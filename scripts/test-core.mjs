@@ -9047,9 +9047,40 @@ test('M19: QualityPanel feedback agent selector includes the Your AI key option'
     'utf8',
   );
   assert.ok(
-    qualitySrc.includes('<option value="key">Your AI key</option>'),
+    qualitySrc.includes('<SelectItem value="key">Your AI key</SelectItem>'),
     'QualityPanel tool selector is missing the "key" option',
   );
+});
+
+test('#120 app chrome uses the shared Select, and the stage page menu hides the native preview', () => {
+  const dir = path.join(repoRoot, 'src/components');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    assert.doesNotMatch(src, /<select[\s>]/, `${file} has no native <select>`);
+  }
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  for (const gone of [
+    'stage-page-select',
+    'agent-tool-select',
+    'feedback-agent-select',
+    'library-page-select',
+    'content-field-select',
+  ])
+    assert.equal(css.includes(gone), false, `${gone} CSS is deleted`);
+  // The page menu drops over the native preview view, which would paint over
+  // it, so opening it must count as a modal blocking the preview.
+  const stage = fs.readFileSync(path.join(dir, 'PreviewStage.tsx'), 'utf8');
+  assert.match(stage, /onOpenChange=\{onPageMenuOpenChange\}/);
+  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+  assert.match(app, /onPageMenuOpenChange=\{setStagePageMenuOpen\}/);
+  const blocking = app.slice(
+    app.indexOf('const modalBlockingPreview'),
+    app.indexOf(');', app.indexOf('const modalBlockingPreview')),
+  );
+  assert.match(blocking, /stagePageMenuOpen/);
+  // Radix rejects '' as an item value; the content field maps it instead.
+  const content = fs.readFileSync(path.join(dir, 'ContentPanel.tsx'), 'utf8');
+  assert.doesNotMatch(content, /<SelectItem value="">/);
 });
 
 test('M20: LibrarySpecimen reads parent clientHeight inside resize() on every ResizeObserver callback', () => {

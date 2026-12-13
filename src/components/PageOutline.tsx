@@ -13,6 +13,13 @@ import {
 } from '../canvas-drag';
 import { normalizeSiteRoute } from '../status-bar';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 type Props = {
   site: CauldronSite | null;
@@ -600,30 +607,28 @@ export function PageOutline({
           </button>
         </div>
         {pages.length > 1 && (
-          <select
-            aria-label="Page to outline"
+          <Select
             value={page}
-            onChange={(e) => {
-              setPage(normalizeSiteRoute(e.target.value));
-            }}
-            style={{
-              fontSize: 11,
-              padding: '2px 6px',
-              borderRadius: 4,
-              background: 'var(--panel-sunken)',
-              color: 'inherit',
-              border: '1px solid var(--hairline)',
-            }}
+            onValueChange={(value) => setPage(normalizeSiteRoute(value))}
           >
-            {(pages.some((p) => p.page === page)
-              ? pages
-              : [{ page, file: '' }, ...pages]
-            ).map((p) => (
-              <option key={p.page} value={p.page}>
-                {p.page}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              size="sm"
+              aria-label="Page to outline"
+              className="w-auto"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(pages.some((p) => p.page === page)
+                ? pages
+                : [{ page, file: '' }, ...pages]
+              ).map((p) => (
+                <SelectItem key={p.page} value={p.page}>
+                  {p.page}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
       </div>
 

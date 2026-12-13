@@ -239,6 +239,35 @@ const setValue = (selector, value) =>
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
     return true;
   })()`);
+// Radix Select opens on a real pointer press, so drive it with CDP input.
+const pressAt = async (selectorExpr) => {
+  const at = await js(`(() => {
+    const el = ${selectorExpr};
+    if (!el) return null;
+    el.scrollIntoView({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  if (!at) return false;
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', {
+      type,
+      x: at.x,
+      y: at.y,
+      button: 'left',
+      clickCount: 1,
+    });
+  return true;
+};
+const optionExpr = (label) =>
+  `[...document.querySelectorAll('[role="option"]')].find((o) => o.innerText.trim() === ${JSON.stringify(label)})`;
+const openMenu = async (triggerSelector) => {
+  await pressAt(`document.querySelector(${JSON.stringify(triggerSelector)})`);
+  await until(
+    `document.querySelector('[role="listbox"]')`,
+    `${triggerSelector} opens`,
+  );
+};
 const until = async (expr, label, tries = 120) => {
   for (let i = 0; i < tries; i++) {
     if (await js(`Boolean(${expr})`)) return true;
@@ -281,7 +310,7 @@ try {
   await sleep(1500);
   await clickLabel('Editor');
   await until(
-    `document.querySelector('select[aria-label="Agent tool"]')`,
+    `document.querySelector('[aria-label="Agent tool"]')`,
     'agent panel',
   );
   check(
@@ -290,13 +319,12 @@ try {
   );
 
   // 1. Choose Your AI key: the settings appear, with no key yet.
+  await openMenu('[aria-label="Agent tool"]');
   check(
     'the agent menu offers Your AI key',
-    await js(
-      `[...document.querySelectorAll('select[aria-label="Agent tool"] option')].some((o) => o.value === 'key' && o.textContent === 'Your AI key')`,
-    ),
+    await js(`Boolean(${optionExpr('Your AI key')})`),
   );
-  await setValue('select[aria-label="Agent tool"]', 'key');
+  await pressAt(optionExpr('Your AI key'));
   await until(
     `document.querySelector('.ai-key-settings')`,
     'key settings appear',

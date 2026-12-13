@@ -7,7 +7,17 @@ import {
 } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import { contentDraftValue } from '../draft-restore';
+
+/** Radix items can't use '' as a value; this stands for "no option chosen". */
+const NO_OPTION = '__cauldron-no-option__';
 
 export type ContentDiscardResult = {
   ok: boolean;
@@ -453,28 +463,30 @@ export function ContentPanel({
                         {/* Column 2: Full-Width Input */}
                         <div className="field-row-input-wrap">
                           {field.options ? (
-                            <div className="content-select-wrapper">
-                              <select
-                                id={`content-${field.name}`}
-                                value={values[field.name] ?? ''}
-                                className="content-field-select"
-                                onChange={(event) => {
-                                  setValues((current) => ({
-                                    ...current,
-                                    [field.name]: event.target.value,
-                                  }));
-                                  keepDraft(field.name, event.target.value);
-                                }}
-                              >
-                                <option value="">—</option>
+                            <Select
+                              value={values[field.name] || NO_OPTION}
+                              onValueChange={(picked) => {
+                                const value =
+                                  picked === NO_OPTION ? '' : picked;
+                                setValues((current) => ({
+                                  ...current,
+                                  [field.name]: value,
+                                }));
+                                keepDraft(field.name, value);
+                              }}
+                            >
+                              <SelectTrigger id={`content-${field.name}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={NO_OPTION}>—</SelectItem>
                                 {field.options.map((option) => (
-                                  <option key={option} value={option}>
+                                  <SelectItem key={option} value={option}>
                                     {option}
-                                  </option>
+                                  </SelectItem>
                                 ))}
-                              </select>
-                              <ChevronDown size={12} />
-                            </div>
+                              </SelectContent>
+                            </Select>
                           ) : plainTextOnly ? (
                             <span className="hint">
                               This field needs plain-text editing to keep its

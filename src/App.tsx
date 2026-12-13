@@ -375,6 +375,7 @@ export function App() {
   const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [stagePageMenuOpen, setStagePageMenuOpen] = useState(false);
   const [recentProjects, setRecentProjects] = useState<CauldronRecent[]>([]);
   const [recentProjectsProblem, setRecentProjectsProblem] = useState<
     string | null
@@ -717,7 +718,8 @@ export function App() {
     confirmDiscardDrafts ||
     confirmLeaveView ||
     versionHistoryOpen ||
-    projectMenuOpen,
+    projectMenuOpen ||
+    stagePageMenuOpen,
   );
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
@@ -1608,6 +1610,7 @@ export function App() {
                   onViewportChange={setPreviewViewport}
                   compare={compareWidths}
                   modalBlocking={modalBlockingPreview}
+                  onPageMenuOpenChange={setStagePageMenuOpen}
                   onCompareChange={setCompareWidths}
                   onOpenPage={(route) => void openPreviewPage(route)}
                   onNewPage={(page) => void newPage(page)}

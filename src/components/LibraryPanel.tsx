@@ -5,7 +5,7 @@ import {
   libraryCardDimensions,
 } from '../library-filter';
 import { normalizeSiteRoute } from '../status-bar';
-import { ChevronDown, LayoutGrid, List } from 'lucide-react';
+import { LayoutGrid, List } from 'lucide-react';
 import { Button } from './ui/button';
 import {
   Select,
@@ -237,21 +237,18 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             <label htmlFor="library-page" className="library-page-label">
               Page:
             </label>
-            <div className="library-select-wrapper">
-              <select
-                id="library-page"
-                value={page}
-                onChange={(event) => setPage(event.target.value)}
-                className="library-page-select"
-              >
+            <Select value={page} onValueChange={setPage}>
+              <SelectTrigger id="library-page" size="sm" className="w-auto">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
                 {pages.map((item) => (
-                  <option key={item.file} value={item.page}>
+                  <SelectItem key={item.file} value={item.page}>
                     {item.page}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-              <ChevronDown size={12} />
-            </div>
+              </SelectContent>
+            </Select>
           </div>
 
           <Button
