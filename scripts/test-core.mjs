@@ -763,7 +763,7 @@ try {
     );
     const text = fs.readFileSync(page, 'utf8');
     assert.ok(
-      text.indexOf('<Glowingcalltoaction />') < text.indexOf('</Base>'),
+      text.indexOf('<Softlightbutton />') < text.indexOf('</Base>'),
       'the piece belongs inside the page body',
     );
     assert.ok(text.endsWith('</Base>\n'), 'the layout still closes the page');
@@ -796,7 +796,7 @@ try {
       true,
     );
     const replaced = fs.readFileSync(page, 'utf8');
-    assert.ok(replaced.includes('<Glowingcalltoaction />'));
+    assert.ok(replaced.includes('<Softlightbutton />'));
     assert.equal(
       replaced.includes('Editorialintro'),
       false,
@@ -804,7 +804,7 @@ try {
     );
     assert.ok(
       replaced.includes(
-        "import Glowingcalltoaction from '../components/Glowingcalltoaction.astro';",
+        "import Softlightbutton from '../components/Softlightbutton.astro';",
       ),
     );
   });
@@ -5919,6 +5919,35 @@ await (async () => {
     const { EXTENDED_LIBRARY } = await import('../src/main/library-pieces.ts');
     const { LIBRARY_CATEGORIES, filterLibraryPieces } =
       await import('../src/library-filter.ts');
+    test('#110 every library piece sits under one of the seven named category pills', () => {
+      const named = LIBRARY_CATEGORIES.filter(
+        (c) => c !== 'Featured' && c !== 'All',
+      );
+      const all = [...LIBRARY, ...EXTENDED_LIBRARY];
+      for (const piece of all)
+        assert.ok(
+          named.includes(piece.category),
+          `${piece.id} has category "${piece.category}"`,
+        );
+      const shown = new Set(
+        named.flatMap((c) => filterLibraryPieces(all, c, '').map((p) => p.id)),
+      );
+      assert.equal(shown.size, all.length, 'every piece appears under a pill');
+      const names = all.map((p) => p.name.toLowerCase());
+      assert.equal(new Set(names).size, names.length, 'piece names are unique');
+    });
+
+    test('#109 Bento Grid tiles a 3 × 2 grid with no empty slot', () => {
+      const bento = EXTENDED_LIBRARY.find((p) => p.id === 'bento-grid');
+      assert.match(
+        bento.styles,
+        /grid-template-areas:\s*"glow quote quote"\s*"glow stat list"/,
+      );
+      for (const cell of ['stat', 'quote', 'glow', 'list'])
+        assert.ok(bento.markup.includes(`bg-${cell}`), `${cell} cell exists`);
+      assert.doesNotMatch(bento.styles, /span 2/, 'no spans that add a row');
+    });
+
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
       const ids = new Set(EXTENDED_LIBRARY.map((p) => p.id));
       assert.equal(ids.size, EXTENDED_LIBRARY.length, 'piece ids are unique');

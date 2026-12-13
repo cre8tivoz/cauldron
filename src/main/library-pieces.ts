@@ -413,22 +413,23 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   <div class="bg-cell bg-list"><span class="bg-lab">Included</span><ul><li>Design tokens</li><li>Responsive layout</li><li>Accessible by default</li></ul></div>
 </div>`,
     `.cauldron-bento-grid { background: var(--cauldron-c-bg); padding: var(--cauldron-space-6) var(--cauldron-space-6); }
-.cauldron-bento-grid .bg-grid { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 150px; gap: var(--cauldron-space-4); }
+.cauldron-bento-grid .bg-grid { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 150px; gap: var(--cauldron-space-4); grid-template-areas: "glow quote quote" "glow stat list"; }
+.cauldron-bento-grid .bg-stat { grid-area: stat; } .cauldron-bento-grid .bg-quote { grid-area: quote; } .cauldron-bento-grid .bg-glow { grid-area: glow; } .cauldron-bento-grid .bg-list { grid-area: list; }
 .cauldron-bento-grid .bg-cell { border-radius: 18px; padding: var(--cauldron-space-5); border: 1px solid var(--cauldron-c-line); background: var(--cauldron-c-surface); overflow: hidden; }
 .cauldron-bento-grid .bg-stat { display: flex; flex-direction: column; justify-content: center; }
 .cauldron-bento-grid .bg-num { font-family: var(--cauldron-font-display); font-size: var(--cauldron-size-8); font-weight: 700; color: var(--cauldron-c-primary-text, var(--cauldron-c-primary)); line-height: 1; }
 .cauldron-bento-grid .bg-lab { font-size: var(--cauldron-size-1); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cauldron-c-muted); margin-top: var(--cauldron-space-2); }
-.cauldron-bento-grid .bg-quote { grid-column: span 2; display: flex; flex-direction: column; justify-content: center; }
+.cauldron-bento-grid .bg-quote { display: flex; flex-direction: column; justify-content: center; }
 .cauldron-bento-grid .bg-quote p { font-family: var(--cauldron-font-display); font-size: var(--cauldron-size-5); color: var(--cauldron-c-ink); margin: 0 0 var(--cauldron-space-2); font-style: italic; }
 .cauldron-bento-grid .bg-quote span { color: var(--cauldron-c-muted); font-size: var(--cauldron-size-2); }
 .cauldron-bento-grid .bg-bars { display: flex; align-items: flex-end; gap: 6px; height: 64px; margin-bottom: auto; }
 .cauldron-bento-grid .bg-bars i { flex: 1; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--on-primary) 32%, transparent); }
 .cauldron-bento-grid .bg-bars i:nth-child(1) { height: 30%; } .cauldron-bento-grid .bg-bars i:nth-child(2) { height: 48%; } .cauldron-bento-grid .bg-bars i:nth-child(3) { height: 40%; } .cauldron-bento-grid .bg-bars i:nth-child(4) { height: 70%; } .cauldron-bento-grid .bg-bars i:nth-child(5) { height: 100%; background: var(--on-primary); }
 .cauldron-bento-grid .bg-up { display: inline-block; font-size: var(--cauldron-size-1); font-weight: 700; color: var(--on-primary); background: color-mix(in srgb, var(--off-primary) 22%, transparent); padding: 4px 10px; border-radius: 999px; margin: var(--cauldron-space-3) 0 var(--cauldron-space-2); align-self: flex-start; }
-.cauldron-bento-grid .bg-glow { grid-row: span 2; display: flex; flex-direction: column; align-items: stretch; background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)))); border: none; }
+.cauldron-bento-grid .bg-glow { display: flex; flex-direction: column; align-items: stretch; background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)))); border: none; }
 .cauldron-bento-grid .bg-glow h3 { font-family: var(--cauldron-font-display); font-size: var(--cauldron-size-6); color: var(--on-primary); margin: 0; font-weight: 700; }
 .cauldron-bento-grid .bg-list ul { margin: var(--cauldron-space-2) 0 0; padding-left: 1.1em; color: var(--cauldron-c-ink); font-size: var(--cauldron-size-2); line-height: 1.7; }
-@media (max-width: 768px) { .cauldron-bento-grid .bg-grid { grid-template-columns: 1fr; grid-auto-rows: auto; } .cauldron-bento-grid .bg-quote, .cauldron-bento-grid .bg-glow { grid-column: auto; grid-row: auto; } }`,
+@media (max-width: 768px) { .cauldron-bento-grid .bg-grid { grid-template-columns: 1fr; grid-auto-rows: auto; grid-template-areas: none; } .cauldron-bento-grid .bg-cell { grid-area: auto; } }`,
   ),
 
   cataloguePiece(

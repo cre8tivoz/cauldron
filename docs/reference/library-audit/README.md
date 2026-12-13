@@ -163,12 +163,12 @@ Fixing the measurement surfaced real problems, all fixed:
 
 ## Known cosmetic items
 
-- The packaged-app capture of **Coverflow** crops at the specimen frame's edge.
-  The piece's own geometry is verified in the render audit (cards sit at
-  106–414px in a 520px frame, nothing outside), so this is a capture-path
-  quirk, not a layout defect: the sandboxed specimen iframe paints taller than
-  the frame the screenshot is clipped to for that one piece.
-- Bento Grid is 2px taller than the 520px frame (padding only).
+- The packaged-app capture of **Coverflow** can crop at the specimen frame's
+  edge. The piece itself fits: measured in all ten directions plus its
+  showcase palette, its document is exactly 960 × 520 in the detail frame and
+  fits 375 × 570 on phone, with cards at 106–414px and only the fading floor
+  reflection reaching the bottom edge. Any crop is in the capture path, not
+  the layout.
 
 ## Older checks still standing
 
