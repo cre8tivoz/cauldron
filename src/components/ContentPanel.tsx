@@ -378,8 +378,11 @@ export function ContentPanel({
                             : ''
                         }`}
                         onClick={() => void open(item.file)}
+                        title={item.id}
                       >
-                        {item.id}
+                        {/* The sidebar is a fixed width: a long id truncates,
+                            and the full id stays in the title. */}
+                        <span className="min-w-0 truncate">{item.id}</span>
                       </Button>
                     </li>
                   );
