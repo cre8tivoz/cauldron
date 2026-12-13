@@ -1405,103 +1405,152 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'dock-nav',
     'Dock Navigation',
     'Navigation',
-    'A macOS-style dock of icon tiles on a glass shelf.',
-    `<div class="dk-desk">
-  <div class="dk-window" aria-hidden="true"><span></span><span></span><span></span><div class="dk-win-body"><b>Studio</b><i></i><i></i><i></i></div></div>
-<nav class="dk-shelf" aria-label="Primary">
-  <a class="dk-item" href="#" aria-label="Home"><span>⌂</span></a>
-  <a class="dk-item dk-big" href="#" aria-label="Work"><span>◐</span></a>
-  <a class="dk-item" href="#" aria-label="Studio"><span>✦</span></a>
-  <a class="dk-item" href="#" aria-label="Journal"><span>✎</span></a>
-  <a class="dk-item" href="#" aria-label="Contact"><span>✉</span></a>
-</nav>
+    'A floating dock of five labelled destinations over the page it sits on.',
+    `<div class="dk-scene">
+  <article class="dk-page">
+    <p class="dk-meta">Journal — 07</p>
+    <h2 class="dk-title">A kitchen that gave the terrace its light back</h2>
+    <p class="dk-text">Two metres of north wall opened, the 1890s floorboards lifted and relaid, and a bench four people can work at.</p>
+    <p class="dk-read">6 min read</p>
+  </article>
+  <nav class="dk-dock" aria-label="Primary">
+    <a class="dk-item" href="/">
+      <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10.4 12 3.6l8 6.8" /><path d="M6 9.2V19a1.4 1.4 0 0 0 1.4 1.4h9.2A1.4 1.4 0 0 0 18 19V9.2" /><path d="M10 20.4v-5.2h4v5.2" /></svg>
+      <span>Home</span>
+    </a>
+    <a class="dk-item" href="/work/">
+      <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.8" y="3.8" width="6.6" height="6.6" rx="1" /><rect x="13.6" y="3.8" width="6.6" height="6.6" rx="1" /><rect x="3.8" y="13.6" width="6.6" height="6.6" rx="1" /><rect x="13.6" y="13.6" width="6.6" height="6.6" rx="1" /></svg>
+      <span>Work</span>
+    </a>
+    <a class="dk-item" href="/studio/">
+      <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8.2" r="3.4" /><path d="M5.4 20c.7-3.7 3.3-5.6 6.6-5.6s5.9 1.9 6.6 5.6" /></svg>
+      <span>Studio</span>
+    </a>
+    <a class="dk-item" href="/journal/" aria-current="page">
+      <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.2 3.8h8.3l3.9 4v12.4H6.2z" /><path d="M14.4 3.8v4.1h4" /><path d="M9 12h6.2" /><path d="M9 15.4h4.3" /></svg>
+      <span>Journal</span>
+    </a>
+    <a class="dk-item" href="/contact/">
+      <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.4" y="5.6" width="17.2" height="12.8" rx="1.4" /><path d="m4.6 7.2 7.4 5.8 7.4-5.8" /></svg>
+      <span>Contact</span>
+    </a>
+  </nav>
 </div>`,
     `.cauldron-dock-nav {
-  background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
-  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
   display: grid;
   place-items: center;
 }
-.cauldron-dock-nav .dk-desk {
+.cauldron-dock-nav .dk-scene {
+  width: 100%;
+  max-width: 600px;
+}
+/* The page the dock belongs to: a masthead rule and an article opening, not a
+   second card around the card. */
+.cauldron-dock-nav .dk-page {
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid var(--cauldron-c-line);
+}
+.cauldron-dock-nav .dk-meta {
+  margin: 0 0 var(--cauldron-space-3);
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-title {
+  margin: 0 0 var(--cauldron-space-3);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-5);
+  line-height: 1.25;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-dock-nav .dk-text {
+  margin: 0 0 var(--cauldron-space-3);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-read {
+  margin: 0;
+  font-size: var(--cauldron-size-1);
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-dock {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--cauldron-space-1);
+  width: min(420px, 100%);
+  margin: var(--cauldron-space-7) auto 0;
+  padding: var(--cauldron-space-3);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+  border-radius: var(--cauldron-radius-card, 16px);
+  background: var(--cauldron-c-surface);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
+}
+.cauldron-dock-nav .dk-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--cauldron-space-6);
-  width: 100%;
-}
-.cauldron-dock-nav .dk-window {
-  width: min(520px, 100%);
-  height: 200px;
-  border-radius: var(--cauldron-radius-card, 14px);
-  background: color-mix(in srgb, var(--off-primary) 30%, transparent);
-  border: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 30px 70px rgba(0,0,0,0.42);
-  padding: 12px;
-  position: relative;
-}
-.cauldron-dock-nav .dk-window > span {
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--on-primary) 70%, transparent);
-  margin-right: 6px;
-}
-.cauldron-dock-nav .dk-win-body {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.cauldron-dock-nav .dk-win-body b {
-  color: var(--on-primary);
-  font-family: var(--cauldron-font-display);
-  font-size: var(--cauldron-size-5);
-}
-.cauldron-dock-nav .dk-win-body i {
-  display: block;
-  height: 10px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--on-primary) 35%, transparent);
-}
-.cauldron-dock-nav .dk-win-body i:nth-child(3) {
-  width: 78%;
-}
-.cauldron-dock-nav .dk-win-body i:nth-child(4) {
-  width: 56%;
-}
-.cauldron-dock-nav .dk-shelf {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: var(--cauldron-space-3);
-  padding: var(--cauldron-space-3) var(--cauldron-space-4);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--on-primary) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--on-primary) 45%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255,255,255,0.5);
-}
-.cauldron-dock-nav .dk-item {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--off-primary) 38%, transparent);
-  color: var(--on-primary);
+  gap: var(--cauldron-space-2);
+  padding: var(--cauldron-space-2) var(--cauldron-space-1) var(--cauldron-space-2);
+  border-radius: var(--cauldron-radius-card, 12px);
+  color: var(--cauldron-c-muted);
   text-decoration: none;
-  font-size: 22px;
-  transition: transform 0.18s ease;
+  font-size: var(--cauldron-size-1);
+  font-weight: 500;
+  line-height: 1.15;
+  transition:
+    transform var(--cauldron-motion-quick, 180ms) ease,
+    color var(--cauldron-motion-quick, 180ms) ease,
+    background-color var(--cauldron-motion-quick, 180ms) ease;
 }
-.cauldron-dock-nav .dk-item.dk-big {
-  width: 66px;
-  height: 66px;
-  font-size: 28px;
-  background: color-mix(in srgb, var(--off-primary) 48%, transparent);
+.cauldron-dock-nav .dk-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  transition: transform var(--cauldron-motion-quick, 180ms) ease;
 }
-.cauldron-dock-nav .dk-item:hover {
-  transform: translateY(-6px) scale(1.08);
+.cauldron-dock-nav .dk-item:hover,
+.cauldron-dock-nav .dk-item:focus-visible {
+  color: var(--cauldron-c-ink);
+  background: color-mix(in srgb, var(--cauldron-c-ink) 6%, transparent);
+  transform: translateY(-3px);
+}
+.cauldron-dock-nav .dk-item:hover .dk-icon,
+.cauldron-dock-nav .dk-item:focus-visible .dk-icon {
+  transform: scale(1.06);
+}
+/* One signal for the current page: the icon takes the accent, the label takes ink. */
+.cauldron-dock-nav .dk-item[aria-current="page"] {
+  color: var(--cauldron-c-ink);
+  background: color-mix(in srgb, var(--cauldron-c-primary) 12%, transparent);
+  font-weight: 600;
+}
+.cauldron-dock-nav .dk-item[aria-current="page"] .dk-icon {
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+@media (max-width: 480px) {
+  .cauldron-dock-nav {
+    padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+  .cauldron-dock-nav .dk-dock {
+    margin-top: var(--cauldron-space-6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-dock-nav .dk-item,
+  .cauldron-dock-nav .dk-icon {
+    transition: none;
+  }
+  .cauldron-dock-nav .dk-item:hover,
+  .cauldron-dock-nav .dk-item:focus-visible,
+  .cauldron-dock-nav .dk-item:hover .dk-icon,
+  .cauldron-dock-nav .dk-item:focus-visible .dk-icon {
+    transform: none;
+  }
 }`,
   ),
 
@@ -1812,43 +1861,51 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'editorial-hero',
     'Editorial Hero',
     'Sections',
-    'A split hero — kicker, serif headline and actions beside a real photograph.',
+    'A split hero — kicker, display headline and two actions beside a reference photograph.',
     `<div class="eh-split">
   <div class="eh-copy">
-    <span class="c-kicker eh-kicker">Authentic craftsmanship</span>
-    <h1>Built with permanent integrity.</h1>
-    <p>Structures and interiors designed to mature with dignity over generations.</p>
-    <div class="eh-actions"><a class="c-btn c-btn-primary" href="#">View projects</a><a class="c-btn c-btn-secondary" href="#">Our practice</a></div>
+    <span class="c-kicker eh-kicker">Architecture — Fitzroy, Melbourne</span>
+    <h1>Old buildings, given <br />another hundred years.</h1>
+    <p>A four-person practice on Gertrude Street. We repair bluestone and brick, reuse the timber already on site, and add only what the building can carry.</p>
+    <div class="eh-actions"><a class="c-btn c-btn-primary" href="/work/">See recent work</a><a class="c-btn c-btn-secondary" href="/contact/">Book a site visit</a></div>
+    <p class="eh-note">Last completed: Hartley Street warehouse, Collingwood&nbsp;(2025).</p>
   </div>
-  <figure class="eh-figure"><img src="${lookbookImages.pavilion}" alt="Stone vimana tower and pillared cloister of the Perumal temple, Madurai" /><figcaption>Perumal Temple, Madurai · Cleveland Museum of Art (CC0)</figcaption></figure>
+  <figure class="eh-figure"><img src="${lookbookImages.pavilion}" width="560" height="700" loading="eager" decoding="async" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" /><figcaption>Madurai, c. 1868 — Cleveland Museum of Art (CC0).</figcaption></figure>
 </div>`,
     `.cauldron-editorial-hero {
   background: var(--cauldron-c-bg);
-  padding: var(--cauldron-space-6) var(--cauldron-space-6);
+  padding: var(--cauldron-space-6);
 }
 .cauldron-editorial-hero .eh-split {
   max-width: 1080px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.1fr 0.9fr;
   gap: var(--cauldron-space-7);
   align-items: center;
 }
 .cauldron-editorial-hero .eh-kicker {
   --kicker-ink: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  margin-bottom: var(--cauldron-space-4);
 }
+/* 400 is the display face's own weight; the size carries the headline. 1.14
+   keeps Anton's caps and descenders apart in Silver Screen, and Instrument
+   Serif's long descenders clear the next line in Componine. */
 .cauldron-editorial-hero .eh-copy h1 {
   font-family: var(--cauldron-font-display);
-  font-size: clamp(2.2rem, 5vw, var(--cauldron-size-8));
-  line-height: 1.05;
+  font-size: clamp(2rem, 4.4vw, var(--cauldron-size-8));
+  font-weight: 400;
+  line-height: 1.14;
+  text-wrap: balance;
   color: var(--cauldron-c-ink);
   margin: 0 0 var(--cauldron-space-4);
-  font-weight: 700;
 }
 .cauldron-editorial-hero .eh-copy p {
-  color: var(--cauldron-c-muted);
-  font-size: var(--cauldron-size-4);
-  line-height: 1.55;
+  max-width: 44ch;
+  /* Softer than ink, firmer than muted: body copy still has to be read. */
+  color: color-mix(in srgb, var(--cauldron-c-ink) 76%, var(--cauldron-c-muted));
+  font-size: var(--cauldron-size-3);
+  line-height: 1.6;
   margin: 0 0 var(--cauldron-space-6);
 }
 .cauldron-editorial-hero .eh-actions {
@@ -1856,28 +1913,61 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   gap: var(--cauldron-space-3);
   flex-wrap: wrap;
 }
+/* Higher specificity than .eh-copy p, so the note keeps its size and spacing. */
+.cauldron-editorial-hero .eh-copy .eh-note {
+  max-width: none;
+  margin: var(--cauldron-space-6) 0 0;
+  padding-top: var(--cauldron-space-3);
+  border-top: 1px solid var(--cauldron-c-line);
+  font-size: var(--cauldron-size-1);
+  line-height: 1.4;
+  color: var(--cauldron-c-muted);
+}
 .cauldron-editorial-hero .eh-figure {
+  width: 100%;
   margin: 0;
   border-radius: var(--cauldron-radius-card, 18px);
   overflow: hidden;
   border: 1px solid var(--cauldron-c-line);
   background: var(--cauldron-c-surface);
 }
-/* Capped so the whole hero fits the specimen frame at 960x520. */
+/* Cropped into the carved wall, past the plate's pale scan edge and the empty
+   sky; the stonework runs to the frame on every side. */
 .cauldron-editorial-hero .eh-figure img {
   display: block;
-  width: 100%;
-  max-height: 300px;
+  width: 150%;
+  height: clamp(300px, 40vw, 380px);
+  margin-left: -9%;
   object-fit: cover;
+  object-position: 50% 72%;
 }
 .cauldron-editorial-hero .eh-figure figcaption {
-  padding: var(--cauldron-space-2) var(--cauldron-space-3);
+  padding: var(--cauldron-space-2) var(--cauldron-space-3) var(--cauldron-space-3);
   font-size: var(--cauldron-size-1);
+  line-height: 1.45;
   color: var(--cauldron-c-muted);
 }
 @media (max-width: 768px) {
+  .cauldron-editorial-hero {
+    padding: var(--cauldron-space-5) var(--cauldron-space-5);
+  }
   .cauldron-editorial-hero .eh-split {
     grid-template-columns: 1fr;
+    gap: var(--cauldron-space-6);
+  }
+  /* The desktop break is a considered two lines; on a phone the browser can
+     balance better than a fixed br. */
+  .cauldron-editorial-hero .eh-copy h1 br {
+    display: none;
+  }
+  .cauldron-editorial-hero .eh-figure img {
+    height: 300px;
+  }
+}
+@media (max-width: 480px) {
+  .cauldron-editorial-hero .eh-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 }`,
   ),

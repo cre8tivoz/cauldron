@@ -6516,7 +6516,7 @@ await (async () => {
         '.hc-card',
         '.mg-item',
         '.cf-card',
-        '.dk-window',
+        '.dk-dock',
         '.st-band',
         '.eh-figure',
         '.pt-ticket',
@@ -6668,6 +6668,73 @@ await (async () => {
       );
       assert.match(piece.styles, /\.pl-title a:focus-visible \{/);
       assert.match(piece.styles, /prefers-reduced-motion: reduce/);
+    });
+
+    test('#136 dock nav and editorial hero: labelled real links, no glyph icons', () => {
+      const dock = EXTENDED_LIBRARY.find((p) => p.id === 'dock-nav');
+      const hero = EXTENDED_LIBRARY.find((p) => p.id === 'editorial-hero');
+      assert.ok(dock && hero, 'both pieces exist');
+      assert.equal(dock.category, 'Navigation');
+      assert.equal(hero.category, 'Sections');
+      assert.equal(dock.needsScript, false, 'the dock stays CSS-only');
+
+      // Dock: a named nav landmark of real destinations, each with visible text.
+      assert.match(dock.markup, /<nav[^>]*aria-label="[^"]+"/);
+      const dockLinks = [
+        ...dock.markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g),
+      ];
+      assert.ok(dockLinks.length >= 4, 'at least four destinations');
+      for (const [, attrs, inner] of dockLinks) {
+        assert.doesNotMatch(
+          attrs,
+          /aria-label=/,
+          'the name is visible text, not only aria-label',
+        );
+        const visible = inner
+          .replace(/<svg[\s\S]*?<\/svg>/g, '')
+          .replace(/<[^>]+>/g, '')
+          .trim();
+        assert.ok(visible.length >= 3, `a visible label: ${visible || 'none'}`);
+        assert.match(attrs, /href="\/[A-Za-z0-9/-]*"/, 'a real relative href');
+      }
+      assert.equal(
+        dock.markup.match(/aria-current="page"/g).length,
+        1,
+        'one current page',
+      );
+      assert.equal(
+        dock.markup.match(/<svg[^>]*aria-hidden="true"/g).length,
+        dockLinks.length,
+        'every icon is decoration over a visible label',
+      );
+      assert.doesNotMatch(dock.markup, /href="#"/, 'no dead links');
+      for (const glyph of ['⌂', '◐', '✦', '✎', '✉'])
+        assert.equal(
+          dock.markup.includes(glyph),
+          false,
+          `the ${glyph} glyph is not an icon`,
+        );
+
+      // Hero: specific copy, the shared parts, a described and untinted photograph.
+      assert.doesNotMatch(hero.markup, /href="#"/, 'no dead links');
+      assert.equal(
+        hero.markup.includes('permanent integrity'),
+        false,
+        'the template line is gone',
+      );
+      assert.match(hero.markup, /class="c-kicker /);
+      assert.match(hero.markup, /class="c-btn c-btn-primary"/);
+      assert.match(hero.markup, /class="c-btn c-btn-secondary"/);
+      const img = /<img\b[^>]*>/.exec(hero.markup)?.[0] ?? '';
+      assert.match(img, /alt="[^"]{20,}"/, 'the photograph is described');
+      assert.match(img, /width="\d+" height="\d+"/, 'the crop cannot shift');
+      assert.doesNotMatch(hero.styles, /\bfilter:/, 'the photo is not tinted');
+      const h1 = /\.eh-copy h1 \{([\s\S]*?)\}/.exec(hero.styles)?.[1] ?? '';
+      const leading = Number(/line-height:\s*([\d.]+);/.exec(h1)?.[1]);
+      assert.ok(
+        leading >= 1.05,
+        `display leading is ${leading}, not under 1.05`,
+      );
     });
 
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
