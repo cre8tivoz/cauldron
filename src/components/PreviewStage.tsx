@@ -9,6 +9,7 @@ import {
 import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
 import { Toggle } from './ui/toggle';
+import { usePreviewOverlayOpen } from './ui/preview-overlay';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import {
   Select,
@@ -30,7 +31,6 @@ type Props = {
   compare: boolean;
   modalBlocking?: boolean;
   /** The page menu opens over the native preview, which must hide meanwhile. */
-  onPageMenuOpenChange?: (open: boolean) => void;
   onCompareChange: (compare: boolean) => void;
   onOpenPage: (pageRoute: string) => void;
   onNewPage: (page: { path: string; title: string }) => void;
@@ -56,7 +56,6 @@ export function PreviewStage({
   onViewportChange,
   compare,
   modalBlocking = false,
-  onPageMenuOpenChange,
   onCompareChange,
   onOpenPage,
   onNewPage,
@@ -93,10 +92,9 @@ export function PreviewStage({
 
   // A ref, not state in reportFrames' deps: a new reportFrames would re-run
   // the compare effect, whose cleanup sends no frames and destroys the views.
-  const pageMenuOpen = useRef(false);
-
-  // Unmounting with the page menu open must not leave the preview hidden.
-  useEffect(() => () => onPageMenuOpenChange?.(false), [onPageMenuOpenChange]);
+  const overlayOpen = usePreviewOverlayOpen();
+  const overlayOpenRef = useRef(overlayOpen);
+  overlayOpenRef.current = overlayOpen;
 
   const reportFrames = useCallback(() => {
     if (modalBlocking) {
@@ -128,19 +126,17 @@ export function PreviewStage({
               : null,
           ),
         ).map((frame) =>
-          pageMenuOpen.current ? { ...frame, hidden: true } : frame,
+          overlayOpenRef.current ? { ...frame, hidden: true } : frame,
         ),
       )
       .catch(() => undefined);
   }, [modalBlocking, stageRef]);
 
-  // The page menu drops over the compare views: hide them (keeping their page
-  // state) while it is open, and tell App so it hides the single preview.
-  const pageMenuChange = (open: boolean) => {
-    pageMenuOpen.current = open;
+  // Radix portals drop over the compare views: hide them (keeping their page
+  // state) while any portal is open, without re-running the teardown effect.
+  useEffect(() => {
     if (compare && running && !modalBlocking) reportFrames();
-    onPageMenuOpenChange?.(open);
-  };
+  }, [overlayOpen, compare, running, modalBlocking, reportFrames]);
 
   useEffect(() => {
     if (!compare || !running || modalBlocking) {
@@ -190,7 +186,6 @@ export function PreviewStage({
                 value={normalizedCurrentPage}
                 disabled={!running}
                 onValueChange={onOpenPage}
-                onOpenChange={pageMenuChange}
               >
                 <SelectTrigger
                   size="sm"

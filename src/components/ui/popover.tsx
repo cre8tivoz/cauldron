@@ -1,6 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { usePreviewOverlay } from './preview-overlay';
 
 function Popover({
   ...props
@@ -20,6 +21,7 @@ function PopoverContent({
   sideOffset = 6,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  usePreviewOverlay(!props.forceMount);
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content

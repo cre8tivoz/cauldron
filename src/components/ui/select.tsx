@@ -2,6 +2,7 @@ import * as SelectPrimitive from '@radix-ui/react-select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { usePreviewOverlay } from './preview-overlay';
 
 function Select({
   ...props
@@ -53,6 +54,7 @@ function SelectContent({
   position = 'popper',
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  usePreviewOverlay();
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content

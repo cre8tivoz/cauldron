@@ -5,6 +5,7 @@ import {
   type WorkspaceView,
 } from './components/TopBar';
 import { Button } from './components/ui/button';
+import { usePreviewOverlayOpen } from './components/ui/preview-overlay';
 import { AgentPanel } from './components/AgentPanel';
 import { Inspector } from './components/Inspector';
 import { PreviewStage } from './components/PreviewStage';
@@ -375,7 +376,6 @@ export function App() {
   const [seoUnsaved, setSeoUnsaved] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
-  const [stagePageMenuOpen, setStagePageMenuOpen] = useState(false);
   const [recentProjects, setRecentProjects] = useState<CauldronRecent[]>([]);
   const [recentProjectsProblem, setRecentProjectsProblem] = useState<
     string | null
@@ -720,10 +720,12 @@ export function App() {
     versionHistoryOpen ||
     projectMenuOpen,
   );
-  // The stage page menu drops over the native preview, so the single preview
-  // hides while it is open. PreviewStage hides (not drops) compare frames
-  // itself, so their page state survives a quick look at the menu.
-  const previewCovered = modalBlockingPreview || stagePageMenuOpen;
+  const overlayOpen = usePreviewOverlayOpen();
+  // Radix portals (Select, DropdownMenu, Popover, Tooltip) drop over the
+  // native preview, so the single preview hides while any portal is open.
+  // PreviewStage hides (not drops) compare frames itself, so their page state
+  // survives a quick look at a menu.
+  const previewCovered = modalBlockingPreview || overlayOpen;
 
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
   useEffect(() => {
@@ -1613,7 +1615,6 @@ export function App() {
                   onViewportChange={setPreviewViewport}
                   compare={compareWidths}
                   modalBlocking={modalBlockingPreview}
-                  onPageMenuOpenChange={setStagePageMenuOpen}
                   onCompareChange={setCompareWidths}
                   onOpenPage={(route) => void openPreviewPage(route)}
                   onNewPage={(page) => void newPage(page)}

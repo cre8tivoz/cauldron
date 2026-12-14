@@ -1,6 +1,7 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { usePreviewOverlay } from './preview-overlay';
 
 function TooltipProvider({
   delayDuration = 250,
@@ -30,9 +31,13 @@ function TooltipTrigger({
 function TooltipContent({
   className,
   sideOffset = 6,
+  hidePreview = true,
   children,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & {
+  hidePreview?: boolean;
+}) {
+  usePreviewOverlay(hidePreview && !props.forceMount);
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
