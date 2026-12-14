@@ -4833,7 +4833,6 @@ test('#136 a redesigned piece next to an older copy brings its own stylesheet', 
     first.split('<style>').length,
     'the second copy adds markup, not another stylesheet',
   );
-  fs.rmSync(dir, { recursive: true, force: true });
   // The older copy's selectors are on the base class, so none of them can
   // match the revised section (review: legacy grid and opacity rules leaked).
   const revised = fs.readFileSync(pageFile, 'utf8');
@@ -4844,6 +4843,7 @@ test('#136 a redesigned piece next to an older copy brings its own stylesheet', 
       /\bcauldron-woven-cloth(?!-r2)\b/,
       'a revised copy never carries the base class',
     );
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {
