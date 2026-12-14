@@ -1,6 +1,7 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { useTrackOverlayOpen } from './preview-overlay';
 
 function TooltipProvider({
   delayDuration = 250,
@@ -16,9 +17,25 @@ function TooltipProvider({
 }
 
 function Tooltip({
+  onOpenChange,
+  hidePreview = true,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+}: React.ComponentProps<typeof TooltipPrimitive.Root> & {
+  hidePreview?: boolean;
+}) {
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+    enabled: hidePreview,
+  });
+  return (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function TooltipTrigger({

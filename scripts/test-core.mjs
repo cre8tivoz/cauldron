@@ -10084,28 +10084,67 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
     'content-field-select',
   ])
     assert.equal(css.includes(gone), false, `${gone} CSS is deleted`);
-  // The page menu drops over the native preview view, which would paint over
-  // it, so opening it must count as a modal blocking the preview.
+  // Radix portals (Select, DropdownMenu, Popover, Tooltip) drop over the
+  // native preview view, which would paint over them, so any open portal
+  // registers with PreviewOverlayProvider to hide the preview.
+  const renderer = fs.readFileSync(
+    path.join(repoRoot, 'src/renderer.tsx'),
+    'utf8',
+  );
+  assert.match(renderer, /<PreviewOverlayProvider>/);
+  for (const uiFile of [
+    'select.tsx',
+    'dropdown-menu.tsx',
+    'popover.tsx',
+    'tooltip.tsx',
+  ]) {
+    const uiSrc = fs.readFileSync(path.join(dir, 'ui', uiFile), 'utf8');
+    assert.match(
+      uiSrc,
+      /useTrackOverlayOpen\(/,
+      `${uiFile} tracks Root/Sub open state with PreviewOverlayProvider`,
+    );
+    assert.doesNotMatch(
+      uiSrc,
+      /usePreviewOverlay\(/,
+      `${uiFile} does not register from always-mounted Content wrappers`,
+    );
+  }
+  // Every @radix-ui/react-* package imported in src/components/ui/ must be
+  // declared directly in package.json (no phantom hoisted dependencies).
+  const pkgDeps = Object.keys(
+    JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+      .dependencies ?? {},
+  );
+  for (const uiFile of fs.readdirSync(path.join(dir, 'ui'))) {
+    if (!uiFile.endsWith('.tsx') && !uiFile.endsWith('.ts')) continue;
+    const uiSrc = fs.readFileSync(path.join(dir, 'ui', uiFile), 'utf8');
+    for (const match of uiSrc.matchAll(/@radix-ui\/react-[a-z0-9-]+/g)) {
+      assert.ok(
+        pkgDeps.includes(match[0]),
+        `${uiFile} imports ${match[0]} which must be declared in package.json`,
+      );
+    }
+  }
   const stage = fs.readFileSync(path.join(dir, 'PreviewStage.tsx'), 'utf8');
-  assert.match(stage, /onOpenChange=\{pageMenuChange\}/);
-  assert.match(stage, /onPageMenuOpenChange\?\.\(open\)/);
+  assert.match(stage, /const overlayOpen = usePreviewOverlayOpen\(\);/);
   const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.match(app, /onPageMenuOpenChange=\{setStagePageMenuOpen\}/);
+  assert.match(app, /const overlayOpen = usePreviewOverlayOpen\(\);/);
   assert.match(
     app,
-    /const previewCovered = modalBlockingPreview \|\| stagePageMenuOpen;/,
+    /const previewCovered = modalBlockingPreview \|\| overlayOpen;/,
   );
   assert.match(app, /compareWidths \|\| previewCovered\s*\?/);
-  // Compare views are hidden, never dropped, while the menu is open: dropping
+  // Compare views are hidden, never dropped, while a portal is open: dropping
   // them destroys the views and their page state.
   const blocking = app.slice(
     app.indexOf('const modalBlockingPreview'),
     app.indexOf(');', app.indexOf('const modalBlockingPreview')),
   );
-  assert.doesNotMatch(blocking, /stagePageMenuOpen/);
+  assert.doesNotMatch(blocking, /overlayOpen/);
   assert.match(
     stage,
-    /pageMenuOpen\.current \? \{ \.\.\.frame, hidden: true \}/,
+    /overlayOpenRef\.current \? \{ \.\.\.frame, hidden: true \}/,
   );
   const compareMain = fs.readFileSync(
     path.join(repoRoot, 'src/main/preview-compare.ts'),
@@ -10119,6 +10158,41 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
   // value can never be mistaken for "no option".
   assert.match(content, /value=\{toItem\(option\)\}/);
   assert.match(content, /const value = fromItem\(picked\);/);
+});
+
+await test('#145 overlay lifecycle keeps preview visible when closed, hides while open, and restores on last close', async () => {
+  const { acquireOverlayToken, releaseOverlayToken, resolveOverlayOpen } =
+    await import('../src/preview-overlay-state.ts');
+
+  // Initially closed uncontrolled and controlled overlays must not claim preview coverage.
+  assert.equal(resolveOverlayOpen(undefined, false), false);
+  assert.equal(resolveOverlayOpen(false, true), false);
+  assert.equal(resolveOverlayOpen(true, true, false), false);
+
+  // Opening a single control claims coverage; closing releases it.
+  let active = new Set();
+  const pageMenu = Symbol('page-menu');
+  assert.equal(resolveOverlayOpen(undefined, true), true);
+  active = acquireOverlayToken(active, pageMenu);
+  assert.equal(active.size, 1);
+
+  // Nested or concurrent overlay (e.g. DropdownMenu + Sub or Tooltip) holds
+  // its own token so closing one does not prematurely restore the preview.
+  const subMenu = Symbol('sub-menu');
+  active = acquireOverlayToken(active, subMenu);
+  assert.equal(active.size, 2);
+
+  active = releaseOverlayToken(active, subMenu);
+  assert.equal(active.size, 1);
+
+  // Closing the last overlay restores both single and compare previews.
+  active = releaseOverlayToken(active, pageMenu);
+  assert.equal(active.size, 0);
+
+  // Releasing an already-released token is a safe no-op (e.g. unmount after close).
+  const sameRef = releaseOverlayToken(active, pageMenu);
+  assert.equal(sameRef, active);
+  assert.equal(resolveOverlayOpen(false, false), false);
 });
 
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {

@@ -1,11 +1,24 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { useTrackOverlayOpen } from './preview-overlay';
 
 function Popover({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+  });
+  return (
+    <PopoverPrimitive.Root
+      data-slot="popover"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function PopoverTrigger({
