@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
-import { isBlockedRemoteHostname, isInside } from './files';
+import { isBlockedRemoteHostname, isInside, isPrivateOrLocalIp } from './files';
 
 const MAX_STOCK_PHOTO_BYTES = 25 * 1024 * 1024;
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
@@ -186,12 +188,36 @@ export function saveAssetFile(
   }
 }
 
+type LookupAllFn = (
+  hostname: string,
+  options: { all: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+async function resolvesToPrivateOrLocal(
+  hostname: string,
+  lookupFn: LookupAllFn | null,
+): Promise<boolean> {
+  if (!lookupFn) return false;
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) return isPrivateOrLocalIp(host);
+  try {
+    const records = await lookupFn(host, { all: true });
+    return (
+      records.length === 0 ||
+      records.some((record) => isPrivateOrLocalIp(record.address))
+    );
+  } catch {
+    return true;
+  }
+}
+
 export async function downloadAndSaveStockPhoto(
   root: string,
   params: {
     photoId: string;
     url: string;
     fetchImpl?: typeof fetch;
+    lookupImpl?: LookupAllFn;
     maxBytes?: number;
     timeoutMs?: number;
   },
@@ -210,7 +236,12 @@ export async function downloadAndSaveStockPhoto(
       problem: 'Photo downloads require an https:// address.',
     };
   }
-  if (isBlockedRemoteHostname(parsedUrl.hostname)) {
+  const lookupFn: LookupAllFn | null =
+    params.lookupImpl ?? (params.fetchImpl ? null : dns.lookup);
+  if (
+    isBlockedRemoteHostname(parsedUrl.hostname) ||
+    (await resolvesToPrivateOrLocal(parsedUrl.hostname, lookupFn))
+  ) {
     return {
       ok: false,
       problem:
@@ -255,7 +286,8 @@ export async function downloadAndSaveStockPhoto(
         }
         if (
           nextUrl.protocol !== 'https:' ||
-          isBlockedRemoteHostname(nextUrl.hostname)
+          isBlockedRemoteHostname(nextUrl.hostname) ||
+          (await resolvesToPrivateOrLocal(nextUrl.hostname, lookupFn))
         ) {
           return {
             ok: false,

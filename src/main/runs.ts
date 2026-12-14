@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import electron from 'electron';
-import { hashOf, writeFileAtomic } from './files';
+import { hashOf, isInside, writeFileAtomic } from './files';
 import type { ChangedPage, CssRuleChange, HighlightedPart } from './compare';
 
 /**
@@ -634,6 +634,15 @@ export class Runs {
     const clashes: string[] = [];
     for (const change of run.files) {
       const full = path.join(root, change.file);
+      if (!isInside(root, full)) {
+        return {
+          ok: false,
+          problem:
+            'One or more files in this run resolve outside the open site, so nothing was touched.',
+          clashes: [],
+          uncertain: [],
+        };
+      }
       let hash: string | null = null;
       try {
         hash = hashFileSync(full);
@@ -681,10 +690,28 @@ export class Runs {
 
     for (const change of run.files) {
       const full = path.join(root, change.file);
+      if (!isInside(root, full)) {
+        return {
+          ok: false,
+          problem:
+            'One or more files in this run resolve outside the open site, so nothing was touched.',
+          clashes: [],
+          uncertain: [],
+        };
+      }
       const before = backups.get(change.file) ?? null;
       if (before === null) fs.rmSync(full, { force: true });
       else {
         fs.mkdirSync(path.dirname(full), { recursive: true });
+        if (!isInside(root, full)) {
+          return {
+            ok: false,
+            problem:
+              'One or more files in this run resolve outside the open site, so nothing was touched.',
+            clashes: [],
+            uncertain: [],
+          };
+        }
         writeFileAtomic(full, before);
       }
     }

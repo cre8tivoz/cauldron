@@ -191,7 +191,10 @@ function lineStart(text: string, line: number): number {
  * Astro's column points at the end of the opening tag, so we search back for the tag and
  * confirm its name before trusting it.
  */
+const VALID_TAG_NAME = /^[A-Za-z][A-Za-z0-9:._-]*$/;
+
 export function findTag(text: string, location: Location): Tag | null {
+  if (!VALID_TAG_NAME.test(location.name)) return null;
   const start = lineStart(text, location.line);
   const offset = Math.min(
     start + Math.max(0, location.column - 1),
@@ -648,11 +651,15 @@ export function decodeEntities(value: string): string {
     (whole, body: string) => {
       if (body.startsWith('#x') || body.startsWith('#X')) {
         const code = Number.parseInt(body.slice(2), 16);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : whole;
       }
       if (body.startsWith('#')) {
         const code = Number.parseInt(body.slice(1), 10);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : whole;
       }
       return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
     },

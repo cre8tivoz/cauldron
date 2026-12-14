@@ -62,6 +62,17 @@ export async function directionFromUrl(
   };
   window.webContents.on('will-redirect', guardNavigation);
   window.webContents.on('will-navigate', guardNavigation);
+  const { webRequest } = window.webContents.session;
+  webRequest.onBeforeRequest((details, callback) => {
+    void (async () => {
+      try {
+        await assertPublicAddress(new URL(details.url));
+        callback({ cancel: false });
+      } catch {
+        callback({ cancel: true });
+      }
+    })();
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const deadline = new Promise<never>((_, reject) => {
@@ -140,6 +151,9 @@ export async function directionFromUrl(
     };
   } finally {
     if (timer) clearTimeout(timer);
-    if (!window.isDestroyed()) window.destroy();
+    if (!window.isDestroyed()) {
+      window.webContents.session.webRequest.onBeforeRequest(null);
+      window.destroy();
+    }
   }
 }

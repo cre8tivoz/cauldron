@@ -119,9 +119,9 @@ export class History {
   undo(): { change: Change; diskText: string } | { problem: string } {
     const change = this.changes[this.cursor - 1];
     if (!change) return { problem: 'There is nothing to undo.' };
+    const scope = outOfScope(change);
+    if (scope) return { problem: scope };
     if (change.created) {
-      const scope = outOfScope(change);
-      if (scope) return { problem: scope };
       let disk;
       try {
         disk = readFile(change.file);
@@ -176,9 +176,9 @@ export class History {
   redo(): { change: Change } | { problem: string } {
     const change = this.changes[this.cursor];
     if (!change) return { problem: 'There is nothing to redo.' };
+    const scope = outOfScope(change);
+    if (scope) return { problem: scope };
     if (change.created) {
-      const scope = outOfScope(change);
-      if (scope) return { problem: scope };
       if (fs.existsSync(change.file)) {
         return {
           problem:
