@@ -907,20 +907,21 @@ export function inlineLibraryPiece(pieceId: string): {
     .split('\n')
     .map((line) => (line.trim() === '' ? '' : `  ${line}`))
     .join('\n');
-  // A redesigned starter carries a revision class, and its rules are scoped to
-  // the pair. A page that already holds the older copy keeps that copy's CSS
-  // untouched, and the new copy still gets its own stylesheet, because "already
-  // styled" looks for this revision's marker, not the piece's base class.
+  // A redesigned piece's inline copy carries only its revision class, and its
+  // rules are scoped to that class doubled. The older copy's rules (and an
+  // owner's edits to them) are on the base class, so they can't reach the new
+  // copy, and the new rules can't reach the old one. "Already styled" looks for
+  // this revision's class, so the new copy always brings its own stylesheet.
   const revision = STYLE_REVISION[found.id];
-  const revisionClass = revision ? `cauldron-${found.id}-r${revision}` : null;
-  const doubled = revisionClass
-    ? `.cauldron-${found.id}.${revisionClass}`
-    : `.cauldron-${found.id}.cauldron-${found.id}`;
+  const sectionClass = revision
+    ? `cauldron-${found.id}-r${revision}`
+    : `cauldron-${found.id}`;
+  const doubled = `.${sectionClass}.${sectionClass}`;
   const styleCss = found.styles.split(`.cauldron-${found.id}`).join(doubled);
   return {
     id: found.id,
     name: found.name,
-    sectionHtml: `<section class="cauldron-${found.id}${revisionClass ? ` ${revisionClass}` : ''}">\n${indented}\n</section>`,
+    sectionHtml: `<section class="${sectionClass}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
     // Appended after an older copy's own CSS, so the parts go in :where() to
     // add nothing to specificity: the page's existing rules still win, and the
@@ -930,7 +931,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .join(doubled)
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
-    markerClass: revisionClass ?? `cauldron-${found.id}`,
+    markerClass: sectionClass,
   };
 }
 

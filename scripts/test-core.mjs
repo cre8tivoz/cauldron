@@ -4811,12 +4811,12 @@ test('#136 a redesigned piece next to an older copy brings its own stylesheet', 
   );
   assert.match(
     first,
-    /<section class="cauldron-woven-cloth cauldron-woven-cloth-r2">/,
+    /<section class="cauldron-woven-cloth-r2">/,
     'the new copy carries its revision',
   );
   assert.match(
     first,
-    /\.cauldron-woven-cloth\.cauldron-woven-cloth-r2 \.panel \{/,
+    /\.cauldron-woven-cloth-r2\.cauldron-woven-cloth-r2 \.panel \{/,
     'the new markup arrives with its own panel rules',
   );
   // Inserting the same revision again adds markup, never a second stylesheet.
@@ -4834,6 +4834,16 @@ test('#136 a redesigned piece next to an older copy brings its own stylesheet', 
     'the second copy adds markup, not another stylesheet',
   );
   fs.rmSync(dir, { recursive: true, force: true });
+  // The older copy's selectors are on the base class, so none of them can
+  // match the revised section (review: legacy grid and opacity rules leaked).
+  const revised = fs.readFileSync(pageFile, 'utf8');
+  const newSections = revised.match(/<section class="([^"]*)">/g) ?? [];
+  for (const tag of newSections.filter((t) => t.includes('-r2')))
+    assert.doesNotMatch(
+      tag,
+      /\bcauldron-woven-cloth(?!-r2)\b/,
+      'a revised copy never carries the base class',
+    );
 });
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {
