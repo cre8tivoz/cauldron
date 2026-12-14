@@ -60,7 +60,7 @@ export function VersionDrawer({
           <History size={15} />
         </Button>
       </DialogTrigger>
-      <DialogContent className="version-drawer" side="right">
+      <DialogContent className="gap-3" side="right">
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>
           <DialogDescription>

@@ -1456,8 +1456,8 @@ export function App() {
                   Restore all
                 </Button>
               ) : null}
-              <button
-                className={drafts.length === 1 ? 'button primary' : 'button'}
+              <Button
+                variant={drafts.length === 1 ? 'default' : 'outline'}
                 type="button"
                 onClick={async () => {
                   const [first] = drafts;
@@ -1475,7 +1475,7 @@ export function App() {
                 }}
               >
                 {drafts.length === 1 ? 'Restore' : 'Restore the first one'}
-              </button>
+              </Button>
               <Button
                 variant="outline"
                 type="button"

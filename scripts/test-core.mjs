@@ -10195,6 +10195,37 @@ await test('#145 overlay lifecycle keeps preview visible when closed, hides whil
   assert.equal(resolveOverlayOpen(false, false), false);
 });
 
+test('#145 primary buttons keep Tailwind hover states, drafts Restore uses Button, and TooltipProvider wraps the app root', () => {
+  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
+  assert.doesNotMatch(
+    app,
+    /<button\s+className=\{drafts\.length === 1 \? 'button primary'/,
+    'unsaved-drafts Restore CTA uses the shared Button primitive',
+  );
+  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
+  for (const gone of [
+    '.open-site-btn',
+    '.publish-cta-btn',
+    '.run-checks-btn',
+    '.send-feedback-btn',
+    '.agent-send-btn',
+    '.panel-toggle-btn',
+    '.replace-tag-input',
+    '.version-drawer',
+  ]) {
+    assert.equal(
+      css.includes(gone),
+      false,
+      `${gone} legacy override is removed from src/index.css`,
+    );
+  }
+  const renderer = fs.readFileSync(
+    path.join(repoRoot, 'src/renderer.tsx'),
+    'utf8',
+  );
+  assert.match(renderer, /<TooltipProvider/);
+});
+
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {
   const dir = path.join(repoRoot, 'src/components');
   // The one inline style left is the token swatch's runtime colour

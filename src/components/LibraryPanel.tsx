@@ -311,7 +311,8 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             disabled={!sections.length}
           >
             <SelectTrigger
-              className="replace-tag-input"
+              size="sm"
+              className="w-auto bg-panel-sunken text-xs"
               aria-label="Section to replace"
             >
               <SelectValue

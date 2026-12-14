@@ -11,12 +11,7 @@ import {
   Redo2,
   Undo2,
 } from 'lucide-react';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from './ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { Button } from './ui/button';
 import {
   DropdownMenu,
@@ -199,7 +194,7 @@ export function TopBar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="panel-toggle-btn"
+                className="rounded-none border-r border-border last:border-r-0"
                 type="button"
                 onClick={onToggleAgent}
                 aria-pressed={!agentCollapsed}
@@ -213,7 +208,7 @@ export function TopBar({
               <Button
                 variant="ghost"
                 size="sm"
-                className="panel-toggle-btn"
+                className="rounded-none border-r border-border last:border-r-0"
                 type="button"
                 onClick={onToggleInspector}
                 aria-pressed={!inspectorCollapsed}
@@ -255,40 +250,40 @@ export function TopBar({
         ) : null}
 
         {site ? (
-          <TooltipProvider delayDuration={250}>
-            <div className="button-group" role="group" aria-label="History">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    onClick={onUndo}
-                    disabled={!canUndo}
-                    aria-label="Undo"
-                  >
-                    <Undo2 size={14} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Undo (⌘Z)</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    onClick={onRedo}
-                    disabled={!canRedo}
-                    aria-label="Redo"
-                  >
-                    <Redo2 size={14} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
-              </Tooltip>
-            </div>
-          </TooltipProvider>
+          <div className="button-group" role="group" aria-label="History">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-none border-r border-border last:border-r-0"
+                  type="button"
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  aria-label="Undo"
+                >
+                  <Undo2 size={14} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Undo (⌘Z)</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-none border-r border-border last:border-r-0"
+                  type="button"
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  aria-label="Redo"
+                >
+                  <Redo2 size={14} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Redo (⇧⌘Z)</TooltipContent>
+            </Tooltip>
+          </div>
         ) : null}
 
         {site && view === 'build' ? (
@@ -305,7 +300,7 @@ export function TopBar({
 
         {site ? (
           <Button
-            className="publish-cta-btn"
+            className="publish-cta-btn border border-transparent aria-[current=page]:border-accent-border aria-[current=page]:bg-accent aria-[current=page]:text-accent-strong aria-[current=page]:hover:bg-accent"
             type="button"
             onClick={onPublish}
             aria-current={view === 'publish' ? 'page' : undefined}
@@ -314,12 +309,7 @@ export function TopBar({
             <span>Publish</span>
           </Button>
         ) : (
-          <Button
-            className="open-site-btn"
-            type="button"
-            onClick={onOpen}
-            disabled={busy}
-          >
+          <Button type="button" onClick={onOpen} disabled={busy}>
             <ExternalLink size={13} />
             <span>Open site</span>
           </Button>
