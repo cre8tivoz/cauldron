@@ -6737,6 +6737,38 @@ await (async () => {
       );
     });
 
+    test('#136 no glyph icons or placeholder links left in the catalogue', () => {
+      const glyphs = [
+        '⌕',
+        '⌂',
+        '↑',
+        '↓',
+        '←',
+        '→',
+        '↵',
+        '●',
+        '◐',
+        '✦',
+        '✎',
+        '✉',
+      ];
+      const pieces = [...LIBRARY, ...EXTENDED_LIBRARY];
+      assert.ok(pieces.length >= 25, 'the check covers the catalogue');
+      for (const piece of pieces) {
+        assert.doesNotMatch(
+          piece.markup,
+          /href="#"/,
+          `${piece.id} still links to "#"`,
+        );
+        const found = glyphs.filter((glyph) => piece.markup.includes(glyph));
+        assert.deepEqual(
+          found,
+          [],
+          `${piece.id} still draws ${found.join(' ')} as an icon`,
+        );
+      }
+    });
+
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
       const ids = new Set(EXTENDED_LIBRARY.map((p) => p.id));
       assert.equal(ids.size, EXTENDED_LIBRARY.length, 'piece ids are unique');

@@ -210,27 +210,30 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'A keyboard command menu: type to filter, arrow keys to move, Enter to go, "/" to open it from anywhere.',
     `<div class="cp-panel" data-cp>
   <div class="cp-search">
-    <span class="cp-glass" aria-hidden="true">⌕</span>
+    <span class="cp-glass" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.25"/><path d="m15.4 15.4 4.6 4.6"/></svg></span>
     <input type="search" placeholder="Search pages and actions" aria-label="Search pages and actions" autocomplete="off" spellcheck="false" />
-    <kbd class="cp-hint" hidden>/</kbd>
+    <kbd class="cp-hint" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 4 9 20"/></svg></kbd>
   </div>
   <div class="cp-list" role="listbox" aria-label="Pages and actions">
     <p class="cp-group" role="presentation">Go to</p>
-    <a class="cp-item cp-active" role="option" aria-selected="true" href="/" data-keywords="home start front"><span class="cp-ico" aria-hidden="true">⌂</span>Home</a>
-    <a class="cp-item" role="option" aria-selected="false" href="/work" data-keywords="portfolio projects case studies"><span class="cp-ico" aria-hidden="true">▦</span>Our work</a>
-    <a class="cp-item" role="option" aria-selected="false" href="/services" data-keywords="what we do offer"><span class="cp-ico" aria-hidden="true">✦</span>Services</a>
-    <a class="cp-item" role="option" aria-selected="false" href="/pricing" data-keywords="cost price quote rates"><span class="cp-ico" aria-hidden="true">$</span>Pricing</a>
+    <a class="cp-item cp-active" role="option" aria-selected="true" href="/" data-keywords="home start front"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.6 12 4l8 6.6V20H4z"/></svg></span>Home</a>
+    <a class="cp-item" role="option" aria-selected="false" href="/work" data-keywords="portfolio projects case studies"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="4" y="4" width="6.6" height="6.6" rx="1.4"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.4"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.4"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.4"/></svg></span>Our work</a>
+    <a class="cp-item" role="option" aria-selected="false" href="/services" data-keywords="what we do offer"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.6 13.8 10.2 20.4 12 13.8 13.8 12 20.4 10.2 13.8 3.6 12 10.2 10.2Z"/></svg></span>Services</a>
+    <a class="cp-item" role="option" aria-selected="false" href="/pricing" data-keywords="cost price quote rates"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 11.3V5.6A1.6 1.6 0 0 1 5.6 4h5.7a1.6 1.6 0 0 1 1.13.47l7.1 7.1a1.6 1.6 0 0 1 0 2.26l-5.7 5.7a1.6 1.6 0 0 1-2.26 0l-7.1-7.1A1.6 1.6 0 0 1 4 11.3Z"/><circle cx="8.5" cy="8.5" r="1.35"/></svg></span>Pricing</a>
     <p class="cp-group" role="presentation">Get in touch</p>
-    <a class="cp-item" role="option" aria-selected="false" href="/contact" data-keywords="email phone message enquiry"><span class="cp-ico" aria-hidden="true">✉</span>Contact us</a>
-    <a class="cp-item" role="option" aria-selected="false" href="/contact#book" data-keywords="booking appointment call consult"><span class="cp-ico" aria-hidden="true">◷</span>Book a call</a>
+    <a class="cp-item" role="option" aria-selected="false" href="/contact" data-keywords="email phone message enquiry"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="5.6" width="17" height="12.8" rx="2"/><path d="m4.6 7.2 7.4 5.4 7.4-5.4" stroke-linecap="round"/></svg></span>Contact us</a>
+    <a class="cp-item" role="option" aria-selected="false" href="/contact#book" data-keywords="booking appointment call consult"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.4V12l3 1.9"/></svg></span>Book a call</a>
     <p class="cp-empty" hidden>No matches. Try “pricing” or “contact”.</p>
   </div>
-  <p class="cp-keys" hidden aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> clear</p>
+  <p class="cp-keys" hidden aria-hidden="true"><kbd>Up</kbd><kbd>Down</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> clear</p>
 </div>`,
     `.cauldron-command-palette {
   background: linear-gradient(160deg, var(--cauldron-c-bg), color-mix(in srgb, var(--cauldron-c-bg) 70%, var(--cauldron-c-primary)));
   padding: var(--cauldron-space-6) var(--cauldron-space-6);
   display: grid;
+  /* One definite column, not an auto one: an auto column takes the panel's
+     max-content width and pushes a 375px phone sideways. */
+  grid-template-columns: minmax(0, 100%);
   place-items: center;
 }
 .cauldron-command-palette .cp-panel {
@@ -249,6 +252,19 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   border-bottom: 1px solid var(--cauldron-c-line);
   margin-bottom: 6px;
   color: var(--cauldron-c-muted);
+}
+/* Drawn icons, one weight and one optical size: 1em-scaled SVG, never a font
+   glyph whose fallback is a thin outline on Linux. */
+.cauldron-command-palette .cp-glass svg,
+.cauldron-command-palette .cp-ico svg {
+  width: 1.15em;
+  height: 1.15em;
+  display: block;
+}
+.cauldron-command-palette .cp-glass {
+  display: grid;
+  place-items: center;
+  color: var(--cauldron-c-ink);
 }
 .cauldron-command-palette .cp-search input {
   flex: 1;
@@ -272,7 +288,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
 .cauldron-command-palette kbd {
   font-family: var(--cauldron-font-body);
   font-size: var(--cauldron-size-1);
-  color: var(--cauldron-c-muted);
+  color: var(--cauldron-c-ink);
   border: 1px solid var(--cauldron-c-line);
   border-radius: 6px;
   padding: 2px 7px;
@@ -323,17 +339,30 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
 }
 .cauldron-command-palette .cp-keys {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   margin: 8px 12px 4px;
   font-size: var(--cauldron-size-1);
-  color: var(--cauldron-c-muted);
+  color: var(--cauldron-c-ink);
 }
 .cauldron-command-palette .cp-keys kbd {
   margin-left: 6px;
 }
 .cauldron-command-palette .cp-keys kbd:first-child {
   margin-left: 0;
+}
+/* The "/" key cap is drawn, not typed: a lone slash is a single thin glyph
+   that reads as a smudge at keycap size. */
+.cauldron-command-palette .cp-hint {
+  display: inline-grid;
+  place-items: center;
+  padding: 3px 6px;
+}
+.cauldron-command-palette .cp-hint svg {
+  width: 0.8em;
+  height: 0.8em;
+  display: block;
 }
 .cauldron-command-palette [hidden] {
   display: none !important;
@@ -545,8 +574,8 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     <span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span>
   </div></div>
   <div class="mq-row"><div class="mq-track mq-right">
-    <span class="mq-pill">✦ Identity</span><span class="mq-pill">Web</span><span class="mq-pill">✦ Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill">✦ Packaging</span><span class="mq-pill">Type</span>
-    <span class="mq-pill">✦ Identity</span><span class="mq-pill">Web</span><span class="mq-pill">✦ Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill">✦ Packaging</span><span class="mq-pill">Type</span>
+    <span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span>
+    <span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span>
   </div></div>
 </div>`,
     `.cauldron-marquee-strip {
@@ -590,12 +619,20 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   font-weight: 600;
 }
 .cauldron-marquee-strip .mq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
   font-size: var(--cauldron-size-3);
   font-weight: 700;
   color: var(--cauldron-c-ink);
   background: var(--cauldron-c-surface);
   padding: 10px 20px;
   border-radius: 999px;
+}
+.cauldron-marquee-strip .mq-star svg {
+  width: 0.8em;
+  height: 0.8em;
+  display: block;
 }
 @keyframes mq-left {
   from {
@@ -824,7 +861,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   <span class="sc-tag">Featured</span>
   <h3>Everything in its place.</h3>
   <p>A radial highlight, a fine grain, and a hairline gradient edge.</p>
-  <a class="sc-link" href="#">Learn more →</a>
+  <a class="sc-link" href="/about/">Learn more<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></a>
 </div>`,
     `.cauldron-spotlight-card {
   background: var(--cauldron-c-ink);
@@ -882,10 +919,18 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   margin: 0 0 var(--cauldron-space-5);
 }
 .cauldron-spotlight-card .sc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
   color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   font-weight: 600;
   text-decoration: none;
   font-size: var(--cauldron-size-2);
+}
+.cauldron-spotlight-card .sc-link svg {
+  width: 1em;
+  height: 1em;
+  display: block;
 }`,
   ),
 
@@ -1182,9 +1227,9 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     <a class="cf-card" draggable="false" data-pos="2" href="/work/web"><span>05</span><h4>Web</h4><p>Studio site</p></a>
   </div>
   <div class="cf-controls" hidden>
-    <button type="button" class="cf-prev" aria-label="Previous project">←</button>
+    <button type="button" class="cf-prev" aria-label="Previous project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
     <p class="cf-status" aria-live="polite">3 of 5: Editorial</p>
-    <button type="button" class="cf-next" aria-label="Next project">→</button>
+    <button type="button" class="cf-next" aria-label="Next project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></button>
   </div>
 </div>`,
     `.cauldron-coverflow {
@@ -1300,12 +1345,20 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
 .cauldron-coverflow .cf-controls button {
   width: 44px;
   height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 40%, transparent);
   background: color-mix(in srgb, var(--cauldron-c-surface) 10%, transparent);
   color: var(--cauldron-c-surface);
   font-size: var(--cauldron-size-4);
   cursor: pointer;
+}
+.cauldron-coverflow .cf-controls button svg {
+  width: 1.1em;
+  height: 1.1em;
+  display: block;
 }
 .cauldron-coverflow .cf-controls button:hover {
   background: color-mix(in srgb, var(--cauldron-c-surface) 20%, transparent);
@@ -1561,11 +1614,11 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'A floating glass pill with an active indicator.',
     `<div class="pn-wrap">
   <nav class="pn-pill" aria-label="Primary">
-    <a class="pn-brand" href="#">● Atelier</a>
-    <a class="pn-active" href="#">Work</a>
-    <a href="#">Studio</a>
-    <a href="#">Journal</a>
-    <a class="pn-cta" href="#">Contact</a>
+    <a class="pn-brand" href="/">Atelier</a>
+    <a href="/work/" aria-current="page">Work</a>
+    <a href="/studio/">Studio</a>
+    <a href="/journal/">Journal</a>
+    <a class="pn-cta" href="/contact/">Contact</a>
   </nav>
   <h1 class="pn-head">Quiet work, made with care.</h1>
 </div>`,
@@ -1607,13 +1660,26 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   font-size: var(--cauldron-size-2);
   font-weight: 600;
 }
-.cauldron-pill-nav .pn-pill a.pn-active {
+.cauldron-pill-nav .pn-pill a[aria-current="page"] {
   background: var(--cauldron-c-primary);
   color: var(--on-primary);
 }
+/* The brand mark is drawn, not typed: a bullet character is a font glyph and
+   lands as a thin dot in fallback fonts. */
 .cauldron-pill-nav .pn-pill a.pn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--cauldron-c-ink);
   font-weight: 700;
+}
+.cauldron-pill-nav .pn-pill a.pn-brand::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  flex: none;
 }
 .cauldron-pill-nav .pn-pill a.pn-cta {
   background: var(--cauldron-c-ink);
@@ -1629,7 +1695,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   .cauldron-pill-nav .pn-pill a {
     padding: 9px 14px;
   }
-  .cauldron-pill-nav .pn-pill a:not(.pn-brand):not(.pn-active):not(.pn-cta) {
+  .cauldron-pill-nav .pn-pill a:not(.pn-brand):not([aria-current="page"]):not(.pn-cta) {
     display: none;
   }
 }`,
@@ -1645,8 +1711,8 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   <h2 class="sb-head">Ready when you are.</h2>
   <p class="sb-lede">Two actions, one with a moving specular sheen.</p>
   <div class="sb-row">
-    <a class="c-btn c-btn-primary c-btn-lg sb-btn" href="#"><span>Start a project</span></a>
-    <a class="sb-ghost" href="#">See the work →</a>
+    <a class="c-btn c-btn-primary c-btn-lg sb-btn" href="/contact/"><span>Start a project</span></a>
+    <a class="sb-ghost" href="/work/">See the work<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></a>
   </div>
 </div>`,
     `.cauldron-specular-button {
@@ -1679,10 +1745,18 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   flex-wrap: wrap;
 }
 .cauldron-specular-button .sb-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
   color: var(--cauldron-c-surface);
   text-decoration: none;
   font-weight: 600;
   font-size: var(--cauldron-size-3);
+}
+.cauldron-specular-button .sb-ghost svg {
+  width: 1em;
+  height: 1em;
+  display: block;
 }
 .cauldron-specular-button .sb-btn {
   position: relative;
@@ -1729,7 +1803,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     `<div class="gc-wrap">
   <span class="c-kicker gc-kicker">Limited spots this season</span>
   <h2 class="gc-head">Let's make something good.</h2>
-  <a class="c-btn c-btn-primary c-btn-lg gc-btn" href="#">Book a chat</a>
+  <a class="c-btn c-btn-primary c-btn-lg gc-btn" href="/contact/">Book a chat</a>
   <p class="gc-note">Free 20-minute call. No obligation.</p>
 </div>`,
     `.cauldron-glow-cta {
@@ -1986,7 +2060,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     </div>
     <div class="pt-stub">
       <ul><li>Full design system</li><li>Up to 8 pages</li><li>Handover &amp; support</li></ul>
-      <a class="c-btn c-btn-primary pt-cta" href="#">Choose Studio</a>
+      <a class="c-btn c-btn-primary pt-cta" href="/contact/">Choose Studio</a>
     </div>
   </div>
 </div>`,
