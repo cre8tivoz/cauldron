@@ -305,7 +305,8 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   align-items: center;
   gap: 12px;
   padding: 11px 12px;
-  border-radius: 10px;
+  /* Nested inside the panel's card radius, so square directions stay square. */
+  border-radius: max(0px, calc(var(--cauldron-radius-card, 16px) - 6px));
   color: var(--cauldron-c-ink);
   text-decoration: none;
   font-size: var(--cauldron-size-3);
@@ -320,7 +321,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
 .cauldron-command-palette .cp-ico {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: max(0px, calc(var(--cauldron-radius-card, 16px) - 9px));
   display: grid;
   place-items: center;
   flex: none;
@@ -1938,13 +1939,13 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'A split hero — kicker, display headline and two actions beside a reference photograph.',
     `<div class="eh-split">
   <div class="eh-copy">
-    <span class="c-kicker eh-kicker">Architecture — Fitzroy, Melbourne</span>
-    <h1>Old buildings, given <br />another hundred years.</h1>
-    <p>A four-person practice on Gertrude Street. We repair bluestone and brick, reuse the timber already on site, and add only what the building can carry.</p>
+    <span class="c-kicker eh-kicker">Stone conservation — Fitzroy, Melbourne</span>
+    <h1>Old stone, given <br />another hundred years.</h1>
+    <p>A four-person studio on Gertrude Street. We clean, repair and recarve bluestone, sandstone and granite, by hand, and add only what the building can carry.</p>
     <div class="eh-actions"><a class="c-btn c-btn-primary" href="/work/">See recent work</a><a class="c-btn c-btn-secondary" href="/contact/">Book a site visit</a></div>
-    <p class="eh-note">Last completed: Hartley Street warehouse, Collingwood&nbsp;(2025).</p>
+    <p class="eh-note">Last completed: the bluestone plinth of the Hartley Street warehouse, Collingwood&nbsp;(2025).</p>
   </div>
-  <figure class="eh-figure"><img src="${lookbookImages.pavilion}" width="560" height="700" loading="eager" decoding="async" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" /><figcaption>Madurai, c. 1868 — Cleveland Museum of Art (CC0).</figcaption></figure>
+  <figure class="eh-figure"><img src="${lookbookImages.pavilion}" width="560" height="700" loading="eager" decoding="async" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" /><figcaption>From our reference shelf: carved granite at Madurai, c.&nbsp;1868. Cleveland Museum of Art (CC0).</figcaption></figure>
 </div>`,
     `.cauldron-editorial-hero {
   background: var(--cauldron-c-bg);
@@ -1961,6 +1962,8 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 .cauldron-editorial-hero .eh-kicker {
   --kicker-ink: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   margin-bottom: var(--cauldron-space-4);
+  /* Breaks as two even lines on a phone, never one word on its own. */
+  text-wrap: balance;
 }
 /* 400 is the display face's own weight; the size carries the headline. 1.14
    keeps Anton's caps and descenders apart in Silver Screen, and Instrument
@@ -2016,7 +2019,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   object-position: 50% 72%;
 }
 .cauldron-editorial-hero .eh-figure figcaption {
-  padding: var(--cauldron-space-2) var(--cauldron-space-3) var(--cauldron-space-3);
+  padding: var(--cauldron-space-3);
   font-size: var(--cauldron-size-1);
   line-height: 1.45;
   color: var(--cauldron-c-muted);

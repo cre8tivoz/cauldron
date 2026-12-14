@@ -256,6 +256,7 @@ export const LIBRARY: LibraryPiece[] = [
 @media (min-width: 800px) {
   .cauldron-newsletter-footer .inner {
     grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+    column-gap: var(--cauldron-space-8);
   }
 }
 @media (max-width: 799px) {
@@ -303,7 +304,7 @@ export const LIBRARY: LibraryPiece[] = [
   font-family: var(--cauldron-font-display);
   font-size: clamp(1.75rem, 4vw, var(--cauldron-size-8));
   font-weight: 600;
-  line-height: 1.06;
+  line-height: 1.1;
   letter-spacing: -0.015em;
   margin: 0 0 var(--cauldron-space-4);
   text-wrap: balance;
@@ -494,7 +495,7 @@ export const LIBRARY: LibraryPiece[] = [
   font-family: var(--cauldron-font-display);
   font-size: clamp(2rem, 4.2vw, var(--cauldron-size-8));
   font-weight: 500;
-  line-height: 1.03;
+  line-height: 1.1;
   letter-spacing: -0.015em;
   margin: 0 0 var(--cauldron-space-4);
   text-wrap: balance;
@@ -503,7 +504,7 @@ export const LIBRARY: LibraryPiece[] = [
   font-size: var(--cauldron-size-3);
   line-height: 1.55;
   color: var(--cauldron-c-muted);
-  margin: 0 0 var(--cauldron-space-3);
+  margin: 0 0 var(--cauldron-space-5);
   max-width: 46ch;
   text-wrap: pretty;
 }
@@ -511,7 +512,7 @@ export const LIBRARY: LibraryPiece[] = [
   font-size: var(--cauldron-size-2);
   color: var(--cauldron-c-muted);
   margin: 0 0 var(--cauldron-space-6);
-  padding-top: var(--cauldron-space-3);
+  padding-top: var(--cauldron-space-4);
   border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
 }
 .cauldron-woven-cloth .panel .c-btn {
