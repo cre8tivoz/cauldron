@@ -4740,37 +4740,38 @@ test('inserting a piece next to an older copy adds only the missing shared parts
   fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
   const pageFile = path.join(dir, 'src/pages/index.astro');
-  // An Editorial Hero inserted before the shared parts: its own CSS, no .c-btn.
+  // A Glow CTA inserted before the shared parts: its own CSS, no .c-btn.
+  // (Glow CTA's markup is unchanged since, so this copy counts as styled.)
   const legacy =
-    '---\n---\n<main>\n  <section class="cauldron-editorial-hero"><a class="eh-primary" href="/work/">Work</a></section>\n</main>\n\n<style>\n.cauldron-editorial-hero.cauldron-editorial-hero .eh-primary { padding: 13px 26px; }\n</style>\n';
+    '---\n---\n<main>\n  <section class="cauldron-glow-cta"><a class="gc-primary" href="/contact/">Book</a></section>\n</main>\n\n<style>\n.cauldron-glow-cta.cauldron-glow-cta .gc-primary { padding: 13px 26px; }\n</style>\n';
   fs.writeFileSync(pageFile, legacy);
   const once = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'editorial-hero' },
+    { pieceId: 'glow-cta' },
     hashOf(legacy),
   );
   assert.equal(once.ok, true);
   const first = fs.readFileSync(pageFile, 'utf8');
   assert.ok(
-    first.includes('.eh-primary { padding: 13px 26px; }'),
+    first.includes('.gc-primary { padding: 13px 26px; }'),
     'owner CSS kept',
   );
   assert.equal(
     first.split(
-      '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
+      '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
     ).length - 1,
     1,
     'the shared button rules are added once',
   );
   // The piece's full stylesheet is not appended a second time.
-  assert.equal(first.includes('.eh-figure'), false);
+  assert.equal(first.includes('.gc-wrap'), false);
   const twice = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'editorial-hero' },
+    { pieceId: 'glow-cta' },
     hashOf(first),
   );
   assert.equal(twice.ok, true);
@@ -4778,11 +4779,61 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     fs
       .readFileSync(pageFile, 'utf8')
       .split(
-        '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
+        '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
       ).length - 1,
     1,
     'and never duplicated',
   );
+});
+
+test('#136 a redesigned piece next to an older copy brings its own stylesheet', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-revision-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
+  const pageFile = path.join(dir, 'src/pages/index.astro');
+  // A Woven cloth from before the redesign, with an owner edit in its CSS.
+  const legacy =
+    '---\n---\n<main>\n  <section class="cauldron-woven-cloth"><div class="box"><h2>Old</h2></div></section>\n</main>\n\n<style>\n.cauldron-woven-cloth.cauldron-woven-cloth .box { padding: 31px; }\n</style>\n';
+  fs.writeFileSync(pageFile, legacy);
+  const once = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'woven-cloth' },
+    hashOf(legacy),
+  );
+  assert.equal(once.ok, true);
+  const first = fs.readFileSync(pageFile, 'utf8');
+  assert.ok(
+    first.includes('.box { padding: 31px; }'),
+    'the older copy and its edit stay',
+  );
+  assert.match(
+    first,
+    /<section class="cauldron-woven-cloth cauldron-woven-cloth-r2">/,
+    'the new copy carries its revision',
+  );
+  assert.match(
+    first,
+    /\.cauldron-woven-cloth\.cauldron-woven-cloth-r2 \.panel \{/,
+    'the new markup arrives with its own panel rules',
+  );
+  // Inserting the same revision again adds markup, never a second stylesheet.
+  const twice = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'woven-cloth' },
+    hashOf(first),
+  );
+  assert.equal(twice.ok, true);
+  assert.equal(
+    fs.readFileSync(pageFile, 'utf8').split('<style>').length,
+    first.split('<style>').length,
+    'the second copy adds markup, not another stylesheet',
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {

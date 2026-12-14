@@ -45,6 +45,9 @@ function piece(
   /* Text that reads on the site's own primary: exact when the tokens provide it. */
   --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));  }
 .cauldron-${id}, .cauldron-${id} * { border-radius: var(--cauldron-radius-0); }
+/* Padding and borders sit inside the width, as in the catalogue pieces, so a copy
+   fits on a host page that has no box-sizing reset of its own. */
+.cauldron-${id}, .cauldron-${id} *, .cauldron-${id} *::before, .cauldron-${id} *::after { box-sizing: border-box; }
 .cauldron-${id} p, .cauldron-${id} label, .cauldron-${id} input, .cauldron-${id} button { font-family: var(--cauldron-font-body); }
 .cauldron-${id} input:hover { border-color: var(--cauldron-c-primary); }
 .cauldron-${id} button:disabled, .cauldron-${id} input:disabled { opacity: .45; cursor: not-allowed; }
@@ -871,6 +874,18 @@ export function ensureTokensImport(
   return `---\n${tokensImport}---\n${text}`;
 }
 
+/**
+ * Pieces whose markup changed shape after release. Bump a piece's number when
+ * its markup changes again, so inline copies of each version keep their own CSS.
+ */
+const STYLE_REVISION: Record<string, number> = {
+  'glow-action': 2,
+  'newsletter-footer': 2,
+  'woven-cloth': 2,
+  'dock-nav': 2,
+  'editorial-hero': 2,
+};
+
 export function inlineLibraryPiece(pieceId: string): {
   id: string;
   name: string;
@@ -892,12 +907,20 @@ export function inlineLibraryPiece(pieceId: string): {
     .split('\n')
     .map((line) => (line.trim() === '' ? '' : `  ${line}`))
     .join('\n');
-  const doubled = `.cauldron-${found.id}.cauldron-${found.id}`;
+  // A redesigned starter carries a revision class, and its rules are scoped to
+  // the pair. A page that already holds the older copy keeps that copy's CSS
+  // untouched, and the new copy still gets its own stylesheet, because "already
+  // styled" looks for this revision's marker, not the piece's base class.
+  const revision = STYLE_REVISION[found.id];
+  const revisionClass = revision ? `cauldron-${found.id}-r${revision}` : null;
+  const doubled = revisionClass
+    ? `.cauldron-${found.id}.${revisionClass}`
+    : `.cauldron-${found.id}.cauldron-${found.id}`;
   const styleCss = found.styles.split(`.cauldron-${found.id}`).join(doubled);
   return {
     id: found.id,
     name: found.name,
-    sectionHtml: `<section class="cauldron-${found.id}">\n${indented}\n</section>`,
+    sectionHtml: `<section class="cauldron-${found.id}${revisionClass ? ` ${revisionClass}` : ''}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
     // Appended after an older copy's own CSS, so the parts go in :where() to
     // add nothing to specificity: the page's existing rules still win, and the
@@ -907,7 +930,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .join(doubled)
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
-    markerClass: `cauldron-${found.id}`,
+    markerClass: revisionClass ?? `cauldron-${found.id}`,
   };
 }
 
