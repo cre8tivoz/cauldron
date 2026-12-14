@@ -679,25 +679,35 @@ function escapeTextPreservingOutOfRangeEntities(
   originalInner: string,
   nextValue: string,
 ): string {
-  const outOfRange = new Set<string>();
-  for (const match of originalInner.matchAll(/&#(?:x[0-9a-fA-F]+|[0-9]+);/gi)) {
-    const token = match[0];
-    const body = token.slice(1, -1);
+  const occurrencesByRaw = new Map<string, boolean[]>();
+  let hasRawOutOfRange = false;
+  for (const match of originalInner.matchAll(
+    /&(amp;)?(#(?:x[0-9a-fA-F]+|[0-9]+);)/gi,
+  )) {
+    const amp = match[1];
+    const rest = match[2];
+    const body = rest.slice(0, -1);
     const code =
       body.startsWith('#x') || body.startsWith('#X')
         ? Number.parseInt(body.slice(2), 16)
         : Number.parseInt(body.slice(1), 10);
     if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) {
-      outOfRange.add(token);
+      const raw = `&${rest}`;
+      const isRaw = amp === undefined;
+      if (isRaw) hasRawOutOfRange = true;
+      const list = occurrencesByRaw.get(raw);
+      if (list) list.push(isRaw);
+      else occurrencesByRaw.set(raw, [isRaw]);
     }
   }
   const escaped = escapeText(nextValue);
-  if (outOfRange.size === 0) return escaped;
+  if (!hasRawOutOfRange) return escaped;
   return escaped.replace(
     /&amp;(#(?:x[0-9a-fA-F]+|[0-9]+);)/gi,
     (whole, rest: string) => {
-      const raw = `&${rest}`;
-      return outOfRange.has(raw) ? raw : whole;
+      const queue = occurrencesByRaw.get(`&${rest}`);
+      const wasRaw = queue?.shift();
+      return wasRaw ? `&${rest}` : whole;
     },
   );
 }

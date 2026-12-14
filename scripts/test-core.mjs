@@ -10521,6 +10521,25 @@ await test('#146 findTag rejects invalid tag names and decodeEntities handles ou
   );
   assert.equal(edited.ok, true);
   assert.equal(edited.text, '<p>Hi &#x110000;</p>\n');
+
+  // Occurrence-aware preservation keeps untouched literal &amp;#x110000; escaped
+  const mixedEdited = applyEdit(
+    '<p>Hello &#x110000; &amp;#x110000;</p>\n',
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000; &#x110000;' },
+    { text: 'Hello &#x110000; &#x110000;' },
+  );
+  assert.equal(mixedEdited.ok, true);
+  assert.equal(mixedEdited.text, '<p>Hi &#x110000; &amp;#x110000;</p>\n');
+
+  const reversedEdited = applyEdit(
+    '<p>Hello &amp;#x110000; &#x110000;</p>\n',
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000; &#x110000;' },
+    { text: 'Hello &#x110000; &#x110000;' },
+  );
+  assert.equal(reversedEdited.ok, true);
+  assert.equal(reversedEdited.text, '<p>Hi &amp;#x110000; &#x110000;</p>\n');
 });
 
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {
