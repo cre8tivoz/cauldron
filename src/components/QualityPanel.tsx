@@ -143,7 +143,7 @@ export function QualityPanel({
 
         <div className="quality-header-actions">
           <Button
-            className="run-checks-btn"
+            size="lg"
             type="button"
             onClick={() => void run()}
             disabled={!site || running}
@@ -313,7 +313,6 @@ export function QualityPanel({
 
               <div className="quality-feedback-actions-row">
                 <Button
-                  className="send-feedback-btn"
                   type="button"
                   onClick={() => void sendFeedback()}
                   disabled={agentRunning || !feedback.trim()}
