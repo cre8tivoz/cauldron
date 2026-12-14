@@ -2,12 +2,24 @@ import * as SelectPrimitive from '@radix-ui/react-select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
-import { usePreviewOverlay } from './preview-overlay';
+import { useTrackOverlayOpen } from './preview-overlay';
 
 function Select({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+  });
+  return (
+    <SelectPrimitive.Root
+      data-slot="select"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function SelectGroup({
@@ -54,7 +66,6 @@ function SelectContent({
   position = 'popper',
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
-  usePreviewOverlay();
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content

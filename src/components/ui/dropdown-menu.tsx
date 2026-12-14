@@ -2,12 +2,24 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronRight, Circle } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
-import { usePreviewOverlay } from './preview-overlay';
+import { useTrackOverlayOpen } from './preview-overlay';
 
 function DropdownMenu({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+  });
+  return (
+    <DropdownMenuPrimitive.Root
+      data-slot="dropdown-menu"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function DropdownMenuPortal({
@@ -34,7 +46,6 @@ function DropdownMenuContent({
   sideOffset = 6,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
-  usePreviewOverlay(!props.forceMount);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -189,9 +200,21 @@ function DropdownMenuShortcut({
 }
 
 function DropdownMenuSub({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
-  return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />;
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+  });
+  return (
+    <DropdownMenuPrimitive.Sub
+      data-slot="dropdown-menu-sub"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function DropdownMenuSubTrigger({
@@ -222,7 +245,6 @@ function DropdownMenuSubContent({
   className,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
-  usePreviewOverlay(!props.forceMount);
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"

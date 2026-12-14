@@ -10101,8 +10101,13 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
     const uiSrc = fs.readFileSync(path.join(dir, 'ui', uiFile), 'utf8');
     assert.match(
       uiSrc,
+      /useTrackOverlayOpen\(/,
+      `${uiFile} tracks Root/Sub open state with PreviewOverlayProvider`,
+    );
+    assert.doesNotMatch(
+      uiSrc,
       /usePreviewOverlay\(/,
-      `${uiFile} registers open portals with PreviewOverlayProvider`,
+      `${uiFile} does not register from always-mounted Content wrappers`,
     );
   }
   // Every @radix-ui/react-* package imported in src/components/ui/ must be
@@ -10153,6 +10158,41 @@ test('#120 app chrome uses the shared Select, and the stage page menu hides the 
   // value can never be mistaken for "no option".
   assert.match(content, /value=\{toItem\(option\)\}/);
   assert.match(content, /const value = fromItem\(picked\);/);
+});
+
+await test('#145 overlay lifecycle keeps preview visible when closed, hides while open, and restores on last close', async () => {
+  const { acquireOverlayToken, releaseOverlayToken, resolveOverlayOpen } =
+    await import('../src/preview-overlay-state.ts');
+
+  // Initially closed uncontrolled and controlled overlays must not claim preview coverage.
+  assert.equal(resolveOverlayOpen(undefined, false), false);
+  assert.equal(resolveOverlayOpen(false, true), false);
+  assert.equal(resolveOverlayOpen(true, true, false), false);
+
+  // Opening a single control claims coverage; closing releases it.
+  let active = new Set();
+  const pageMenu = Symbol('page-menu');
+  assert.equal(resolveOverlayOpen(undefined, true), true);
+  active = acquireOverlayToken(active, pageMenu);
+  assert.equal(active.size, 1);
+
+  // Nested or concurrent overlay (e.g. DropdownMenu + Sub or Tooltip) holds
+  // its own token so closing one does not prematurely restore the preview.
+  const subMenu = Symbol('sub-menu');
+  active = acquireOverlayToken(active, subMenu);
+  assert.equal(active.size, 2);
+
+  active = releaseOverlayToken(active, subMenu);
+  assert.equal(active.size, 1);
+
+  // Closing the last overlay restores both single and compare previews.
+  active = releaseOverlayToken(active, pageMenu);
+  assert.equal(active.size, 0);
+
+  // Releasing an already-released token is a safe no-op (e.g. unmount after close).
+  const sameRef = releaseOverlayToken(active, pageMenu);
+  assert.equal(sameRef, active);
+  assert.equal(resolveOverlayOpen(false, false), false);
 });
 
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {

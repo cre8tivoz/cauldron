@@ -7,6 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {
+  acquireOverlayToken,
+  releaseOverlayToken,
+  resolveOverlayOpen,
+} from '../../preview-overlay-state';
 
 type PreviewOverlayContextValue = {
   overlayOpen: boolean;
@@ -22,21 +27,11 @@ export function PreviewOverlayProvider({ children }: { children: ReactNode }) {
   const [activeIds, setActiveIds] = useState<Set<symbol>>(() => new Set());
 
   const acquire = useCallback((id: symbol) => {
-    setActiveIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
+    setActiveIds((prev) => acquireOverlayToken(prev, id));
   }, []);
 
   const release = useCallback((id: symbol) => {
-    setActiveIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    setActiveIds((prev) => releaseOverlayToken(prev, id));
   }, []);
 
   const value = useMemo(
@@ -51,22 +46,43 @@ export function PreviewOverlayProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Whether any Radix portal overlay is currently open above the app chrome. */
+/** Whether any Radix overlay control is currently open above the app chrome. */
 export function usePreviewOverlayOpen(): boolean {
   return useContext(PreviewOverlayContext)?.overlayOpen ?? false;
 }
 
 /**
- * Register a mounted Radix `*Content` portal as covering the native preview.
- * Pass `active = !forceMount` when a primitive supports `forceMount`.
+ * Track a Radix Root/Sub control's actual open state (controlled or
+ * uncontrolled) and register with PreviewOverlayProvider only while open.
+ * Releases automatically on close or unmount.
  */
-export function usePreviewOverlay(active = true): void {
+export function useTrackOverlayOpen({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  enabled = true,
+}: {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  enabled?: boolean;
+}): (nextOpen: boolean) => void {
   const ctx = useContext(PreviewOverlayContext);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const isOpen = resolveOverlayOpen(open, uncontrolledOpen, enabled);
 
   useLayoutEffect(() => {
-    if (!ctx || !active) return;
+    if (!ctx || !isOpen) return;
     const id = Symbol('preview-overlay');
     ctx.acquire(id);
     return () => ctx.release(id);
-  }, [ctx, active]);
+  }, [ctx, isOpen]);
+
+  return useCallback(
+    (nextOpen: boolean) => {
+      if (open === undefined) setUncontrolledOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+    },
+    [open, onOpenChange],
+  );
 }
