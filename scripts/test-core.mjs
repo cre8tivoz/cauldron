@@ -4740,37 +4740,38 @@ test('inserting a piece next to an older copy adds only the missing shared parts
   fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
   const pageFile = path.join(dir, 'src/pages/index.astro');
-  // An Editorial Hero inserted before the shared parts: its own CSS, no .c-btn.
+  // A Glow CTA inserted before the shared parts: its own CSS, no .c-btn.
+  // (Glow CTA's markup is unchanged since, so this copy counts as styled.)
   const legacy =
-    '---\n---\n<main>\n  <section class="cauldron-editorial-hero"><a class="eh-primary" href="/work/">Work</a></section>\n</main>\n\n<style>\n.cauldron-editorial-hero.cauldron-editorial-hero .eh-primary { padding: 13px 26px; }\n</style>\n';
+    '---\n---\n<main>\n  <section class="cauldron-glow-cta"><a class="gc-primary" href="/contact/">Book</a></section>\n</main>\n\n<style>\n.cauldron-glow-cta.cauldron-glow-cta .gc-primary { padding: 13px 26px; }\n</style>\n';
   fs.writeFileSync(pageFile, legacy);
   const once = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'editorial-hero' },
+    { pieceId: 'glow-cta' },
     hashOf(legacy),
   );
   assert.equal(once.ok, true);
   const first = fs.readFileSync(pageFile, 'utf8');
   assert.ok(
-    first.includes('.eh-primary { padding: 13px 26px; }'),
+    first.includes('.gc-primary { padding: 13px 26px; }'),
     'owner CSS kept',
   );
   assert.equal(
     first.split(
-      '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
+      '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
     ).length - 1,
     1,
     'the shared button rules are added once',
   );
   // The piece's full stylesheet is not appended a second time.
-  assert.equal(first.includes('.eh-figure'), false);
+  assert.equal(first.includes('.gc-wrap'), false);
   const twice = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'editorial-hero' },
+    { pieceId: 'glow-cta' },
     hashOf(first),
   );
   assert.equal(twice.ok, true);
@@ -4778,11 +4779,71 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     fs
       .readFileSync(pageFile, 'utf8')
       .split(
-        '.cauldron-editorial-hero.cauldron-editorial-hero :where(.c-btn-primary:hover) {',
+        '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
       ).length - 1,
     1,
     'and never duplicated',
   );
+});
+
+test('#136 a redesigned piece next to an older copy brings its own stylesheet', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-revision-'));
+  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
+  const pageFile = path.join(dir, 'src/pages/index.astro');
+  // A Woven cloth from before the redesign, with an owner edit in its CSS.
+  const legacy =
+    '---\n---\n<main>\n  <section class="cauldron-woven-cloth"><div class="box"><h2>Old</h2></div></section>\n</main>\n\n<style>\n.cauldron-woven-cloth.cauldron-woven-cloth .box { padding: 31px; }\n</style>\n';
+  fs.writeFileSync(pageFile, legacy);
+  const once = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'woven-cloth' },
+    hashOf(legacy),
+  );
+  assert.equal(once.ok, true);
+  const first = fs.readFileSync(pageFile, 'utf8');
+  assert.ok(
+    first.includes('.box { padding: 31px; }'),
+    'the older copy and its edit stay',
+  );
+  assert.match(
+    first,
+    /<section class="cauldron-woven-cloth-r2">/,
+    'the new copy carries its revision',
+  );
+  assert.match(
+    first,
+    /\.cauldron-woven-cloth-r2\.cauldron-woven-cloth-r2 \.panel \{/,
+    'the new markup arrives with its own panel rules',
+  );
+  // Inserting the same revision again adds markup, never a second stylesheet.
+  const twice = insertPageSection(
+    dir,
+    '/',
+    0,
+    { pieceId: 'woven-cloth' },
+    hashOf(first),
+  );
+  assert.equal(twice.ok, true);
+  assert.equal(
+    fs.readFileSync(pageFile, 'utf8').split('<style>').length,
+    first.split('<style>').length,
+    'the second copy adds markup, not another stylesheet',
+  );
+  // The older copy's selectors are on the base class, so none of them can
+  // match the revised section (review: legacy grid and opacity rules leaked).
+  const revised = fs.readFileSync(pageFile, 'utf8');
+  const newSections = revised.match(/<section class="([^"]*)">/g) ?? [];
+  for (const tag of newSections.filter((t) => t.includes('-r2')))
+    assert.doesNotMatch(
+      tag,
+      /\bcauldron-woven-cloth(?!-r2)\b/,
+      'a revised copy never carries the base class',
+    );
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {
@@ -6434,6 +6495,79 @@ await (async () => {
           );
     });
 
+    test('#136 starters read as sections: heading, labelled field beside its button', () => {
+      const byId = Object.fromEntries(LIBRARY.map((p) => [p.id, p]));
+      const glow = byId['glow-action'];
+      assert.match(
+        glow.markup,
+        /<h2>[^<]+<\/h2>/,
+        'the button has a reason above it',
+      );
+      assert.match(
+        glow.markup,
+        /class="c-btn c-btn-primary[^"]*"/,
+        'the glowing action is still the shared primary',
+      );
+      assert.match(
+        glow.markup,
+        /class="c-kicker"/,
+        'a kicker places the section',
+      );
+      assert.doesNotMatch(glow.markup, /href="#"/, 'no dead links');
+
+      const news = byId['newsletter-footer'];
+      assert.match(
+        news.markup,
+        /<label for=\{emailId\}>Email address<\/label>/,
+        'a visible label names the field',
+      );
+      assert.match(
+        news.markup,
+        /<input id=\{emailId\}[^>]*type="email"[^>]*autocomplete="email"/,
+        'an email field with autofill, carrying the id the label points at',
+      );
+      assert.match(
+        news.markup,
+        /<button type="submit" class="c-btn c-btn-primary">/,
+        'a submit button beside the field',
+      );
+      assert.match(
+        news.markup,
+        /<form[^>]*action="\/newsletter\/"[^>]*method="post"/,
+        'a real form that posts with JavaScript off',
+      );
+      assert.match(
+        news.styles,
+        /\.row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/,
+        'field and button sit side by side on desktop',
+      );
+      assert.match(
+        news.styles,
+        /@media \(max-width: 799px\) \{\s*\.cauldron-newsletter-footer \.row \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+        'and stack on a phone',
+      );
+      assert.match(
+        news.styles,
+        /border: 1px solid color-mix\(in srgb, var\(--cauldron-c-ink\) 62%, transparent\)/,
+        'the field has a border that clears 3:1',
+      );
+      assert.doesNotMatch(news.markup, /href="#"/, 'no dead links');
+
+      const woven = byId['woven-cloth'];
+      assert.match(woven.markup, /<h2>[^<]+<\/h2>/, 'a section-scale heading');
+      assert.match(
+        woven.styles,
+        /\.panel \{[^}]*background: var\(--cauldron-c-surface\)/,
+        'the copy sits on solid paper over the threads',
+      );
+      assert.match(
+        woven.styles,
+        /border-radius: var\(--cauldron-radius-card/,
+        'the panel takes the direction card shape',
+      );
+      assert.doesNotMatch(woven.markup, /href="#"/, 'no dead links');
+    });
+
     test("cards, panels and media take the direction's card radius", () => {
       const css = EXTENDED_LIBRARY.map((p) => p.styles).join('\n');
       for (const sel of [
@@ -6443,7 +6577,7 @@ await (async () => {
         '.hc-card',
         '.mg-item',
         '.cf-card',
-        '.dk-window',
+        '.dk-dock',
         '.st-band',
         '.eh-figure',
         '.pt-ticket',
@@ -6595,6 +6729,105 @@ await (async () => {
       );
       assert.match(piece.styles, /\.pl-title a:focus-visible \{/);
       assert.match(piece.styles, /prefers-reduced-motion: reduce/);
+    });
+
+    test('#136 dock nav and editorial hero: labelled real links, no glyph icons', () => {
+      const dock = EXTENDED_LIBRARY.find((p) => p.id === 'dock-nav');
+      const hero = EXTENDED_LIBRARY.find((p) => p.id === 'editorial-hero');
+      assert.ok(dock && hero, 'both pieces exist');
+      assert.equal(dock.category, 'Navigation');
+      assert.equal(hero.category, 'Sections');
+      assert.equal(dock.needsScript, false, 'the dock stays CSS-only');
+
+      // Dock: a named nav landmark of real destinations, each with visible text.
+      assert.match(dock.markup, /<nav[^>]*aria-label="[^"]+"/);
+      const dockLinks = [
+        ...dock.markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g),
+      ];
+      assert.ok(dockLinks.length >= 4, 'at least four destinations');
+      for (const [, attrs, inner] of dockLinks) {
+        assert.doesNotMatch(
+          attrs,
+          /aria-label=/,
+          'the name is visible text, not only aria-label',
+        );
+        const visible = inner
+          .replace(/<svg[\s\S]*?<\/svg>/g, '')
+          .replace(/<[^>]+>/g, '')
+          .trim();
+        assert.ok(visible.length >= 3, `a visible label: ${visible || 'none'}`);
+        assert.match(attrs, /href="\/[A-Za-z0-9/-]*"/, 'a real relative href');
+      }
+      assert.equal(
+        dock.markup.match(/aria-current="page"/g).length,
+        1,
+        'one current page',
+      );
+      assert.equal(
+        dock.markup.match(/<svg[^>]*aria-hidden="true"/g).length,
+        dockLinks.length,
+        'every icon is decoration over a visible label',
+      );
+      assert.doesNotMatch(dock.markup, /href="#"/, 'no dead links');
+      for (const glyph of ['⌂', '◐', '✦', '✎', '✉'])
+        assert.equal(
+          dock.markup.includes(glyph),
+          false,
+          `the ${glyph} glyph is not an icon`,
+        );
+
+      // Hero: specific copy, the shared parts, a described and untinted photograph.
+      assert.doesNotMatch(hero.markup, /href="#"/, 'no dead links');
+      assert.equal(
+        hero.markup.includes('permanent integrity'),
+        false,
+        'the template line is gone',
+      );
+      assert.match(hero.markup, /class="c-kicker /);
+      assert.match(hero.markup, /class="c-btn c-btn-primary"/);
+      assert.match(hero.markup, /class="c-btn c-btn-secondary"/);
+      const img = /<img\b[^>]*>/.exec(hero.markup)?.[0] ?? '';
+      assert.match(img, /alt="[^"]{20,}"/, 'the photograph is described');
+      assert.match(img, /width="\d+" height="\d+"/, 'the crop cannot shift');
+      assert.doesNotMatch(hero.styles, /\bfilter:/, 'the photo is not tinted');
+      const h1 = /\.eh-copy h1 \{([\s\S]*?)\}/.exec(hero.styles)?.[1] ?? '';
+      const leading = Number(/line-height:\s*([\d.]+);/.exec(h1)?.[1]);
+      assert.ok(
+        leading >= 1.05,
+        `display leading is ${leading}, not under 1.05`,
+      );
+    });
+
+    test('#136 no glyph icons or placeholder links left in the catalogue', () => {
+      const glyphs = [
+        '⌕',
+        '⌂',
+        '↑',
+        '↓',
+        '←',
+        '→',
+        '↵',
+        '●',
+        '◐',
+        '✦',
+        '✎',
+        '✉',
+      ];
+      const pieces = [...LIBRARY, ...EXTENDED_LIBRARY];
+      assert.ok(pieces.length >= 25, 'the check covers the catalogue');
+      for (const piece of pieces) {
+        assert.doesNotMatch(
+          piece.markup,
+          /href="#"/,
+          `${piece.id} still links to "#"`,
+        );
+        const found = glyphs.filter((glyph) => piece.markup.includes(glyph));
+        assert.deepEqual(
+          found,
+          [],
+          `${piece.id} still draws ${found.join(' ')} as an icon`,
+        );
+      }
     });
 
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {

@@ -45,6 +45,9 @@ function piece(
   /* Text that reads on the site's own primary: exact when the tokens provide it. */
   --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));  }
 .cauldron-${id}, .cauldron-${id} * { border-radius: var(--cauldron-radius-0); }
+/* Padding and borders sit inside the width, as in the catalogue pieces, so a copy
+   fits on a host page that has no box-sizing reset of its own. */
+.cauldron-${id}, .cauldron-${id} *, .cauldron-${id} *::before, .cauldron-${id} *::after { box-sizing: border-box; }
 .cauldron-${id} p, .cauldron-${id} label, .cauldron-${id} input, .cauldron-${id} button { font-family: var(--cauldron-font-body); }
 .cauldron-${id} input:hover { border-color: var(--cauldron-c-primary); }
 .cauldron-${id} button:disabled, .cauldron-${id} input:disabled { opacity: .45; cursor: not-allowed; }
@@ -157,76 +160,115 @@ export const LIBRARY: LibraryPiece[] = [
     'newsletter-footer',
     'Newsletter footer',
     'Sections',
-    'A quiet closing block with one field, one button and a line of reassurance.',
+    'A closing block with a labelled email field beside its button and a line of reassurance.',
     `<div class="inner">
-  <div>
-    <h2>One good letter, now and then.</h2>
-    <p>Nothing else. No noise, no weekly nagging.</p>
+  <div class="copy">
+    <h2>A short letter from the studio, once a month.</h2>
+    <p>What we are building, what broke, and one thing worth a look. Written on the last Friday, sent the next morning.</p>
   </div>
-  <form class="form" action="/" method="post">
+  <form class="form" action="/newsletter/" method="post">
     <label for={emailId}>Email address</label>
     <div class="row">
       <input id={emailId} name="email" type="email" autocomplete="email" required />
-      <button type="submit" class="c-btn c-btn-primary">Join</button>
+      <button type="submit" class="c-btn c-btn-primary">Subscribe</button>
     </div>
+    <p class="fine">One email a month. Unsubscribe in a click.</p>
   </form>
 </div>`,
     `.cauldron-newsletter-footer {
   background: var(--cauldron-c-surface);
   color: var(--cauldron-c-ink);
   border-top: 1px solid var(--cauldron-c-line);
-  padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
 }
 .cauldron-newsletter-footer .inner {
-  max-width: 72ch;
+  width: 100%;
+  max-width: 66rem;
   margin-inline: auto;
   display: grid;
-  gap: var(--cauldron-space-4);
+  gap: var(--cauldron-space-7);
+  align-items: start;
 }
 .cauldron-newsletter-footer h2 {
   font-family: var(--cauldron-font-display);
-  font-size: var(--cauldron-size-5);
-  margin: 0 0 var(--cauldron-space-2);
+  font-size: clamp(1.5rem, 2.6vw, var(--cauldron-size-6));
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--cauldron-space-3);
+  max-width: 24ch;
+  text-wrap: balance;
 }
-.cauldron-newsletter-footer p {
+.cauldron-newsletter-footer .copy p {
   font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
   color: var(--cauldron-c-muted);
   margin: 0;
+  max-width: 48ch;
 }
+/* The label is a real control label, not a caption: readable size, ink, and
+   the only thing between the heading block and the field. */
 .cauldron-newsletter-footer label {
   display: block;
-  font-size: var(--cauldron-size-1);
-  color: var(--cauldron-c-muted);
-  margin-bottom: var(--cauldron-space-2);
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  color: var(--cauldron-c-ink);
+  margin-bottom: var(--cauldron-space-3);
 }
 .cauldron-newsletter-footer .row {
-  display: flex;
-  gap: var(--cauldron-space-2);
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: var(--cauldron-space-4);
 }
 .cauldron-newsletter-footer input {
-  flex: 1 1 16rem;
   min-width: 0;
   font: inherit;
   color: var(--cauldron-c-ink);
+  /* The field has to read as a field on a white surface: its own tinted
+     ground plus a border mixed from the ink, not the pale hairline token. */
   background: var(--cauldron-c-bg);
-  border: 1px solid var(--cauldron-c-line);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 62%, transparent);
   border-radius: var(--cauldron-radius-control, var(--cauldron-radius-1));
-  min-height: 44px;
-  padding: var(--cauldron-space-2) var(--cauldron-space-3);
+  min-height: 48px;
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+}
+.cauldron-newsletter-footer input:hover {
+  border-color: var(--cauldron-c-ink);
 }
 .cauldron-newsletter-footer input:focus-visible {
-  outline: 2px solid var(--cauldron-c-primary);
-  outline-offset: 1px;
-}
-.cauldron-newsletter-footer button:focus-visible {
-  outline: 2px solid var(--cauldron-c-ink);
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   outline-offset: 2px;
 }
-@media (min-width: 720px) {
+.cauldron-newsletter-footer .form .c-btn {
+  /* Only the fill moves on hover; the label colour never transitions, so it is
+     always painted at full contrast. */
+  transition-property: background-color, border-color;
+}
+.cauldron-newsletter-footer .form .c-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-newsletter-footer .fine {
+  font-size: var(--cauldron-size-2);
+  line-height: 1.45;
+  color: var(--cauldron-c-muted);
+  margin: var(--cauldron-space-3) 0 0;
+  max-width: 42ch;
+}
+@media (min-width: 800px) {
   .cauldron-newsletter-footer .inner {
-    grid-template-columns: 1fr auto;
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+    column-gap: var(--cauldron-space-8);
+  }
+}
+@media (max-width: 799px) {
+  .cauldron-newsletter-footer .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cauldron-space-4);
+  }
+  .cauldron-newsletter-footer .row .c-btn {
+    width: 100%;
   }
 }`,
   ),
@@ -235,30 +277,69 @@ export const LIBRARY: LibraryPiece[] = [
     'glow-action',
     'Soft-light button',
     'Buttons',
-    'One button with a soft light behind it, for the single most important action on a page.',
-    `<div class="stage">
-  <a class="c-btn c-btn-primary c-btn-lg glow" href="/contact/">Book a chat</a>
+    'A closing call to action: a short reason to book, with one soft-lit button as the decision.',
+    `<div class="wrap">
+  <p class="c-kicker">March intake</p>
+  <h2>Three days a week, kept clear for new work.</h2>
+  <p class="note">Forty-five minutes with the two of us, a look at what you are making, and a straight answer on timing.</p>
+  <div class="stage">
+    <a class="c-btn c-btn-primary c-btn-lg glow" href="/contact/">Book a studio chat</a>
+  </div>
+  <p class="alt"><a href="/work/">Or see what we built last year</a></p>
 </div>`,
     `.cauldron-glow-action {
   background: var(--cauldron-c-bg);
-  padding: var(--cauldron-space-6) var(--cauldron-space-5);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
   display: grid;
   place-items: center;
+  text-align: center;
+}
+.cauldron-glow-action .wrap {
+  width: 100%;
+  max-width: 38rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cauldron-glow-action h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 4vw, var(--cauldron-size-8));
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--cauldron-space-4);
+  text-wrap: balance;
+}
+.cauldron-glow-action .note {
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-7);
+  max-width: 46ch;
 }
 .cauldron-glow-action .stage {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  margin-bottom: var(--cauldron-space-6);
 }
 .cauldron-glow-action .stage::before {
   content: '';
   position: absolute;
-  inset: -14% -8%;
+  /* The halo follows the button's own box, so it stays even on every side and
+     reads as light under the control rather than a smudge beside it. */
+  inset: -8px;
   background: var(--cauldron-c-primary);
-  filter: blur(28px);
-  opacity: 0.35;
+  filter: blur(20px);
+  opacity: 0.45;
   /* Light is soft whatever the button's shape: the glow stays a rounded blob. */
   border-radius: var(--cauldron-radius-4);
+  transition: opacity var(--cauldron-motion-quick) var(--cauldron-motion-easing);
   z-index: 0;
+}
+.cauldron-glow-action .stage:hover::before {
+  opacity: 0.58;
 }
 .cauldron-glow-action .glow {
   position: relative;
@@ -272,12 +353,35 @@ export const LIBRARY: LibraryPiece[] = [
   box-shadow: 0 6px 20px color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
 }
 .cauldron-glow-action .glow:focus-visible {
-  outline: 2px solid var(--cauldron-c-ink);
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-glow-action .alt {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-glow-action .alt a {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--cauldron-c-ink) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.cauldron-glow-action .alt a:hover {
+  text-decoration-color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  text-decoration-thickness: 2px;
+}
+.cauldron-glow-action .alt a:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-glow-action .glow {
+  .cauldron-glow-action .glow,
+  .cauldron-glow-action .stage::before {
     transition: none;
+  }
+  .cauldron-glow-action .glow:hover {
+    transform: none;
   }
 }`,
   ),
@@ -336,44 +440,102 @@ export const LIBRARY: LibraryPiece[] = [
     'woven-cloth',
     'Woven cloth background',
     'Backgrounds',
-    'A woven texture behind a quiet message, drawn with gradients instead of images or shaders.',
+    'A woven cloth texture, drawn with gradients, carrying a heading on a solid paper panel.',
     `<div class="cloth">
-  <p>Woven from paper and thread.</p>
+  <div class="panel">
+    <p class="c-kicker">Gertrude Street, Fitzroy</p>
+    <h2>Linen by the metre, cut while you wait.</h2>
+    <p class="note">Bolt ends and offcuts from the mill in Brunswick, dyed in small batches.</p>
+    <p class="hours">Thursday to Sunday, nine till four</p>
+    <a class="c-btn c-btn-primary c-btn-lg" href="/visit/">Plan your visit</a>
+  </div>
 </div>`,
     `.cauldron-woven-cloth {
-  padding: var(--cauldron-space-8) var(--cauldron-space-5);
-  background: var(--cauldron-c-bg);
-}
-.cauldron-woven-cloth .cloth {
-  min-height: 320px;
-  display: grid;
-  place-items: center;
-  color: var(--cauldron-c-ink);
-  border: 1px solid var(--cauldron-c-line);
-  border-radius: var(--cauldron-radius-2);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  background-color: var(--cauldron-c-bg);
+  /* Twill at ±45°: the two thread directions cross into a visible weave, mixed
+     from the ink so the cloth turns light-on-dark or dark-on-light with the
+     direction. Nine-pixel spacing keeps the lines from moiring on screen. */
   background-image:
     repeating-linear-gradient(
       45deg,
-      color-mix(in srgb, var(--cauldron-c-ink) 6%, transparent) 0 1px,
-      transparent 1px 7px
+      color-mix(in srgb, var(--cauldron-c-ink) 13%, transparent) 0 1px,
+      transparent 1px 9px
     ),
     repeating-linear-gradient(
       -45deg,
-      color-mix(in srgb, var(--cauldron-c-ink) 4%, transparent) 0 1px,
-      transparent 1px 7px
+      color-mix(in srgb, var(--cauldron-c-ink) 9%, transparent) 0 1px,
+      transparent 1px 9px
     ),
-    radial-gradient(
-      120% 90% at 20% 0%,
-      color-mix(in srgb, var(--cauldron-c-surface) 70%, transparent),
-      transparent 60%
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--cauldron-c-ink) 4%, transparent) 0 1px,
+      transparent 1px 23px
     );
 }
-.cauldron-woven-cloth p {
+.cauldron-woven-cloth .cloth {
+  width: 100%;
+  max-width: 62rem;
+  margin-inline: auto;
+  min-height: 360px;
+  display: grid;
+  place-items: center;
+}
+/* The copy sits on solid paper, not on the threads: the weave is the field,
+   the panel is where the reading happens. One surface, no card inside a card. */
+.cauldron-woven-cloth .panel {
+  width: 100%;
+  max-width: 32rem;
+  /* One paper surface, taken straight from the direction's surface token: white
+     paper on a warm cloth, a lifted near-black on a dark one. */
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 30%, transparent);
+  border-radius: var(--cauldron-radius-card, var(--cauldron-radius-2));
+  padding: var(--cauldron-space-7);
+}
+.cauldron-woven-cloth h2 {
   font-family: var(--cauldron-font-display);
-  font-size: var(--cauldron-size-4);
-  letter-spacing: 0.02em;
-  margin: 0;
-  opacity: 0.9;
+  font-size: clamp(2rem, 4.2vw, var(--cauldron-size-8));
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--cauldron-space-4);
+  text-wrap: balance;
+}
+.cauldron-woven-cloth .note {
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-5);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+.cauldron-woven-cloth .hours {
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-6);
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-woven-cloth .panel .c-btn {
+  /* Only the fill moves on hover; the label colour never transitions. */
+  transition-property: background-color, border-color;
+}
+.cauldron-woven-cloth .panel .c-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .cauldron-woven-cloth {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-woven-cloth .cloth {
+    min-height: 0;
+  }
+  .cauldron-woven-cloth .panel {
+    padding: var(--cauldron-space-6);
+  }
 }`,
   ),
 ];
@@ -712,6 +874,18 @@ export function ensureTokensImport(
   return `---\n${tokensImport}---\n${text}`;
 }
 
+/**
+ * Pieces whose markup changed shape after release. Bump a piece's number when
+ * its markup changes again, so inline copies of each version keep their own CSS.
+ */
+const STYLE_REVISION: Record<string, number> = {
+  'glow-action': 2,
+  'newsletter-footer': 2,
+  'woven-cloth': 2,
+  'dock-nav': 2,
+  'editorial-hero': 2,
+};
+
 export function inlineLibraryPiece(pieceId: string): {
   id: string;
   name: string;
@@ -733,12 +907,21 @@ export function inlineLibraryPiece(pieceId: string): {
     .split('\n')
     .map((line) => (line.trim() === '' ? '' : `  ${line}`))
     .join('\n');
-  const doubled = `.cauldron-${found.id}.cauldron-${found.id}`;
+  // A redesigned piece's inline copy carries only its revision class, and its
+  // rules are scoped to that class doubled. The older copy's rules (and an
+  // owner's edits to them) are on the base class, so they can't reach the new
+  // copy, and the new rules can't reach the old one. "Already styled" looks for
+  // this revision's class, so the new copy always brings its own stylesheet.
+  const revision = STYLE_REVISION[found.id];
+  const sectionClass = revision
+    ? `cauldron-${found.id}-r${revision}`
+    : `cauldron-${found.id}`;
+  const doubled = `.${sectionClass}.${sectionClass}`;
   const styleCss = found.styles.split(`.cauldron-${found.id}`).join(doubled);
   return {
     id: found.id,
     name: found.name,
-    sectionHtml: `<section class="cauldron-${found.id}">\n${indented}\n</section>`,
+    sectionHtml: `<section class="${sectionClass}">\n${indented}\n</section>`,
     styleCss: styleCss.trim(),
     // Appended after an older copy's own CSS, so the parts go in :where() to
     // add nothing to specificity: the page's existing rules still win, and the
@@ -748,7 +931,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .join(doubled)
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
-    markerClass: `cauldron-${found.id}`,
+    markerClass: sectionClass,
   };
 }
 

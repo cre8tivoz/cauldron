@@ -13,21 +13,21 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | **Aurora Field**                     | Backgrounds  | A dark field with drifting aurora light and a headline over it                                                     | —      |
 | **Dot Matrix**                       | Backgrounds  | A fading dot grid with a warm glow and a centred statement                                                         | —      |
 | **Grain Gradient**                   | Backgrounds  | A rich gradient wash with a fine film-grain texture                                                                | —      |
-| **Woven cloth background** _starter_ | Backgrounds  | A woven texture behind a quiet message, drawn with gradients instead of images or shaders                          | —      |
+| **Woven cloth background** _starter_ | Backgrounds  | A woven texture across the whole section, with the message on one solid card so it always reads                    | —      |
 | **Spotlight Card**                   | Cards        | A card lit by a soft spotlight, with grain and a gradient border                                                   | —      |
 | **Bento Grid**                       | Cards        | A bento of mixed-size cells — a stat, a quote, a glow, a list                                                      | —      |
 | **Holo Card**                        | Cards        | An iridescent holographic card with a moving sheen                                                                 | —      |
 | **Masonry Gallery**                  | Galleries    | Staggered columns of real prints with captions                                                                     | —      |
 | **Coverflow**                        | Galleries    | A 3D carousel with perspective tilt and a floor reflection: arrows, swipe or click a side card to bring it forward | yes    |
 | **Command Palette**                  | Navigation   | A keyboard command menu: type to filter, arrow keys to move, Enter to go, "/" to open it from anywhere             | yes    |
-| **Dock Navigation**                  | Navigation   | A macOS-style dock of icon tiles on a glass shelf                                                                  | —      |
+| **Dock Navigation**                  | Navigation   | A row of labelled destinations with drawn icons on a shelf, the current page marked                                | —      |
 | **Pill Navigation**                  | Navigation   | A floating glass pill with an active indicator                                                                     | —      |
 | **Specular Button**                  | Buttons      | A button with a gradient edge and a specular shine sweep                                                           | —      |
 | **Glow Call to Action**              | Buttons      | A pulsing glow around a single decisive button                                                                     | —      |
-| **Soft-light button** _starter_      | Buttons      | One button with a soft light behind it, for the single most important action on a page                             | —      |
+| **Soft-light button** _starter_      | Buttons      | A short call to action: a label, a heading, one line and one button with a soft light behind it                    | —      |
 | **Process Stepper**                  | Sections     | A numbered process with a live progress track and a highlighted current step                                       | —      |
 | **Stat Band**                        | Sections     | Oversized figures in a glowing band with hairline dividers and trend chips                                         | —      |
-| **Editorial Hero**                   | Sections     | A split hero — kicker, serif headline and actions beside a real photograph                                         | —      |
+| **Editorial Hero**                   | Sections     | A split hero: kicker, display headline, two actions and a short proof line beside a real photograph                | —      |
 | **Pricing Ticket**                   | Sections     | A perforated ticket-stub price card, not a generic box                                                             | —      |
 | **Pull Quote**                       | Sections     | One sentence from a client in large type, with their name and role under a hairline rule                           | —      |
 | **FAQ List**                         | Sections     | Questions that open in place with native disclosure, a drawn plus that turns to a minus                            | —      |
@@ -36,7 +36,7 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | **Location & Opening Hours**         | Sections     | A real address with phone, email and a map link, beside the week of hours marked up as times                       | —      |
 | **Post List**                        | Sections     | A dated journal index: kicker, linked title and summary per article; the whole row clicks through one link         | —      |
 | **Editorial intro** _starter_        | Sections     | A calm opening: small label, large display heading, one short paragraph and a quiet action                         | —      |
-| **Newsletter footer** _starter_      | Sections     | A quiet closing block with one field, one button and a line of reassurance                                         | —      |
+| **Newsletter footer** _starter_      | Sections     | A closing band: a heading and a line of copy beside a labelled email field with its button                         | —      |
 
 ## Where the gaps are
 
