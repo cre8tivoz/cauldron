@@ -193,20 +193,46 @@ type LookupAllFn = (
   options: { all: true },
 ) => Promise<Array<{ address: string; family: number }>>;
 
+function createAbortError(): Error {
+  const err = new Error('Photo download timed out.');
+  err.name = 'AbortError';
+  return err;
+}
+
+async function lookupWithAbort(
+  host: string,
+  lookupFn: LookupAllFn,
+  signal: AbortSignal,
+): Promise<Array<{ address: string; family: number }>> {
+  if (signal.aborted) throw createAbortError();
+  let onAbort: (() => void) | undefined;
+  const abortPromise = new Promise<never>((_, reject) => {
+    onAbort = () => reject(createAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([lookupFn(host, { all: true }), abortPromise]);
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
 async function resolvesToPrivateOrLocal(
   hostname: string,
   lookupFn: LookupAllFn | null,
+  signal: AbortSignal,
 ): Promise<boolean> {
   if (!lookupFn) return false;
   const host = hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host)) return isPrivateOrLocalIp(host);
   try {
-    const records = await lookupFn(host, { all: true });
+    const records = await lookupWithAbort(host, lookupFn, signal);
     return (
       records.length === 0 ||
       records.some((record) => isPrivateOrLocalIp(record.address))
     );
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') throw err;
     return true;
   }
 }
@@ -236,12 +262,7 @@ export async function downloadAndSaveStockPhoto(
       problem: 'Photo downloads require an https:// address.',
     };
   }
-  const lookupFn: LookupAllFn | null =
-    params.lookupImpl ?? (params.fetchImpl ? null : dns.lookup);
-  if (
-    isBlockedRemoteHostname(parsedUrl.hostname) ||
-    (await resolvesToPrivateOrLocal(parsedUrl.hostname, lookupFn))
-  ) {
+  if (isBlockedRemoteHostname(parsedUrl.hostname)) {
     return {
       ok: false,
       problem:
@@ -257,12 +278,28 @@ export async function downloadAndSaveStockPhoto(
     };
   }
 
+  const lookupFn: LookupAllFn | null =
+    params.lookupImpl ?? (params.fetchImpl ? null : dns.lookup);
   const maxBytes = params.maxBytes ?? MAX_STOCK_PHOTO_BYTES;
   const timeoutMs = params.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    if (
+      await resolvesToPrivateOrLocal(
+        parsedUrl.hostname,
+        lookupFn,
+        controller.signal,
+      )
+    ) {
+      return {
+        ok: false,
+        problem:
+          'Photo downloads cannot target local or private network addresses.',
+      };
+    }
+
     let currentUrl = parsedUrl;
     let response: Response | null = null;
     for (let hop = 0; hop < 5; hop += 1) {
@@ -287,7 +324,11 @@ export async function downloadAndSaveStockPhoto(
         if (
           nextUrl.protocol !== 'https:' ||
           isBlockedRemoteHostname(nextUrl.hostname) ||
-          (await resolvesToPrivateOrLocal(nextUrl.hostname, lookupFn))
+          (await resolvesToPrivateOrLocal(
+            nextUrl.hostname,
+            lookupFn,
+            controller.signal,
+          ))
         ) {
           return {
             ok: false,

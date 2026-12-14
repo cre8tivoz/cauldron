@@ -694,7 +694,7 @@ export class Runs {
         return {
           ok: false,
           problem:
-            'One or more files in this run resolve outside the open site, so nothing was touched.',
+            'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
           clashes: [],
           uncertain: [],
         };
@@ -707,7 +707,7 @@ export class Runs {
           return {
             ok: false,
             problem:
-              'One or more files in this run resolve outside the open site, so nothing was touched.',
+              'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
             clashes: [],
             uncertain: [],
           };

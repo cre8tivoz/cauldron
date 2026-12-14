@@ -675,6 +675,33 @@ export function escapeText(value: string): string {
     .replace(/}/g, '&#125;');
 }
 
+function escapeTextPreservingOutOfRangeEntities(
+  originalInner: string,
+  nextValue: string,
+): string {
+  const outOfRange = new Set<string>();
+  for (const match of originalInner.matchAll(/&#(?:x[0-9a-fA-F]+|[0-9]+);/gi)) {
+    const token = match[0];
+    const body = token.slice(1, -1);
+    const code =
+      body.startsWith('#x') || body.startsWith('#X')
+        ? Number.parseInt(body.slice(2), 16)
+        : Number.parseInt(body.slice(1), 10);
+    if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) {
+      outOfRange.add(token);
+    }
+  }
+  const escaped = escapeText(nextValue);
+  if (outOfRange.size === 0) return escaped;
+  return escaped.replace(
+    /&amp;(#(?:x[0-9a-fA-F]+|[0-9]+);)/gi,
+    (whole, rest: string) => {
+      const raw = `&${rest}`;
+      return outOfRange.has(raw) ? raw : whole;
+    },
+  );
+}
+
 function splitStyleDeclarations(style: string): string[] {
   const parts: string[] = [];
   let start = 0;
@@ -832,7 +859,7 @@ export function applyEdit(
     const next =
       diskText.slice(0, innerStart) +
       leading +
-      escapeText(operation.value) +
+      escapeTextPreservingOutOfRangeEntities(inner, operation.value) +
       trailing +
       diskText.slice(close.start);
     return finish(diskText, next, location, operation, elementBounds);

@@ -34,7 +34,14 @@ fs.writeFileSync(
     quit: () => {},
     exit: () => {},
   };
-  export class BrowserWindow { static getAllWindows() { return []; } }
+  export class BrowserWindow {
+    static getAllWindows() { return []; }
+    constructor(options) {
+      if (typeof globalThis.__cauldronBrowserWindowFactory === 'function') {
+        return globalThis.__cauldronBrowserWindowFactory(options);
+      }
+    }
+  }
   export class WebContentsView {}
   export const Menu = { buildFromTemplate: () => ({}), setApplicationMenu: () => {} };
   export const dialog = { showErrorBox: () => {} };
@@ -10357,12 +10364,129 @@ await test('#146 stock photo downloads reject DNS-resolved private IPs on initia
   assert.equal(redirectBlocked.ok, false);
   assert.match(redirectBlocked.problem, /unsafe or private/i);
 
-  const refSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/reference.ts'),
-    'utf8',
-  );
-  assert.match(refSrc, /webRequest\.onBeforeRequest\(/);
-  assert.match(refSrc, /webRequest\.onBeforeRequest\(null\)/);
+  // Slow DNS lookup must respect timeoutMs
+  const slowDns = await downloadAndSaveStockPhoto(site, {
+    photoId: 'dns-timeout',
+    url: 'https://slow.example.com/photo.png',
+    timeoutMs: 30,
+    lookupImpl: () => new Promise(() => {}),
+    fetchImpl: async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      }),
+  });
+  assert.equal(slowDns.ok, false);
+  assert.match(slowDns.problem, /timed out/i);
+
+  // Behavioural test for directionFromUrl: overlapping calls get isolated
+  // sessions, allow public destinations, cancel private ones, and clear on
+  // both success and failure.
+  const { directionFromUrl } = await import('../src/main/reference.ts');
+  const sessions = new Map();
+  const loadResolvers = [];
+  const fakeMeasured = {
+    bg: '#ffffff',
+    ink: '#111111',
+    primary: '#333333',
+    palette: [],
+    display: 'Georgia',
+    body: 'sans-serif',
+    sizes: [16],
+    spacing: [8],
+    radii: [4],
+  };
+  const prevFactory = globalThis.__cauldronBrowserWindowFactory;
+  globalThis.__cauldronBrowserWindowFactory = (opts) => {
+    const partition = opts?.webPreferences?.partition ?? 'default';
+    let session = sessions.get(partition);
+    if (!session) {
+      session = {
+        partition,
+        handler: null,
+        setPermissionRequestHandler: () => {},
+        setPermissionCheckHandler: () => {},
+        webRequest: {
+          onBeforeRequest(fn) {
+            session.handler = fn;
+          },
+        },
+      };
+      sessions.set(partition, session);
+    }
+    let destroyed = false;
+    return {
+      webContents: {
+        session,
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        executeJavaScript: async () => fakeMeasured,
+      },
+      loadURL: () =>
+        new Promise((resolve, reject) => {
+          loadResolvers.push({ resolve, reject, session });
+        }),
+      isDestroyed: () => destroyed,
+      destroy: () => {
+        destroyed = true;
+      },
+    };
+  };
+  try {
+    const lookup = async (host) =>
+      host.includes('private')
+        ? [{ address: '127.0.0.1', family: 4 }]
+        : [{ address: '93.184.216.34', family: 4 }];
+    const p1 = directionFromUrl('https://one.example.com/', {
+      lookupImpl: lookup,
+    });
+    const p2 = directionFromUrl('https://two.example.com/', {
+      lookupImpl: lookup,
+    });
+    while (loadResolvers.length < 2) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const [first, second] = loadResolvers;
+    assert.notEqual(
+      first.session.partition,
+      second.session.partition,
+      'overlapping reference measurements must use isolated sessions',
+    );
+    assert.equal(typeof first.session.handler, 'function');
+    assert.equal(typeof second.session.handler, 'function');
+
+    // Finish first measurement while second is still loading
+    first.resolve();
+    await p1;
+    assert.equal(first.session.handler, null, 'finished session clears guard');
+    assert.equal(
+      typeof second.session.handler,
+      'function',
+      'finishing first measurement must not remove second session guard',
+    );
+
+    // Second session still allows public URLs and cancels private redirects
+    const allowRes = await new Promise((resolve) =>
+      second.session.handler({ url: 'https://cdn.example.com/a.css' }, resolve),
+    );
+    assert.deepEqual(allowRes, { cancel: false });
+    const blockRes = await new Promise((resolve) =>
+      second.session.handler({ url: 'https://private.example.com/' }, resolve),
+    );
+    assert.deepEqual(blockRes, { cancel: true });
+
+    // Failure path also clears the handler
+    second.reject(new Error('load failed'));
+    await assert.rejects(p2, /load failed/);
+    assert.equal(
+      second.session.handler,
+      null,
+      'failed measurement clears its session guard',
+    );
+  } finally {
+    globalThis.__cauldronBrowserWindowFactory = prevFactory;
+  }
+
   fs.rmSync(site, { recursive: true, force: true });
 });
 
@@ -10385,6 +10509,18 @@ await test('#146 findTag rejects invalid tag names and decodeEntities handles ou
   assert.equal(decodeEntities('&#99999999;'), '&#99999999;');
   assert.equal(decodeEntities('&#x110000;'), '&#x110000;');
   assert.equal(decodeEntities('&#65;&#x42;'), 'AB');
+
+  // Editing adjacent text preserves unedited out-of-range entities without double-escaping
+  const { applyEdit } = await import('../src/main/edit.ts');
+  const srcHtml = '<p>Hello &#x110000;</p>\n';
+  const edited = applyEdit(
+    srcHtml,
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000;' },
+    { text: 'Hello &#x110000;' },
+  );
+  assert.equal(edited.ok, true);
+  assert.equal(edited.text, '<p>Hi &#x110000;</p>\n');
 });
 
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {
