@@ -799,6 +799,12 @@ function keyProblem(error: unknown): { ok: false; problem: string } {
 
 let qualityInFlight: Promise<unknown> | null = null;
 
+async function drainQualityInFlight(): Promise<void> {
+  while (qualityInFlight) {
+    await qualityInFlight.catch(() => {});
+  }
+}
+
 /** The site check the outside-agent connection offers, so an agent can
  *  verify its work through Cauldron's own renderer instead of launching a
  *  browser that has no reason to exist on this machine. */
@@ -3585,6 +3591,9 @@ async function finishAgentRun(note: string): Promise<void> {
   state.agent = { cancel: () => {} };
 
   try {
+    // Drain any in-flight quality run before reloadPreview() can trigger a
+    // health-check build via refreshSiteHealth().
+    await drainQualityInFlight();
     await reloadPreview();
     const after = await collectLocs();
     const run = state.runs.finish(site.root, id, {
@@ -3601,9 +3610,7 @@ async function finishAgentRun(note: string): Promise<void> {
     if (run.files.length > 0) {
       // Wait for any in-flight quality run (e.g. a cancelled BYOK run_quality
       // call) to settle so two builds never race on the same output directory.
-      while (qualityInFlight) {
-        await qualityInFlight.catch(() => {});
-      }
+      await drainQualityInFlight();
       const build = await buildSiteAsync(site.root);
       const stillSameSite = state.site?.root === site.root;
       if (stillSameSite) {

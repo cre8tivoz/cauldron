@@ -12152,10 +12152,20 @@ wait
     // ignores SIGTERM; SIGKILL escalation must still kill the process group.
     if (process.platform !== 'win32') {
       const resistantPidFile = path.join(tmpSite, 'resistant.pid');
+      const resistantReadyFile = path.join(tmpSite, 'resistant.ready');
+      const resistantScript = path.join(tmpSite, 'resistant-child.cjs');
+      fs.writeFileSync(
+        resistantScript,
+        `const fs = require('node:fs');
+process.on('SIGTERM', () => {});
+fs.writeFileSync(${JSON.stringify(resistantReadyFile)}, 'ready');
+setInterval(() => {}, 1000);
+`,
+      );
       fs.writeFileSync(
         fakeAstro,
         `#!/bin/sh
-node -e "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);" &
+node "${resistantScript}" &
 echo $! > "${resistantPidFile}"
 echo "Local http://127.0.0.1:4398/"
 wait
@@ -12183,6 +12193,13 @@ wait
           fs.readFileSync(resistantPidFile, 'utf8').trim(),
         );
         assert.ok(Number.isInteger(resistantPid) && resistantPid > 0);
+        for (let i = 0; i < 40 && !fs.existsSync(resistantReadyFile); i += 1) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.ok(
+          fs.existsSync(resistantReadyFile),
+          'resistant descendant must install SIGTERM handler before stop()',
+        );
         const leaderExited = new Promise((resolve) =>
           startedResistant.process.once('exit', () => resolve(true)),
         );
@@ -12256,7 +12273,7 @@ test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and s
   );
   assert.match(
     indexSrc,
-    /async function finishAgentRun[\s\S]*?while \(qualityInFlight\)[\s\S]*?buildSiteAsync\(site\.root\)/,
+    /async function finishAgentRun[\s\S]*?await drainQualityInFlight\(\);[\s\S]*?await reloadPreview\(\);[\s\S]*?await drainQualityInFlight\(\);[\s\S]*?buildSiteAsync\(site\.root\)/,
   );
   // requireSite includes ok: false
   assert.match(
