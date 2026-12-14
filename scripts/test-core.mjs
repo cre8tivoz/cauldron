@@ -34,7 +34,14 @@ fs.writeFileSync(
     quit: () => {},
     exit: () => {},
   };
-  export class BrowserWindow { static getAllWindows() { return []; } }
+  export class BrowserWindow {
+    static getAllWindows() { return []; }
+    constructor(options) {
+      if (typeof globalThis.__cauldronBrowserWindowFactory === 'function') {
+        return globalThis.__cauldronBrowserWindowFactory(options);
+      }
+    }
+  }
   export class WebContentsView {}
   export const Menu = { buildFromTemplate: () => ({}), setApplicationMenu: () => {} };
   export const dialog = { showErrorBox: () => {} };
@@ -10224,6 +10231,315 @@ test('#145 primary buttons keep Tailwind hover states, drafts Restore uses Butto
     'utf8',
   );
   assert.match(renderer, /<TooltipProvider/);
+});
+
+await test('#146 Runs.undo and History.undo/redo refuse traversal and symlink escapes outside site root', async () => {
+  const { Runs } = await import('../src/main/runs.ts');
+  const { History } = await import('../src/main/history.ts');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-146-scope-'));
+  const site = path.join(tmp, 'site');
+  const outside = path.join(tmp, 'outside.txt');
+  fs.mkdirSync(path.join(site, 'src/pages'), { recursive: true });
+  fs.writeFileSync(outside, 'secret-outside-content', 'utf8');
+
+  // 1) Runs.undo refuses traversal paths outside site root
+  const prevUserData = globalThis.__cauldronUserData;
+  const testUserData = path.join(tmp, 'user-data');
+  globalThis.__cauldronUserData = testUserData;
+  const runs = new Runs();
+  const siteKey = crypto
+    .createHash('sha256')
+    .update(Buffer.from(site))
+    .digest('hex')
+    .slice(0, 12);
+  const runDir = path.join(testUserData, 'runs', siteKey);
+  fs.mkdirSync(runDir, { recursive: true });
+  const craftedRun = {
+    id: 'run-escape',
+    at: Date.now(),
+    tool: 'claude',
+    prompt: 'test',
+    note: 'Done.',
+    files: [
+      {
+        file: '../outside.txt',
+        status: 'added',
+        beforeHash: null,
+        afterHash: hashOf('secret-outside-content'),
+        ownership: 'run',
+      },
+    ],
+    pages: [],
+    styles: [],
+  };
+  fs.writeFileSync(
+    path.join(runDir, 'run-escape.json'),
+    JSON.stringify(craftedRun),
+    'utf8',
+  );
+  runs.load(site);
+  const escapeRes = runs.undo(site, 'run-escape');
+  assert.equal(escapeRes.ok, false);
+  assert.match(escapeRes.problem ?? '', /outside the open site/i);
+  assert.equal(
+    fs.readFileSync(outside, 'utf8'),
+    'secret-outside-content',
+    'outside file must remain untouched',
+  );
+
+  // 2) History.undo and History.redo refuse modified files swapped to an outside symlink
+  const page = path.join(site, 'src/pages/index.astro');
+  fs.writeFileSync(page, '<h1>After</h1>\n', 'utf8');
+  const history = new History();
+  history.record({
+    file: page,
+    location: { file: page, line: 1, column: 1, name: 'h1' },
+    operation: { kind: 'text', value: 'After' },
+    before: '<h1>Before</h1>\n',
+    after: '<h1>After</h1>\n',
+    beforeHash: hashOf('<h1>Before</h1>\n'),
+    afterHash: hashOf('<h1>After</h1>\n'),
+    label: 'Text edit',
+    root: site,
+  });
+  fs.rmSync(page);
+  fs.symlinkSync(outside, page);
+  const undoRes = history.undo();
+  assert.ok('problem' in undoRes);
+  assert.match(undoRes.problem, /no longer inside the site/i);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'secret-outside-content');
+
+  // Undo validly while inside site, then swap to outside symlink before redo
+  fs.rmSync(page);
+  fs.writeFileSync(page, '<h1>After</h1>\n', 'utf8');
+  const validUndo = history.undo();
+  assert.ok('change' in validUndo);
+  fs.rmSync(page);
+  fs.symlinkSync(outside, page);
+  const redoRes = history.redo();
+  assert.ok('problem' in redoRes);
+  assert.match(redoRes.problem, /no longer inside the site/i);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'secret-outside-content');
+
+  globalThis.__cauldronUserData = prevUserData;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+await test('#146 stock photo downloads reject DNS-resolved private IPs on initial and redirect hops, and reference.ts guards webRequest', async () => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-146-ssrf-'));
+  const privateLookup = async () => [{ address: '127.0.0.1', family: 4 }];
+  let fetchCalled = false;
+  const initialBlocked = await downloadAndSaveStockPhoto(site, {
+    photoId: 'dns-initial',
+    url: 'https://rebind.example.com/photo.png',
+    lookupImpl: privateLookup,
+    fetchImpl: async () => {
+      fetchCalled = true;
+      return new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    },
+  });
+  assert.equal(initialBlocked.ok, false);
+  assert.equal(
+    fetchCalled,
+    false,
+    'fetch must not run when initial DNS resolves privately',
+  );
+
+  const redirectBlocked = await downloadAndSaveStockPhoto(site, {
+    photoId: 'dns-redirect',
+    url: 'https://public.example.com/photo.png',
+    lookupImpl: async (host) =>
+      host === 'public.example.com'
+        ? [{ address: '93.184.216.34', family: 4 }]
+        : [{ address: '169.254.169.254', family: 4 }],
+    fetchImpl: async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://metadata.example.com/latest' },
+      }),
+  });
+  assert.equal(redirectBlocked.ok, false);
+  assert.match(redirectBlocked.problem, /unsafe or private/i);
+
+  // Slow DNS lookup must respect timeoutMs
+  const slowDns = await downloadAndSaveStockPhoto(site, {
+    photoId: 'dns-timeout',
+    url: 'https://slow.example.com/photo.png',
+    timeoutMs: 30,
+    lookupImpl: () => new Promise(() => {}),
+    fetchImpl: async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      }),
+  });
+  assert.equal(slowDns.ok, false);
+  assert.match(slowDns.problem, /timed out/i);
+
+  // Behavioural test for directionFromUrl: overlapping calls get isolated
+  // sessions, allow public destinations, cancel private ones, and clear on
+  // both success and failure.
+  const { directionFromUrl } = await import('../src/main/reference.ts');
+  const sessions = new Map();
+  const loadResolvers = [];
+  const fakeMeasured = {
+    bg: '#ffffff',
+    ink: '#111111',
+    primary: '#333333',
+    palette: [],
+    display: 'Georgia',
+    body: 'sans-serif',
+    sizes: [16],
+    spacing: [8],
+    radii: [4],
+  };
+  const prevFactory = globalThis.__cauldronBrowserWindowFactory;
+  globalThis.__cauldronBrowserWindowFactory = (opts) => {
+    const partition = opts?.webPreferences?.partition ?? 'default';
+    let session = sessions.get(partition);
+    if (!session) {
+      session = {
+        partition,
+        handler: null,
+        setPermissionRequestHandler: () => {},
+        setPermissionCheckHandler: () => {},
+        webRequest: {
+          onBeforeRequest(fn) {
+            session.handler = fn;
+          },
+        },
+      };
+      sessions.set(partition, session);
+    }
+    let destroyed = false;
+    return {
+      webContents: {
+        session,
+        on: () => {},
+        setWindowOpenHandler: () => {},
+        executeJavaScript: async () => fakeMeasured,
+      },
+      loadURL: () =>
+        new Promise((resolve, reject) => {
+          loadResolvers.push({ resolve, reject, session });
+        }),
+      isDestroyed: () => destroyed,
+      destroy: () => {
+        destroyed = true;
+      },
+    };
+  };
+  try {
+    const lookup = async (host) =>
+      host.includes('private')
+        ? [{ address: '127.0.0.1', family: 4 }]
+        : [{ address: '93.184.216.34', family: 4 }];
+    const p1 = directionFromUrl('https://one.example.com/', {
+      lookupImpl: lookup,
+    });
+    const p2 = directionFromUrl('https://two.example.com/', {
+      lookupImpl: lookup,
+    });
+    while (loadResolvers.length < 2) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const [first, second] = loadResolvers;
+    assert.notEqual(
+      first.session.partition,
+      second.session.partition,
+      'overlapping reference measurements must use isolated sessions',
+    );
+    assert.equal(typeof first.session.handler, 'function');
+    assert.equal(typeof second.session.handler, 'function');
+
+    // Finish first measurement while second is still loading
+    first.resolve();
+    await p1;
+    assert.equal(first.session.handler, null, 'finished session clears guard');
+    assert.equal(
+      typeof second.session.handler,
+      'function',
+      'finishing first measurement must not remove second session guard',
+    );
+
+    // Second session still allows public URLs and cancels private redirects
+    const allowRes = await new Promise((resolve) =>
+      second.session.handler({ url: 'https://cdn.example.com/a.css' }, resolve),
+    );
+    assert.deepEqual(allowRes, { cancel: false });
+    const blockRes = await new Promise((resolve) =>
+      second.session.handler({ url: 'https://private.example.com/' }, resolve),
+    );
+    assert.deepEqual(blockRes, { cancel: true });
+
+    // Failure path also clears the handler
+    second.reject(new Error('load failed'));
+    await assert.rejects(p2, /load failed/);
+    assert.equal(
+      second.session.handler,
+      null,
+      'failed measurement clears its session guard',
+    );
+  } finally {
+    globalThis.__cauldronBrowserWindowFactory = prevFactory;
+  }
+
+  fs.rmSync(site, { recursive: true, force: true });
+});
+
+await test('#146 findTag rejects invalid tag names and decodeEntities handles out-of-range code points', async () => {
+  const { findTag, decodeEntities } = await import('../src/main/edit.ts');
+  const html = '<h1>Hello</h1>\n';
+  assert.equal(
+    findTag(html, { file: 'index.astro', line: 1, column: 4, name: '(a+)+$' }),
+    null,
+  );
+  assert.equal(
+    findTag(html, {
+      file: 'index.astro',
+      line: 1,
+      column: 4,
+      name: 'h1[invalid',
+    }),
+    null,
+  );
+  assert.equal(decodeEntities('&#99999999;'), '&#99999999;');
+  assert.equal(decodeEntities('&#x110000;'), '&#x110000;');
+  assert.equal(decodeEntities('&#65;&#x42;'), 'AB');
+
+  // Editing adjacent text preserves unedited out-of-range entities without double-escaping
+  const { applyEdit } = await import('../src/main/edit.ts');
+  const srcHtml = '<p>Hello &#x110000;</p>\n';
+  const edited = applyEdit(
+    srcHtml,
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000;' },
+    { text: 'Hello &#x110000;' },
+  );
+  assert.equal(edited.ok, true);
+  assert.equal(edited.text, '<p>Hi &#x110000;</p>\n');
+
+  // Occurrence-aware preservation keeps untouched literal &amp;#x110000; escaped
+  const mixedEdited = applyEdit(
+    '<p>Hello &#x110000; &amp;#x110000;</p>\n',
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000; &#x110000;' },
+    { text: 'Hello &#x110000; &#x110000;' },
+  );
+  assert.equal(mixedEdited.ok, true);
+  assert.equal(mixedEdited.text, '<p>Hi &#x110000; &amp;#x110000;</p>\n');
+
+  const reversedEdited = applyEdit(
+    '<p>Hello &amp;#x110000; &#x110000;</p>\n',
+    { file: 'index.astro', line: 1, column: 3, name: 'p' },
+    { kind: 'text', value: 'Hi &#x110000; &#x110000;' },
+    { text: 'Hello &#x110000; &#x110000;' },
+  );
+  assert.equal(reversedEdited.ok, true);
+  assert.equal(reversedEdited.text, '<p>Hi &amp;#x110000; &#x110000;</p>\n');
 });
 
 test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {

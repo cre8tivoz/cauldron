@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { BrowserWindow } from 'electron';
@@ -6,7 +7,15 @@ import { configurePreviewSecurity } from './preview';
 import type { DesignDirection } from './directions';
 import { REFERENCE_STRUCTURE } from './directions';
 
-async function assertPublicAddress(url: URL): Promise<void> {
+type LookupAllFn = (
+  hostname: string,
+  options: { all: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+async function assertPublicAddress(
+  url: URL,
+  lookupFn: LookupAllFn = dns.lookup,
+): Promise<void> {
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new Error('Use an http or https reference URL.');
   }
@@ -17,7 +26,7 @@ async function assertPublicAddress(url: URL): Promise<void> {
   }
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (!net.isIP(host)) {
-    const records = await dns.lookup(host, { all: true });
+    const records = await lookupFn(host, { all: true });
     if (
       records.length === 0 ||
       records.some((r) => isPrivateOrLocalIp(r.address))
@@ -32,9 +41,11 @@ async function assertPublicAddress(url: URL): Promise<void> {
 /** Plan 4.2: measure a reference URL. No source code, images or font files are copied. */
 export async function directionFromUrl(
   input: string,
+  options?: { lookupImpl?: LookupAllFn },
 ): Promise<DesignDirection> {
+  const lookupFn = options?.lookupImpl ?? dns.lookup;
   const url = new URL(input);
-  await assertPublicAddress(url);
+  await assertPublicAddress(url, lookupFn);
   const window = new BrowserWindow({
     show: false,
     width: 1280,
@@ -43,7 +54,7 @@ export async function directionFromUrl(
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      partition: 'cauldron-reference',
+      partition: `cauldron-reference-${crypto.randomUUID()}`,
     },
   });
   configurePreviewSecurity(window.webContents);
@@ -62,6 +73,17 @@ export async function directionFromUrl(
   };
   window.webContents.on('will-redirect', guardNavigation);
   window.webContents.on('will-navigate', guardNavigation);
+  const { webRequest } = window.webContents.session;
+  webRequest.onBeforeRequest((details, callback) => {
+    void (async () => {
+      try {
+        await assertPublicAddress(new URL(details.url), lookupFn);
+        callback({ cancel: false });
+      } catch {
+        callback({ cancel: true });
+      }
+    })();
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const deadline = new Promise<never>((_, reject) => {
@@ -140,6 +162,9 @@ export async function directionFromUrl(
     };
   } finally {
     if (timer) clearTimeout(timer);
-    if (!window.isDestroyed()) window.destroy();
+    if (!window.isDestroyed()) {
+      window.webContents.session.webRequest.onBeforeRequest(null);
+      window.destroy();
+    }
   }
 }

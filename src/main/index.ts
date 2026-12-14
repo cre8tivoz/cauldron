@@ -1377,6 +1377,7 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
           beforeHash: before.hash,
           afterHash: after.hash,
           label: request.action,
+          root: site.root,
           // Agent-connection writes are never the person's own edits, even when
           // an outside agent writes outside a Cauldron-started run.
           runId: fromAgent
@@ -1411,7 +1412,8 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
           beforeHash: extra.beforeHash,
           afterHash: extra.afterHash,
           label: request.action,
-          ...(extra.created ? { created: true, root: site.root } : {}),
+          ...(extra.created ? { created: true } : {}),
+          root: site.root,
           runId: fromAgent
             ? (state.agentRunId ?? 'agent-connection')
             : undefined,
@@ -1564,6 +1566,7 @@ function writeSelection(
         beforeHash: disk.hash,
         afterHash: forced.hash,
         label: 'Edit',
+        root: state.site?.root,
       });
       selection.snapshot = forced.snapshot;
       pushHistory();
@@ -1597,6 +1600,7 @@ function writeSelection(
     beforeHash: disk.hash,
     afterHash: result.hash,
     label: operation.kind === 'text' ? 'Text edit' : 'Style edit',
+    root: state.site?.root,
   });
   selection.snapshot = result.snapshot;
   pushHistory();

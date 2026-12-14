@@ -191,7 +191,10 @@ function lineStart(text: string, line: number): number {
  * Astro's column points at the end of the opening tag, so we search back for the tag and
  * confirm its name before trusting it.
  */
+const VALID_TAG_NAME = /^[A-Za-z][A-Za-z0-9:._-]*$/;
+
 export function findTag(text: string, location: Location): Tag | null {
+  if (!VALID_TAG_NAME.test(location.name)) return null;
   const start = lineStart(text, location.line);
   const offset = Math.min(
     start + Math.max(0, location.column - 1),
@@ -648,11 +651,15 @@ export function decodeEntities(value: string): string {
     (whole, body: string) => {
       if (body.startsWith('#x') || body.startsWith('#X')) {
         const code = Number.parseInt(body.slice(2), 16);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : whole;
       }
       if (body.startsWith('#')) {
         const code = Number.parseInt(body.slice(1), 10);
-        return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+        return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : whole;
       }
       return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
     },
@@ -666,6 +673,43 @@ export function escapeText(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/{/g, '&#123;')
     .replace(/}/g, '&#125;');
+}
+
+function escapeTextPreservingOutOfRangeEntities(
+  originalInner: string,
+  nextValue: string,
+): string {
+  const occurrencesByRaw = new Map<string, boolean[]>();
+  let hasRawOutOfRange = false;
+  for (const match of originalInner.matchAll(
+    /&(amp;)?(#(?:x[0-9a-fA-F]+|[0-9]+);)/gi,
+  )) {
+    const amp = match[1];
+    const rest = match[2];
+    const body = rest.slice(0, -1);
+    const code =
+      body.startsWith('#x') || body.startsWith('#X')
+        ? Number.parseInt(body.slice(2), 16)
+        : Number.parseInt(body.slice(1), 10);
+    if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) {
+      const raw = `&${rest}`;
+      const isRaw = amp === undefined;
+      if (isRaw) hasRawOutOfRange = true;
+      const list = occurrencesByRaw.get(raw);
+      if (list) list.push(isRaw);
+      else occurrencesByRaw.set(raw, [isRaw]);
+    }
+  }
+  const escaped = escapeText(nextValue);
+  if (!hasRawOutOfRange) return escaped;
+  return escaped.replace(
+    /&amp;(#(?:x[0-9a-fA-F]+|[0-9]+);)/gi,
+    (whole, rest: string) => {
+      const queue = occurrencesByRaw.get(`&${rest}`);
+      const wasRaw = queue?.shift();
+      return wasRaw ? `&${rest}` : whole;
+    },
+  );
 }
 
 function splitStyleDeclarations(style: string): string[] {
@@ -825,7 +869,7 @@ export function applyEdit(
     const next =
       diskText.slice(0, innerStart) +
       leading +
-      escapeText(operation.value) +
+      escapeTextPreservingOutOfRangeEntities(inner, operation.value) +
       trailing +
       diskText.slice(close.start);
     return finish(diskText, next, location, operation, elementBounds);
