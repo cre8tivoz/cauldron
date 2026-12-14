@@ -414,6 +414,7 @@ export async function findFreePort(preferred = 4321): Promise<number> {
 export async function startDevServer(
   site: Site,
   onOutput: (line: string) => void,
+  options?: { killGraceMs?: number },
 ): Promise<DevServer | Problem> {
   if (!site.hasDependencies) {
     return {
@@ -465,11 +466,23 @@ export async function startDevServer(
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const killGraceMs = options?.killGraceMs ?? 2000;
     const clearKillTimer = () => {
       if (killTimer) {
         clearTimeout(killTimer);
         killTimer = undefined;
       }
+    };
+    const isGroupAlive = () => {
+      if (detached && pid) {
+        try {
+          process.kill(-pid, 0);
+          return true;
+        } catch (error) {
+          return (error as NodeJS.ErrnoException)?.code === 'EPERM';
+        }
+      }
+      return child.exitCode === null && child.signalCode === null;
     };
     const killTree = (signal: NodeJS.Signals) => {
       if (detached && pid) {
@@ -487,20 +500,23 @@ export async function startDevServer(
       }
     };
     const terminate = () => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+      if (!isGroupAlive()) {
+        clearKillTimer();
+        return;
+      }
       killTree('SIGTERM');
       if (!killTimer) {
         killTimer = setTimeout(() => {
           killTimer = undefined;
-          if (child.exitCode === null && child.signalCode === null) {
+          if (isGroupAlive()) {
             killTree('SIGKILL');
           }
-        }, 2000);
+        }, killGraceMs);
         killTimer.unref();
       }
     };
     const untrack = () => {
-      clearKillTimer();
+      if (!isGroupAlive()) clearKillTimer();
       if (pid) removeDevServerPid(pid);
     };
     const finish = (result: DevServer | Problem) => {

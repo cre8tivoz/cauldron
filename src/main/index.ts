@@ -3599,6 +3599,11 @@ async function finishAgentRun(note: string): Promise<void> {
     if (note) state.runs.fail(id, note);
 
     if (run.files.length > 0) {
+      // Wait for any in-flight quality run (e.g. a cancelled BYOK run_quality
+      // call) to settle so two builds never race on the same output directory.
+      while (qualityInFlight) {
+        await qualityInFlight.catch(() => {});
+      }
       const build = await buildSiteAsync(site.root);
       const stillSameSite = state.site?.root === site.root;
       if (stillSameSite) {

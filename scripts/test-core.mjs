@@ -12148,6 +12148,82 @@ wait
         'detached process-group kill must terminate dev server grandchildren',
       );
     }
+    // Resistant-descendant case: leader exits on SIGTERM while a grandchild
+    // ignores SIGTERM; SIGKILL escalation must still kill the process group.
+    if (process.platform !== 'win32') {
+      const resistantPidFile = path.join(tmpSite, 'resistant.pid');
+      fs.writeFileSync(
+        fakeAstro,
+        `#!/bin/sh
+node -e "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);" &
+echo $! > "${resistantPidFile}"
+echo "Local http://127.0.0.1:4398/"
+wait
+`,
+        { mode: 0o755 },
+      );
+      const startedResistant = await startDevServer(
+        {
+          root: tmpSite,
+          name: 'dev-tree-resistant',
+          astroVersion: '5.0.0',
+          packageManager: 'npm',
+          hasDependencies: true,
+        },
+        () => {},
+        { killGraceMs: 250 },
+      );
+      assert.equal(
+        'problem' in startedResistant,
+        false,
+        'resistant-descendant fake dev server should start',
+      );
+      if (!('problem' in startedResistant)) {
+        const resistantPid = Number(
+          fs.readFileSync(resistantPidFile, 'utf8').trim(),
+        );
+        assert.ok(Number.isInteger(resistantPid) && resistantPid > 0);
+        const leaderExited = new Promise((resolve) =>
+          startedResistant.process.once('exit', () => resolve(true)),
+        );
+        startedResistant.stop();
+        await leaderExited;
+
+        const isResistantRunning = () => {
+          try {
+            process.kill(resistantPid, 0);
+          } catch {
+            return false;
+          }
+          if (process.platform === 'linux') {
+            try {
+              const stat = fs.readFileSync(
+                `/proc/${resistantPid}/stat`,
+                'utf8',
+              );
+              const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+              if (afterComm.startsWith('Z')) return false;
+            } catch {
+              return false;
+            }
+          }
+          return true;
+        };
+        let resistantAlive = true;
+        for (let i = 0; i < 30; i += 1) {
+          if (!isResistantRunning()) {
+            resistantAlive = false;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.equal(
+          resistantAlive,
+          false,
+          'SIGKILL escalation must terminate SIGTERM-ignoring descendants even after leader exits',
+        );
+      }
+    }
   } finally {
     globalThis.__cauldronUserData = prevUserData;
     fs.rmSync(tmpSite, { recursive: true, force: true });
@@ -12173,10 +12249,14 @@ test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and s
     'utf8',
   );
 
-  // BYOK callKeyTool intercepts run_quality via mcpQualityRun
+  // BYOK callKeyTool intercepts run_quality via mcpQualityRun, and finishAgentRun drains qualityInFlight
   assert.match(
     indexSrc,
     /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}\)/,
+  );
+  assert.match(
+    indexSrc,
+    /async function finishAgentRun[\s\S]*?while \(qualityInFlight\)[\s\S]*?buildSiteAsync\(site\.root\)/,
   );
   // requireSite includes ok: false
   assert.match(
