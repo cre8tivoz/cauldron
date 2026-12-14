@@ -528,7 +528,10 @@ export function serveDist(
       const port = typeof address === 'object' && address ? address.port : 0;
       resolve({
         url: `http://127.0.0.1:${port}/`,
-        close: () => server.close(),
+        close: () => {
+          server.close();
+          server.closeAllConnections?.();
+        },
       });
     });
   });

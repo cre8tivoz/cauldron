@@ -12024,5 +12024,189 @@ test('#120 PageOutline uses the shared Button and lucide icons, with no inline p
     assert.ok(css.includes(cls), `PageOutline layout for ${cls} lives in CSS`);
 });
 
+await test('#147 inline style removal preserves tag boundaries and rejects unsafe CSS characters', async () => {
+  const { applyEdit } = await import('../src/main/edit.ts');
+
+  // Tightly packed attribute before style must not lose its closing quote
+  const packed = '<div class="a"style="color: red">Hi</div>\n';
+  const packedRes = applyEdit(
+    packed,
+    { file: 'index.astro', line: 1, column: 34, name: 'div' },
+    { kind: 'style', properties: { color: '' } },
+    { attributes: { style: 'color: red' } },
+  );
+  assert.equal(packedRes.ok, true);
+  assert.equal(packedRes.text, '<div class="a">Hi</div>\n');
+
+  // Multiline tag with style on its own line must not eat the newline
+  const multiline = '<div class="a"\nstyle="color: red">Hi</div>\n';
+  const multilineRes = applyEdit(
+    multiline,
+    { file: 'index.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'style', properties: { color: '' } },
+    { attributes: { style: 'color: red' } },
+  );
+  assert.equal(multilineRes.ok, true);
+  assert.equal(multilineRes.text, '<div class="a"\n>Hi</div>\n');
+
+  // Values containing ;, {, or } are refused cleanly
+  for (const bad of ['red; background: blue', 'red { color: green }', 'red}']) {
+    const res = applyEdit(
+      '<p>Hello</p>\n',
+      { file: 'index.astro', line: 1, column: 3, name: 'p' },
+      { kind: 'style', properties: { color: bad } },
+      { attributes: { style: '' } },
+    );
+    assert.equal(res.ok, false, `must reject unsafe style value: ${bad}`);
+  }
+});
+
+await test('#147 startDevServer terminates its process group and untracks PID only on exit', async () => {
+  const { startDevServer } = await import('../src/main/site.ts');
+  const tmpSite = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-dev-tree-'));
+  const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-dev-data-'));
+  const prevUserData = globalThis.__cauldronUserData;
+  globalThis.__cauldronUserData = tmpData;
+  try {
+    const binDir = path.join(tmpSite, 'node_modules', '.bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const grandchildPidFile = path.join(tmpSite, 'grandchild.pid');
+    const fakeAstro = path.join(binDir, 'astro');
+    fs.writeFileSync(
+      fakeAstro,
+      `#!/bin/sh
+sleep 30 &
+echo $! > "${grandchildPidFile}"
+echo "Local http://127.0.0.1:4399/"
+wait
+`,
+      { mode: 0o755 },
+    );
+
+    const started = await startDevServer(
+      {
+        root: tmpSite,
+        name: 'dev-tree-test',
+        astroVersion: '5.0.0',
+        packageManager: 'npm',
+        hasDependencies: true,
+      },
+      () => {},
+    );
+    assert.equal('problem' in started, false, 'fake dev server should start');
+    if ('problem' in started) return;
+
+    const trackedFile = path.join(tmpData, 'preview-servers.json');
+    assert.ok(fs.existsSync(trackedFile), 'tracked PID file should exist');
+    const grandchildPid = Number(
+      fs.readFileSync(grandchildPidFile, 'utf8').trim(),
+    );
+    assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0);
+
+    const exited = new Promise((resolve) =>
+      started.process.once('exit', () => resolve(true)),
+    );
+    started.stop();
+    await exited;
+
+    // After exit, PID is untracked and grandchild is terminated
+    const remaining = JSON.parse(fs.readFileSync(trackedFile, 'utf8'));
+    assert.equal(
+      remaining.some((entry) => entry.pid === started.process.pid),
+      false,
+      'PID must be untracked once the dev server exits',
+    );
+    if (process.platform !== 'win32') {
+      const isGrandchildRunning = () => {
+        try {
+          process.kill(grandchildPid, 0);
+        } catch {
+          return false;
+        }
+        if (process.platform === 'linux') {
+          try {
+            const stat = fs.readFileSync(`/proc/${grandchildPid}/stat`, 'utf8');
+            const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+            if (afterComm.startsWith('Z')) return false;
+          } catch {
+            return false;
+          }
+        }
+        return true;
+      };
+      let grandchildAlive = true;
+      for (let i = 0; i < 15; i += 1) {
+        if (!isGrandchildRunning()) {
+          grandchildAlive = false;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(
+        grandchildAlive,
+        false,
+        'detached process-group kill must terminate dev server grandchildren',
+      );
+    }
+  } finally {
+    globalThis.__cauldronUserData = prevUserData;
+    fs.rmSync(tmpSite, { recursive: true, force: true });
+    fs.rmSync(tmpData, { recursive: true, force: true });
+  }
+});
+
+test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and server socket cleanup', () => {
+  const indexSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const preloadSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/preload.ts'),
+    'utf8',
+  );
+  const mcpSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/mcp.ts'),
+    'utf8',
+  );
+  const qualitySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/quality.ts'),
+    'utf8',
+  );
+
+  // BYOK callKeyTool intercepts run_quality via mcpQualityRun
+  assert.match(
+    indexSrc,
+    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}\)/,
+  );
+  // requireSite includes ok: false
+  assert.match(
+    indexSrc,
+    /function requireSite\(\): Site \| \{ ok: false; problem: string \}/,
+  );
+  // repo-state fallback returns full typed shape
+  assert.match(
+    indexSrc,
+    /handle\('cauldron:repo-state'[\s\S]*?isRepo: false,[\s\S]*?branch: '',[\s\S]*?hasRemote: false,[\s\S]*?remote: null,[\s\S]*?lastCommit: '',[\s\S]*?unpushed: 0,/,
+  );
+  // writeResponsiveSelection conflict returns diskText
+  assert.match(
+    indexSrc,
+    /conflict: \{[\s\S]*?file: relativeFile\(selection\.location\.file\),[\s\S]*?diskText: disk\.text,/,
+  );
+  // window.on('closed') destroys previewCompare alongside preview
+  assert.match(
+    indexSrc,
+    /window\.on\('closed'[\s\S]*?state\.preview\.destroy\(\);[\s\S]*?state\.previewCompare\.destroy\(\);/,
+  );
+  // preload forwards writeWranglerConfig on deployCloudflare
+  assert.match(
+    preloadSrc,
+    /deployCloudflare:[\s\S]*?writeWranglerConfig: options\?\.writeWranglerConfig/,
+  );
+  // local servers close keep-alive connections on shutdown
+  assert.match(mcpSrc, /server\.closeAllConnections\?\.\(\);/);
+  assert.match(qualitySrc, /server\.closeAllConnections\?\.\(\);/);
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;

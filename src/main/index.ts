@@ -758,6 +758,22 @@ async function callKeyTool(
     return { ok: true, text: JSON.stringify(selectionView(), null, 2) };
   if (name === 'read_design')
     return { ok: true, text: JSON.stringify(designView(), null, 2) };
+  if (name === 'run_quality') {
+    const pages = Array.isArray(args.pages)
+      ? args.pages.map((page) => String(page))
+      : undefined;
+    try {
+      const report = await mcpQualityRun({ pages });
+      return { ok: true, text: JSON.stringify(report, null, 2) };
+    } catch (error) {
+      return {
+        ok: false,
+        text: `The quality check failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+  }
   const request = toRequest(name, args);
   if (!request) return { ok: false, text: `Unknown tool: ${name}` };
   try {
@@ -1426,8 +1442,8 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
   return result;
 }
 
-function requireSite(): Site | { problem: string } {
-  if (!state.site) return { problem: 'No site is open.' };
+function requireSite(): Site | { ok: false; problem: string } {
+  if (!state.site) return { ok: false, problem: 'No site is open.' };
   return state.site;
 }
 
@@ -2379,7 +2395,17 @@ function registerIpc(): void {
 
   handle('cauldron:repo-state', async () => {
     const site = requireSite();
-    if ('problem' in site) return { isRepo: false, changes: [] };
+    if ('problem' in site) {
+      return {
+        isRepo: false,
+        branch: '',
+        changes: [],
+        hasRemote: false,
+        remote: null,
+        lastCommit: '',
+        unpushed: 0,
+      };
+    }
     return repoStateAsync(site.root);
   });
 
@@ -3245,6 +3271,7 @@ function writeResponsiveSelection(
         conflict: {
           file: relativeFile(selection.location.file),
           reason: 'The file changed on disk since this element was selected.',
+          diskText: disk.text,
         },
       };
     }
@@ -3889,8 +3916,9 @@ function createWindow(splash: Splash | null = null): BrowserWindow {
     state.prepare?.cancel();
     state.installPackages?.cancel();
     state.window = null;
-    // The view goes with the window; tear it down once, safely.
+    // The views go with the window; tear them down once, safely.
     state.preview.destroy();
+    state.previewCompare.destroy();
     void stopPreview();
   });
 

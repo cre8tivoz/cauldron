@@ -945,8 +945,18 @@ export function applyEdit(
     };
   const wanted = { ...parseStyle(styleAttribute?.value ?? '') };
   for (const [name, value] of Object.entries(operation.properties)) {
-    if (value.trim() === '') delete wanted[name];
-    else wanted[name] = value.trim();
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      delete wanted[name];
+    } else {
+      if (/[;{}]/.test(trimmed)) {
+        return {
+          ok: false,
+          reason: 'Style values cannot contain ";", "{", or "}".',
+        };
+      }
+      wanted[name] = trimmed;
+    }
   }
   const serialised = escapeText(serialiseStyle(wanted))
     .replace(/"/g, '&quot;')
@@ -967,8 +977,11 @@ export function applyEdit(
     const quote = styleAttribute.quote || '"';
     const replacement =
       serialised === '' ? '' : `style=${quote}${serialised}${quote}`;
-    const start =
-      serialised === '' ? styleAttribute.start - 1 : styleAttribute.start;
+    let start = styleAttribute.start;
+    if (serialised === '' && start > 0) {
+      const prev = diskText[start - 1];
+      if (prev === ' ' || prev === '\t') start -= 1;
+    }
     const next =
       diskText.slice(0, start) +
       replacement +

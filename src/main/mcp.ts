@@ -566,6 +566,7 @@ export function startMcpServer(options: McpOptions): Promise<McpHandle> {
           connectedListeners.clear();
           note({ event: 'close', port });
           server.close();
+          server.closeAllConnections?.();
         },
       });
     });

@@ -226,7 +226,10 @@ const api = {
       problem?: string;
       log?: string;
     }>('cauldron:export-static'),
-  deployCloudflare: (projectName?: string) =>
+  deployCloudflare: (
+    projectName?: string,
+    options?: { writeWranglerConfig?: boolean },
+  ) =>
     invoke<{
       ok: boolean;
       url?: string;
@@ -235,7 +238,10 @@ const api = {
       createdFiles?: string[];
       problem?: string;
       log?: string;
-    }>('cauldron:deploy-cloudflare', { projectName }),
+    }>('cauldron:deploy-cloudflare', {
+      projectName,
+      writeWranglerConfig: options?.writeWranglerConfig,
+    }),
   deployVercel: (projectName?: string) =>
     invoke<{
       ok: boolean;
