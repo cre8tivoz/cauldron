@@ -368,7 +368,7 @@ try {
   );
   await sleep(300);
   const expectedPieces = await js(
-    `(await window.cauldron.library()).pieces.length`,
+    `(async () => (await window.cauldron.library()).pieces.length)()`,
   );
   const names = await js(
     `[...document.querySelectorAll('.library-card-grid .library-card .library-card-name')].map((b) => b.textContent.trim())`,

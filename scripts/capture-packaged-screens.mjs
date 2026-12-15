@@ -164,9 +164,24 @@ try {
     if (!openBtn) throw new Error('Open by path button not found');
     openBtn.click();
   })()`);
+  // Unprepared fixtures pause on ProjectHome with an install-consent button.
+  // Accept it when shown, then wait for the installed site workspace to open.
+  await waitUntil(
+    `Boolean(document.querySelector('.publish-cta-btn')) || [...document.querySelectorAll('button')].some((b) => !b.disabled && b.textContent.trim() === 'Install dependencies and open')`,
+    'workspace or install dependencies prompt',
+  );
+  const clickedInstall = await cdp.evaluate(`(() => {
+    const installBtn = [...document.querySelectorAll('button')].find(
+      (b) => !b.disabled && b.textContent.trim() === 'Install dependencies and open',
+    );
+    if (!installBtn) return false;
+    installBtn.click();
+    return true;
+  })()`);
   await waitUntil(
     `document.querySelector('.publish-cta-btn')`,
     'open site workspace',
+    clickedInstall ? 300000 : 15000,
   );
 
   // Switch to build view
