@@ -83,8 +83,14 @@ export function Splitter({
       onPointerCancel={stop}
       onDoubleClick={() => onReset?.()}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowLeft') onResize(-16);
-        if (event.key === 'ArrowRight') onResize(16);
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          onResize(-16);
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          onResize(16);
+        }
         if (event.key === 'Home') {
           event.preventDefault();
           onSetWidth(min);

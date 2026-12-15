@@ -488,7 +488,7 @@ export function ContentPanel({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value={NO_OPTION}>—</SelectItem>
-                                {field.options.map((option) => (
+                                {field.options.filter(Boolean).map((option) => (
                                   <SelectItem
                                     key={option}
                                     value={toItem(option)}

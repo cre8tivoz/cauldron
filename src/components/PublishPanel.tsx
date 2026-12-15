@@ -37,7 +37,32 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
   } | null>(null);
 
   useEffect(() => {
-    void window.cauldron.repoState().then(setState);
+    let cancelled = false;
+    setResult(null);
+    setDeployResult(null);
+    if (!site?.root) {
+      setState(null);
+      return;
+    }
+    setState(null);
+    window.cauldron
+      .repoState()
+      .then((next) => {
+        if (!cancelled) setState(next);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setResult({
+            ok: false,
+            text: `Could not read repository state: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [site?.root]);
 
   const send = async (push: boolean) => {

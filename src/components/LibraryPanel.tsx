@@ -93,14 +93,17 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   };
 
   useEffect(() => {
+    let cancelled = false;
     setLastAddedPage(null);
     window.cauldron
       .library()
       .then((result) => {
+        if (cancelled) return;
         setPieces(result?.pieces ?? []);
         setLinks(result?.links ?? []);
       })
       .catch((error: unknown) => {
+        if (cancelled) return;
         setMessage(
           `The component library could not be read: ${
             error instanceof Error ? error.message : String(error)
@@ -108,9 +111,18 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         );
       });
 
+    if (!site?.root) {
+      setPages([]);
+      setPage('');
+      return () => {
+        cancelled = true;
+      };
+    }
+
     window.cauldron
       .runAction({ action: 'listPages' })
       .then((result) => {
+        if (cancelled) return;
         const listed = result as {
           pages?: Array<{ page: string; file: string }>;
         };
@@ -122,15 +134,22 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             ? nextPages.find((item) => normalizeSiteRoute(item.page) === wanted)
             : undefined;
           setPage((match ?? nextPages[0]).page);
+        } else {
+          setPage('');
         }
       })
       .catch((error: unknown) => {
+        if (cancelled) return;
         setMessage(
           `The site's pages could not be listed: ${
             error instanceof Error ? error.message : String(error)
           }`,
         );
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [site?.root]);
 
   useEffect(() => {

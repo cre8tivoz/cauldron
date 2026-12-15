@@ -131,10 +131,18 @@ export function PageOutline({
     }
   }, []);
 
+  const pagesRequestRef = useRef(0);
+
   const refreshPages = useCallback(() => {
+    const requestId = ++pagesRequestRef.current;
+    if (!site?.root) {
+      setPages([]);
+      return;
+    }
     window.cauldron
       .runAction({ action: 'listPages' })
       .then((res) => {
+        if (pagesRequestRef.current !== requestId) return;
         const listed = res as {
           pages?: Array<{ page: string; file: string }>;
         };
@@ -148,21 +156,28 @@ export function PageOutline({
         }
       })
       .catch((error) => {
+        if (pagesRequestRef.current !== requestId) return;
         console.error('Could not list pages for outline:', error);
         setMessage(
           `Could not list pages: ${error instanceof Error ? error.message : String(error)}`,
         );
       });
-  }, []);
+  }, [site?.root]);
 
   useEffect(() => {
     refreshPages();
-  }, [refreshPages, site?.root]);
+    return () => {
+      pagesRequestRef.current += 1;
+    };
+  }, [refreshPages]);
 
   useEffect(() => {
+    let active = true;
     void window.cauldron
       .state()
-      .then((s) => setCanUndo(s.history?.canUndo ?? false))
+      .then((s) => {
+        if (active) setCanUndo(s.history?.canUndo ?? false);
+      })
       .catch((error) => {
         console.error('Could not load undo state for outline:', error);
       });
@@ -179,6 +194,7 @@ export function PageOutline({
       refreshPages();
     });
     return () => {
+      active = false;
       offHistory();
       offAgentDone();
     };

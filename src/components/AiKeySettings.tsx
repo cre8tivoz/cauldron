@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CauldronAiProvider, CauldronAiStatus } from '../cauldron-types';
 import { Button } from './ui/button';
 import {
@@ -42,16 +42,45 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(
     null,
   );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    void window.cauldron.aiStatus().then((next) => {
-      setStatus(next);
-      setModel(next.settings.model);
-      setOpen(!next.keys[next.settings.provider]);
-    });
+    mountedRef.current = true;
+    let active = true;
+    window.cauldron
+      .aiStatus()
+      .then((next) => {
+        if (!active) return;
+        setLoadError(null);
+        setStatus(next);
+        setModel(next.settings.model);
+        setOpen(!next.keys[next.settings.provider]);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setLoadError(
+          `Could not load AI key settings: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+    return () => {
+      active = false;
+      mountedRef.current = false;
+    };
   }, []);
 
-  if (!status) return null;
+  if (!status) {
+    if (!loadError) return null;
+    return (
+      <div className="ai-key-settings">
+        <div className="ai-key-note bad" role="alert">
+          {loadError}
+        </div>
+      </div>
+    );
+  }
   const provider = status.settings.provider;
   const info = PROVIDERS.find((item) => item.id === provider) ?? PROVIDERS[0];
   const takesKey = provider !== 'ollama';
@@ -63,6 +92,7 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
       | { ok: false; problem: string },
     good?: string,
   ) => {
+    if (!mountedRef.current) return;
     if (result.ok) {
       setStatus(result.status);
       setModel(result.status.settings.model);
@@ -75,8 +105,17 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
     setNote(null);
     try {
       await work();
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        setNote({
+          text: error instanceof Error ? error.message : String(error),
+          good: false,
+        });
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 
