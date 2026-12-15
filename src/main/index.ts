@@ -36,7 +36,7 @@ import {
 } from './site';
 import { Preview } from './preview';
 import { PreviewCompare } from './preview-compare';
-import { History } from './history';
+import { History, type Change } from './history';
 import { Runs, type Run } from './runs';
 import {
   collectCssRuleChanges,
@@ -1405,10 +1405,11 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
   }
   if (result.ok && full) {
     const exists = fs.existsSync(full);
+    const groupEntries: Array<Omit<Change, 'id' | 'at' | 'groupId'>> = [];
     if (before && exists) {
       const after = readFile(full);
       if (before.hash !== after.hash)
-        state.history.record({
+        groupEntries.push({
           file: full,
           location:
             'target' in request
@@ -1430,7 +1431,7 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
     } else if (!before && exists) {
       // A newly created file (new page or source): undo removes it cleanly.
       const after = readFile(full);
-      state.history.record({
+      groupEntries.push({
         file: full,
         location: { file: full, line: 1, column: 1, name: 'source' },
         operation: { kind: 'text', value: '' },
@@ -1446,7 +1447,7 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
     }
     for (const extra of extraWrites) {
       if (extra.beforeHash !== extra.afterHash) {
-        state.history.record({
+        groupEntries.push({
           file: extra.file,
           location: { file: extra.file, line: 1, column: 1, name: 'source' },
           operation: { kind: 'text', value: '' },
@@ -1462,6 +1463,9 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
             : undefined,
         });
       }
+    }
+    if (groupEntries.length > 0) {
+      state.history.recordGroup(groupEntries);
     }
     pushHistory();
     if (before || exists) refreshSelectionFromDisk();
@@ -1533,10 +1537,14 @@ function saveContent(payload: {
  */
 function writeSelection(
   operation: EditOperation,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; recordHistory?: boolean } = {},
 ):
-  | { ok: true; selection: unknown }
-  | { ok: boolean; problem: string; conflict?: unknown } {
+  | {
+      ok: true;
+      selection: unknown;
+      historyEntry?: Omit<Change, 'id' | 'at' | 'groupId'>;
+    }
+  | { ok: false; problem: string; conflict?: unknown } {
   const selection = state.selection;
   const site = state.site;
   if (!selection || !site)
@@ -1600,7 +1608,7 @@ function writeSelection(
       const forced = applyEdit(disk.text, selection.location, operation, {});
       if (!forced.ok) return { ok: false, problem: forced.reason };
       writeFileAtomic(selection.location.file, forced.text);
-      state.history.record({
+      const historyEntry: Omit<Change, 'id' | 'at' | 'groupId'> = {
         file: selection.location.file,
         location: selection.location,
         operation,
@@ -1610,11 +1618,14 @@ function writeSelection(
         afterHash: forced.hash,
         label: 'Edit',
         root: state.site?.root,
-      });
+      };
       selection.snapshot = forced.snapshot;
-      pushHistory();
-      pushSelection();
-      return { ok: true, selection: selectionView() };
+      if (options.recordHistory !== false) {
+        state.history.record(historyEntry);
+        pushHistory();
+        pushSelection();
+      }
+      return { ok: true, selection: selectionView(), historyEntry };
     }
     if (result.conflict) {
       return {
@@ -1634,7 +1645,7 @@ function writeSelection(
   if (hash !== result.hash) {
     return { ok: false, problem: 'The file changed while it was being saved.' };
   }
-  state.history.record({
+  const historyEntry: Omit<Change, 'id' | 'at' | 'groupId'> = {
     file: selection.location.file,
     location: selection.location,
     operation,
@@ -1644,12 +1655,15 @@ function writeSelection(
     afterHash: result.hash,
     label: operation.kind === 'text' ? 'Text edit' : 'Style edit',
     root: state.site?.root,
-  });
+  };
   selection.snapshot = result.snapshot;
-  pushHistory();
-  pushSelection();
-  status(`Saved ${relativeFile(selection.location.file)}`);
-  return { ok: true, selection: selectionView() };
+  if (options.recordHistory !== false) {
+    state.history.record(historyEntry);
+    pushHistory();
+    pushSelection();
+    status(`Saved ${relativeFile(selection.location.file)}`);
+  }
+  return { ok: true, selection: selectionView(), historyEntry };
 }
 
 /** The selected element as the brief describes it (sendAgent and the harness agree). */
@@ -2397,18 +2411,20 @@ function registerIpc(): void {
         if (!res.conflict) fail(res.problem);
         return res;
       }
-      for (const write of res.writes) {
-        state.history.record({
-          file: write.file,
-          location: { file: write.file, line: 1, column: 1, name: 'head' },
-          operation: { kind: 'text', value: '' },
-          before: write.before,
-          after: write.after,
-          beforeHash: write.beforeHash,
-          afterHash: write.afterHash,
-          label: `SEO on ${payload.file}`,
-          root: site.root,
-        });
+      if (res.writes.length > 0) {
+        state.history.recordGroup(
+          res.writes.map((write) => ({
+            file: write.file,
+            location: { file: write.file, line: 1, column: 1, name: 'head' },
+            operation: { kind: 'text', value: '' },
+            before: write.before,
+            after: write.after,
+            beforeHash: write.beforeHash,
+            afterHash: write.afterHash,
+            label: `SEO on ${payload.file}`,
+            root: site.root,
+          })),
+        );
       }
       if (res.writes.length > 0) {
         pushHistory();
@@ -3327,6 +3343,27 @@ function writeResponsiveSelection(
     return { ok: false, problem: res.problem };
   }
 
+  const prevLocation = { ...selection.location };
+  const prevSnapshot = selection.snapshot;
+
+  const rollbackResponsiveWrites = () => {
+    for (let i = res.writes.length - 1; i >= 0; i -= 1) {
+      const write = res.writes[i];
+      if (!isInside(site.root, write.file)) continue;
+      try {
+        if (write.created) {
+          fs.rmSync(write.file, { force: true });
+        } else {
+          writeFileAtomic(write.file, write.before);
+        }
+      } catch {
+        // Best-effort rollback of prior responsive writes.
+      }
+    }
+    selection.location = prevLocation;
+    selection.snapshot = prevSnapshot;
+  };
+
   // If the target file itself received an import (standalone layout-less page),
   // keep the selection's line and snapshot aligned before adding data-cauldron-r.
   const selfWrite = res.writes.find(
@@ -3346,8 +3383,8 @@ function writeResponsiveSelection(
     if (updatedSnapshot) selection.snapshot = updatedSnapshot;
   }
 
-  for (const write of res.writes) {
-    state.history.record({
+  const groupEntries: Array<Omit<Change, 'id' | 'at' | 'groupId'>> =
+    res.writes.map((write) => ({
       file: write.file,
       location: selection.location,
       operation: { kind: 'style', properties },
@@ -3358,8 +3395,7 @@ function writeResponsiveSelection(
       label: `${layer} style on <${selection.location.name}>`,
       created: write.created,
       root: site.root,
-    });
-  }
+    }));
 
   if (!existingResponsiveId) {
     const tagged = writeSelection(
@@ -3368,10 +3404,21 @@ function writeResponsiveSelection(
         name: 'data-cauldron-r',
         value: responsiveId,
       },
-      options,
+      { ...options, recordHistory: false },
     );
-    if (!tagged.ok) return tagged;
+    if (!tagged.ok) {
+      rollbackResponsiveWrites();
+      return tagged;
+    }
+    if (tagged.historyEntry) {
+      groupEntries.push({
+        ...tagged.historyEntry,
+        label: `${layer} style on <${selection.location.name}>`,
+      });
+    }
   }
+
+  state.history.recordGroup(groupEntries);
 
   pushHistory();
   pushSelection();

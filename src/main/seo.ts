@@ -1537,25 +1537,47 @@ export function writePageSeo(
       changes,
     );
 
-    if (nextLayoutText !== layoutDisk.text) {
-      writeFileAtomic(layout.layoutFile, nextLayoutText);
-      writes.push({
-        file: layout.layoutFile,
-        before: layoutDisk.text,
-        after: nextLayoutText,
-        beforeHash: layoutDisk.hash,
-        afterHash: hashOf(nextLayoutText),
-      });
-    }
-    if (nextPageText !== disk.text) {
-      writeFileAtomic(full, nextPageText);
-      writes.push({
-        file: full,
-        before: disk.text,
-        after: nextPageText,
-        beforeHash: disk.hash,
-        afterHash: hashOf(nextPageText),
-      });
+    const rollbackSeoWrites = () => {
+      for (let i = writes.length - 1; i >= 0; i -= 1) {
+        const w = writes[i];
+        if (!isInside(siteRoot, w.file)) continue;
+        try {
+          writeFileAtomic(w.file, w.before);
+        } catch {
+          // Best-effort compensating rollback.
+        }
+      }
+    };
+    try {
+      if (nextLayoutText !== layoutDisk.text) {
+        writeFileAtomic(layout.layoutFile, nextLayoutText);
+        writes.push({
+          file: layout.layoutFile,
+          before: layoutDisk.text,
+          after: nextLayoutText,
+          beforeHash: layoutDisk.hash,
+          afterHash: hashOf(nextLayoutText),
+        });
+      }
+      if (nextPageText !== disk.text) {
+        writeFileAtomic(full, nextPageText);
+        writes.push({
+          file: full,
+          before: disk.text,
+          after: nextPageText,
+          beforeHash: disk.hash,
+          afterHash: hashOf(nextPageText),
+        });
+      }
+    } catch (error) {
+      rollbackSeoWrites();
+      return {
+        ok: false,
+        problem:
+          error instanceof Error
+            ? `Could not save SEO changes: ${error.message}`
+            : 'Could not save SEO changes.',
+      };
     }
   } else {
     const nextText = updateStandaloneHead(disk.text, changes);
@@ -1577,6 +1599,15 @@ export function writePageSeo(
     label: current.label,
   });
   if ('problem' in updated) {
+    for (let i = writes.length - 1; i >= 0; i -= 1) {
+      const w = writes[i];
+      if (!isInside(siteRoot, w.file)) continue;
+      try {
+        writeFileAtomic(w.file, w.before);
+      } catch {
+        // Best-effort compensating rollback.
+      }
+    }
     return { ok: false, problem: updated.problem };
   }
   return { ok: true, entry: updated, writes };

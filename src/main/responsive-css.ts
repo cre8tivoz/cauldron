@@ -713,8 +713,27 @@ export function writeResponsiveStyle(
   ];
 
   if (wiring.kind === 'wire') {
-    const layoutWrite = insertResponsiveCssImport(wiring.file, file);
-    if (layoutWrite) writes.push(layoutWrite);
+    try {
+      const layoutWrite = insertResponsiveCssImport(wiring.file, file);
+      if (layoutWrite) writes.push(layoutWrite);
+    } catch (error) {
+      try {
+        if (!existed) {
+          fs.rmSync(file, { force: true });
+        } else {
+          writeFileAtomic(file, before);
+        }
+      } catch {
+        // Best-effort rollback before surfacing the wiring error.
+      }
+      return {
+        ok: false,
+        problem:
+          error instanceof Error
+            ? `Could not wire responsive stylesheet import: ${error.message}`
+            : 'Could not wire responsive stylesheet import.',
+      };
+    }
   }
 
   return {

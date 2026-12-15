@@ -22,6 +22,11 @@ export type Change = {
   at: number;
   runId?: string;
   /**
+   * Shared transaction identifier for multi-file edits recorded together via
+   * `recordGroup()`. Undo and redo apply every entry in the group atomically.
+   */
+  groupId?: number;
+  /**
    * A file this history created. Undo deletes it rather than writing an empty
    * file; redo recreates it only when the path is still absent.
    */
@@ -93,11 +98,54 @@ type ReplayWrite = {
   kind: 'undo' | 'redo';
 };
 
+type VirtualFileState = {
+  exists: boolean;
+  text: string;
+  hash: string;
+};
+
+type PlannedReplayStep = {
+  change: Change;
+  beforeHash: string;
+  afterHash: string;
+  nextState: VirtualFileState;
+};
+
+type OriginalDiskSnapshot = {
+  file: string;
+  root?: string;
+  exists: boolean;
+  bytes: Buffer | null;
+};
+
+function rollbackSnapshots(
+  appliedFiles: string[],
+  snapshots: Map<string, OriginalDiskSnapshot>,
+): void {
+  for (let i = appliedFiles.length - 1; i >= 0; i -= 1) {
+    const snapshot = snapshots.get(appliedFiles[i]);
+    if (!snapshot) continue;
+    if (snapshot.root && !isInside(snapshot.root, snapshot.file)) continue;
+    try {
+      if (!snapshot.exists) {
+        fs.rmSync(snapshot.file, { force: true });
+      } else if (snapshot.bytes !== null) {
+        fs.mkdirSync(path.dirname(snapshot.file), { recursive: true });
+        if (snapshot.root && !isInside(snapshot.root, snapshot.file)) continue;
+        writeFileAtomic(snapshot.file, snapshot.bytes);
+      }
+    } catch {
+      // Best-effort rollback; original failure will still propagate.
+    }
+  }
+}
+
 export class History {
   private changes: Change[] = [];
   private replayWrites: ReplayWrite[] = [];
   private cursor = 0;
   private nextId = 1;
+  private nextGroupId = 1;
 
   record(change: Omit<Change, 'id' | 'at'>): Change {
     const entry: Change = { ...change, id: this.nextId, at: Date.now() };
@@ -108,6 +156,33 @@ export class History {
     return entry;
   }
 
+  /**
+   * Records a multi-file operation as one atomic Undo/Redo transaction.
+   * Single-entry calls behave identically to `record()`.
+   */
+  recordGroup(changes: Array<Omit<Change, 'id' | 'at' | 'groupId'>>): Change[] {
+    if (changes.length === 0) return [];
+    if (changes.length === 1) return [this.record(changes[0])];
+    const groupId = this.nextGroupId;
+    this.nextGroupId += 1;
+    const at = Date.now();
+    this.changes = this.changes.slice(0, this.cursor);
+    const recorded: Change[] = [];
+    for (const change of changes) {
+      const entry: Change = {
+        ...change,
+        id: this.nextId,
+        at,
+        groupId,
+      };
+      this.nextId += 1;
+      this.changes.push(entry);
+      recorded.push(entry);
+    }
+    this.cursor = this.changes.length;
+    return recorded;
+  }
+
   state(): HistoryState {
     return {
       canUndo: this.cursor > 0,
@@ -115,128 +190,306 @@ export class History {
     };
   }
 
-  /** Returns the change to invert, or a conflict when the file moved on since. */
-  undo(): { change: Change; diskText: string } | { problem: string } {
-    const change = this.changes[this.cursor - 1];
-    if (!change) return { problem: 'There is nothing to undo.' };
-    const scope = outOfScope(change);
-    if (scope) return { problem: scope };
-    if (change.created) {
-      let disk;
-      try {
-        disk = readFile(change.file);
-      } catch {
-        return { problem: 'The file being undone no longer exists.' };
-      }
-      if (disk.hash !== change.afterHash) {
-        return {
-          problem: 'That new file has been changed since. Nothing was deleted.',
-        };
-      }
-      fs.rmSync(change.file);
-      this.cursor -= 1;
-      this.replayWrites.push({
-        file: change.file,
-        beforeHash: disk.hash,
-        afterHash: '',
-        at: Date.now(),
-        changeId: change.id,
-        changeAt: change.at,
-        kind: 'undo',
-      });
-      return { change, diskText: '' };
-    }
-    let disk;
-    try {
-      disk = readFile(change.file);
-    } catch {
-      return { problem: 'The file being undone no longer exists.' };
-    }
-    const restored = mergeRegion(change.after, change.before, disk.text);
-    if (restored === null) {
-      return {
-        problem:
-          'That change cannot be undone because the file has changed since. Nothing was overwritten.',
-      };
-    }
-    writeFileAtomic(change.file, restored);
-    this.cursor -= 1;
-    this.replayWrites.push({
-      file: change.file,
-      beforeHash: disk.hash,
-      afterHash: hashOf(restored),
-      at: Date.now(),
-      changeId: change.id,
-      changeAt: change.at,
-      kind: 'undo',
-    });
-    return { change, diskText: restored };
-  }
+  /** Returns the change(s) to invert, or a conflict when any file moved on since. */
+  undo():
+    | { change: Change; changes?: Change[]; diskText: string }
+    | { problem: string } {
+    const top = this.changes[this.cursor - 1];
+    if (!top) return { problem: 'There is nothing to undo.' };
 
-  redo(): { change: Change } | { problem: string } {
-    const change = this.changes[this.cursor];
-    if (!change) return { problem: 'There is nothing to redo.' };
-    const scope = outOfScope(change);
-    if (scope) return { problem: scope };
-    if (change.created) {
-      if (fs.existsSync(change.file)) {
-        return {
-          problem:
-            'That file exists again, so redoing the creation would overwrite it. Nothing was overwritten.',
-        };
+    // Collect the entire transaction group (in reverse execution order).
+    const group: Change[] = [top];
+    if (top.groupId !== undefined) {
+      for (let i = this.cursor - 2; i >= 0; i -= 1) {
+        if (this.changes[i].groupId !== top.groupId) break;
+        group.push(this.changes[i]);
       }
-      fs.mkdirSync(path.dirname(change.file), { recursive: true });
-      // Creating parents may resolve a swapped ancestor; check again before publishing.
-      const afterMkdir = outOfScope(change);
-      if (afterMkdir) return { problem: afterMkdir };
-      try {
-        createFileAtomic(change.file, change.after);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+    }
+
+    const virtualDisk = new Map<string, VirtualFileState>();
+    const originalSnapshots = new Map<string, OriginalDiskSnapshot>();
+    const steps: PlannedReplayStep[] = [];
+
+    for (const change of group) {
+      const scope = outOfScope(change);
+      if (scope) return { problem: scope };
+
+      let current = virtualDisk.get(change.file);
+      if (!current) {
+        if (fs.existsSync(change.file)) {
+          let disk;
+          try {
+            disk = readFile(change.file);
+          } catch {
+            return { problem: 'The file being undone no longer exists.' };
+          }
+          current = { exists: true, text: disk.text, hash: disk.hash };
+          originalSnapshots.set(change.file, {
+            file: change.file,
+            root: change.root,
+            exists: true,
+            bytes: Buffer.from(disk.text, 'utf8'),
+          });
+        } else {
+          current = { exists: false, text: '', hash: '' };
+          originalSnapshots.set(change.file, {
+            file: change.file,
+            root: change.root,
+            exists: false,
+            bytes: null,
+          });
+        }
+      }
+
+      if (change.created) {
+        if (!current.exists) {
+          return { problem: 'The file being undone no longer exists.' };
+        }
+        if (current.hash !== change.afterHash) {
           return {
             problem:
-              'That file appeared again, so redoing the creation would overwrite it. Nothing was overwritten.',
+              'That new file has been changed since. Nothing was deleted.',
           };
         }
-        throw error;
+        const nextState: VirtualFileState = {
+          exists: false,
+          text: '',
+          hash: '',
+        };
+        virtualDisk.set(change.file, nextState);
+        steps.push({
+          change,
+          beforeHash: current.hash,
+          afterHash: '',
+          nextState,
+        });
+        continue;
       }
-      this.cursor += 1;
+
+      if (!current.exists) {
+        return { problem: 'The file being undone no longer exists.' };
+      }
+      const restored = mergeRegion(change.after, change.before, current.text);
+      if (restored === null) {
+        return {
+          problem:
+            'That change cannot be undone because the file has changed since. Nothing was overwritten.',
+        };
+      }
+      const afterHash = hashOf(restored);
+      const nextState: VirtualFileState = {
+        exists: true,
+        text: restored,
+        hash: afterHash,
+      };
+      virtualDisk.set(change.file, nextState);
+      steps.push({
+        change,
+        beforeHash: current.hash,
+        afterHash,
+        nextState,
+      });
+    }
+
+    // Apply the final net state of each unique file with compensating rollback.
+    const appliedFiles: string[] = [];
+    try {
+      for (const [file, finalState] of virtualDisk.entries()) {
+        const snapshot = originalSnapshots.get(file);
+        if (snapshot?.root && !isInside(snapshot.root, file)) {
+          rollbackSnapshots(appliedFiles, originalSnapshots);
+          return {
+            problem:
+              'That file is no longer inside the site it was created in. Nothing was changed.',
+          };
+        }
+        if (!finalState.exists) {
+          fs.rmSync(file);
+        } else {
+          writeFileAtomic(file, finalState.text);
+        }
+        appliedFiles.push(file);
+      }
+    } catch (error) {
+      rollbackSnapshots(appliedFiles, originalSnapshots);
+      throw error;
+    }
+
+    this.cursor -= group.length;
+    const now = Date.now();
+    for (const step of steps) {
       this.replayWrites.push({
-        file: change.file,
-        beforeHash: '',
-        afterHash: change.afterHash,
-        at: Date.now(),
-        changeId: change.id,
-        changeAt: change.at,
+        file: step.change.file,
+        beforeHash: step.beforeHash,
+        afterHash: step.afterHash,
+        at: now,
+        changeId: step.change.id,
+        changeAt: step.change.at,
+        kind: 'undo',
+      });
+    }
+    const primaryDiskText = virtualDisk.get(top.file)?.text ?? '';
+    return group.length > 1
+      ? { change: top, changes: group, diskText: primaryDiskText }
+      : { change: top, diskText: primaryDiskText };
+  }
+
+  redo(): { change: Change; changes?: Change[] } | { problem: string } {
+    const first = this.changes[this.cursor];
+    if (!first) return { problem: 'There is nothing to redo.' };
+
+    // Collect the entire transaction group (in forward execution order).
+    const group: Change[] = [first];
+    if (first.groupId !== undefined) {
+      for (let i = this.cursor + 1; i < this.changes.length; i += 1) {
+        if (this.changes[i].groupId !== first.groupId) break;
+        group.push(this.changes[i]);
+      }
+    }
+
+    const virtualDisk = new Map<string, VirtualFileState>();
+    const originalSnapshots = new Map<string, OriginalDiskSnapshot>();
+    const steps: PlannedReplayStep[] = [];
+
+    for (const change of group) {
+      const scope = outOfScope(change);
+      if (scope) return { problem: scope };
+
+      let current = virtualDisk.get(change.file);
+      if (!current) {
+        if (fs.existsSync(change.file)) {
+          let disk;
+          try {
+            disk = readFile(change.file);
+          } catch {
+            return { problem: 'The file being redone no longer exists.' };
+          }
+          current = { exists: true, text: disk.text, hash: disk.hash };
+          originalSnapshots.set(change.file, {
+            file: change.file,
+            root: change.root,
+            exists: true,
+            bytes: Buffer.from(disk.text, 'utf8'),
+          });
+        } else {
+          current = { exists: false, text: '', hash: '' };
+          originalSnapshots.set(change.file, {
+            file: change.file,
+            root: change.root,
+            exists: false,
+            bytes: null,
+          });
+        }
+      }
+
+      if (change.created) {
+        if (current.exists) {
+          return {
+            problem:
+              'That file exists again, so redoing the creation would overwrite it. Nothing was overwritten.',
+          };
+        }
+        const nextState: VirtualFileState = {
+          exists: true,
+          text: change.after,
+          hash: change.afterHash,
+        };
+        virtualDisk.set(change.file, nextState);
+        steps.push({
+          change,
+          beforeHash: '',
+          afterHash: change.afterHash,
+          nextState,
+        });
+        continue;
+      }
+
+      if (!current.exists) {
+        return { problem: 'The file being redone no longer exists.' };
+      }
+      const restored = mergeRegion(change.before, change.after, current.text);
+      if (restored === null) {
+        return {
+          problem:
+            'That change cannot be redone because the file has changed since. Nothing was overwritten.',
+        };
+      }
+      const afterHash = hashOf(restored);
+      const nextState: VirtualFileState = {
+        exists: true,
+        text: restored,
+        hash: afterHash,
+      };
+      virtualDisk.set(change.file, nextState);
+      steps.push({
+        change,
+        beforeHash: current.hash,
+        afterHash,
+        nextState,
+      });
+    }
+
+    const appliedFiles: string[] = [];
+    try {
+      for (const [file, finalState] of virtualDisk.entries()) {
+        const snapshot = originalSnapshots.get(file);
+        if (!snapshot) continue;
+        if (!snapshot.exists && finalState.exists) {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          // Creating parents may resolve a swapped ancestor; check again before publishing.
+          if (snapshot.root && !isInside(snapshot.root, file)) {
+            rollbackSnapshots(appliedFiles, originalSnapshots);
+            return {
+              problem:
+                'That file is no longer inside the site it was created in. Nothing was changed.',
+            };
+          }
+          try {
+            createFileAtomic(file, finalState.text);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+              rollbackSnapshots(appliedFiles, originalSnapshots);
+              return {
+                problem:
+                  'That file appeared again, so redoing the creation would overwrite it. Nothing was overwritten.',
+              };
+            }
+            throw error;
+          }
+        } else if (finalState.exists) {
+          if (snapshot.root && !isInside(snapshot.root, file)) {
+            rollbackSnapshots(appliedFiles, originalSnapshots);
+            return {
+              problem:
+                'That file is no longer inside the site it was created in. Nothing was changed.',
+            };
+          }
+          writeFileAtomic(file, finalState.text);
+        }
+        appliedFiles.push(file);
+      }
+    } catch (error) {
+      rollbackSnapshots(appliedFiles, originalSnapshots);
+      throw error;
+    }
+
+    this.cursor += group.length;
+    const now = Date.now();
+    for (const step of steps) {
+      this.replayWrites.push({
+        file: step.change.file,
+        beforeHash: step.beforeHash,
+        afterHash: step.afterHash,
+        at: now,
+        changeId: step.change.id,
+        changeAt: step.change.at,
         kind: 'redo',
       });
-      return { change };
     }
-    let disk;
-    try {
-      disk = readFile(change.file);
-    } catch {
-      return { problem: 'The file being redone no longer exists.' };
-    }
-    const restored = mergeRegion(change.before, change.after, disk.text);
-    if (restored === null) {
-      return {
-        problem:
-          'That change cannot be redone because the file has changed since. Nothing was overwritten.',
-      };
-    }
-    writeFileAtomic(change.file, restored);
-    this.cursor += 1;
-    this.replayWrites.push({
-      file: change.file,
-      beforeHash: disk.hash,
-      afterHash: hashOf(restored),
-      at: Date.now(),
-      changeId: change.id,
-      changeAt: change.at,
-      kind: 'redo',
-    });
-    return { change };
+    const last = group[group.length - 1];
+    return group.length > 1
+      ? { change: last, changes: group }
+      : { change: last };
   }
 
   list(): Change[] {

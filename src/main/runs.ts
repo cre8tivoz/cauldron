@@ -670,7 +670,32 @@ export class Runs {
     }
 
     const backups = new Map<string, Buffer | null>();
+    const afterBytes = new Map<string, Buffer | null>();
     for (const change of run.files) {
+      const full = path.join(root, change.file);
+      if (change.afterHash === null) {
+        afterBytes.set(change.file, null);
+      } else {
+        try {
+          const currentBytes = fs.readFileSync(full);
+          if (hashBytes(currentBytes) !== change.afterHash) {
+            return {
+              ok: false,
+              problem: `These files changed after the run, so nothing was touched: ${change.file}`,
+              clashes: [change.file],
+              uncertain: [],
+            };
+          }
+          afterBytes.set(change.file, currentBytes);
+        } catch {
+          return {
+            ok: false,
+            problem: `These files changed after the run, so nothing was touched: ${change.file}`,
+            clashes: [change.file],
+            uncertain: [],
+          };
+        }
+      }
       if (change.beforeHash === null) {
         backups.set(change.file, null);
         continue;
@@ -688,32 +713,88 @@ export class Runs {
       backups.set(change.file, bytes);
     }
 
-    for (const change of run.files) {
-      const full = path.join(root, change.file);
-      if (!isInside(root, full)) {
-        return {
-          ok: false,
-          problem:
-            'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
-          clashes: [],
-          uncertain: [],
-        };
+    const applied: Array<{
+      file: string;
+      full: string;
+      previous: Buffer | null;
+    }> = [];
+    const rollbackApplied = (): string[] => {
+      const rollbackFailed: string[] = [];
+      for (let i = applied.length - 1; i >= 0; i -= 1) {
+        const step = applied[i];
+        if (!isInside(root, step.full)) {
+          rollbackFailed.push(step.file);
+          continue;
+        }
+        try {
+          if (step.previous === null) {
+            fs.rmSync(step.full, { force: true });
+          } else {
+            fs.mkdirSync(path.dirname(step.full), { recursive: true });
+            if (!isInside(root, step.full)) {
+              rollbackFailed.push(step.file);
+              continue;
+            }
+            writeFileAtomic(step.full, step.previous);
+          }
+        } catch {
+          rollbackFailed.push(step.file);
+        }
       }
-      const before = backups.get(change.file) ?? null;
-      if (before === null) fs.rmSync(full, { force: true });
-      else {
-        fs.mkdirSync(path.dirname(full), { recursive: true });
+      return rollbackFailed;
+    };
+
+    try {
+      for (const change of run.files) {
+        const full = path.join(root, change.file);
         if (!isInside(root, full)) {
+          const failed = rollbackApplied();
           return {
             ok: false,
             problem:
-              'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
+              failed.length === 0
+                ? 'One or more files in this run resolve outside the open site, so undo was rolled back.'
+                : `One or more files in this run resolve outside the open site. Rollback could not restore: ${failed.join(', ')}`,
             clashes: [],
             uncertain: [],
           };
         }
-        writeFileAtomic(full, before);
+        const before = backups.get(change.file) ?? null;
+        if (before === null) fs.rmSync(full, { force: true });
+        else {
+          fs.mkdirSync(path.dirname(full), { recursive: true });
+          if (!isInside(root, full)) {
+            const failed = rollbackApplied();
+            return {
+              ok: false,
+              problem:
+                failed.length === 0
+                  ? 'One or more files in this run resolve outside the open site, so undo was rolled back.'
+                  : `One or more files in this run resolve outside the open site. Rollback could not restore: ${failed.join(', ')}`,
+              clashes: [],
+              uncertain: [],
+            };
+          }
+          writeFileAtomic(full, before);
+        }
+        applied.push({
+          file: change.file,
+          full,
+          previous: afterBytes.get(change.file) ?? null,
+        });
       }
+    } catch (error) {
+      const failed = rollbackApplied();
+      const detail = error instanceof Error ? error.message : String(error);
+      return {
+        ok: false,
+        problem:
+          failed.length === 0
+            ? `Undo failed (${detail}); all prior file changes were rolled back.`
+            : `Undo failed (${detail}); rollback could not restore: ${failed.join(', ')}`,
+        clashes: [],
+        uncertain: [],
+      };
     }
 
     run.note = `${run.note} Undone.`;
