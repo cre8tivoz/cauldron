@@ -67,13 +67,19 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     root: string;
     page: string;
     index: string;
+    tag: string;
   } | null>(null);
-  const replaceIndex =
+  const activeReplaceTarget =
     replaceTarget && replaceTarget.root === root && replaceTarget.page === page
-      ? replaceTarget.index
-      : '';
-  const selectedReplaceSection =
-    sections.find((section) => String(section.index) === replaceIndex) ?? null;
+      ? replaceTarget
+      : null;
+  const selectedReplaceSection = activeReplaceTarget
+    ? (sections.find(
+        (section) =>
+          String(section.index) === activeReplaceTarget.index &&
+          section.tag === activeReplaceTarget.tag,
+      ) ?? null)
+    : null;
   const replaceSelector = selectedReplaceSection?.tag ?? '';
   const replaceSelectValue = selectedReplaceSection
     ? String(selectedReplaceSection.index)
@@ -191,7 +197,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         target &&
         target.root === root &&
         target.page === page &&
-        targets.some((section) => String(section.index) === target.index)
+        targets.some(
+          (section) =>
+            String(section.index) === target.index &&
+            section.tag === target.tag,
+        )
           ? target
           : null,
       );
@@ -229,6 +239,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         setMessage(result.problem ?? 'That piece could not be added.');
         return;
       }
+      setReplaceTarget(null);
       refreshCatalogue((revision) => revision + 1);
       setLastRun(result.runId ?? null);
       const addedRoute =
@@ -347,13 +358,18 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
           <span>Section to replace:</span>
           <Select
             value={replaceSelectValue}
-            onValueChange={(value) =>
+            onValueChange={(value) => {
+              if (!root || value === NO_REPLACE_TARGET) {
+                setReplaceTarget(null);
+                return;
+              }
+              const picked = sections.find(
+                (section) => String(section.index) === value,
+              );
               setReplaceTarget(
-                root && value !== NO_REPLACE_TARGET
-                  ? { root, page, index: value }
-                  : null,
-              )
-            }
+                picked ? { root, page, index: value, tag: picked.tag } : null,
+              );
+            }}
             disabled={!sections.length}
           >
             <SelectTrigger
@@ -395,6 +411,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                 result.ok,
               );
               if (result.ok) {
+                setReplaceTarget(null);
                 refreshCatalogue((revision) => revision + 1);
                 setLastRun(null);
                 setLastAddedPage(null);

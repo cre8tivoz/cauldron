@@ -175,15 +175,15 @@ function astroFrontmatterBounds(
   text: string,
 ): { start: number; end: number; bodyStart: number; content: string } | null {
   const match =
-    /^---\r?\n(?:---[ \t]*(?:\r?\n|$)|([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$))/.exec(
+    /^(\uFEFF?(?:[ \t]*\r?\n)*)---\r?\n(?:---[ \t]*(?:\r?\n|$)|([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$))/.exec(
       text,
     );
   if (!match) return null;
   return {
-    start: 0,
+    start: match[1].length,
     end: match[0].length,
     bodyStart: match[0].length,
-    content: match[1] ?? '',
+    content: match[2] ?? '',
   };
 }
 
@@ -361,9 +361,16 @@ function updateMarkdownFrontmatter(
   changes: Partial<SeoValues>,
 ): string {
   const bounds = astroFrontmatterBounds(text);
+  const prefix = bounds
+    ? text.slice(0, bounds.start)
+    : text.startsWith('\uFEFF')
+      ? '\uFEFF'
+      : '';
   const existingLines =
     bounds && bounds.content !== '' ? bounds.content.split(/\r?\n/) : [];
-  const body = bounds ? text.slice(bounds.bodyStart) : text;
+  const body = bounds
+    ? text.slice(bounds.bodyStart)
+    : text.slice(prefix.length);
 
   const keyMap: Record<SeoField, string[]> = {
     title: ['title'],
@@ -422,7 +429,7 @@ function updateMarkdownFrontmatter(
   );
   const fmText =
     cleanLines.length > 0 ? `---\n${cleanLines.join('\n')}\n---\n` : '';
-  return `${fmText}${body}`;
+  return `${prefix}${fmText}${body}`;
 }
 
 /** Replaces HTML comments with same-length spaces to preserve offsets while ignoring commented markup. */
@@ -944,14 +951,17 @@ function ensureLayoutSupportsSeoProps(
       fmText = `${fmText.trimEnd()}\nconst { ${allNames} } = Astro.props;\n`;
     }
 
-    next = `---\n${fmText.trim()}\n---\n${next.slice(fm.bodyStart)}`;
+    const prefix = next.slice(0, fm.start);
+    next = `${prefix}---\n${fmText.trim()}\n---\n${next.slice(fm.bodyStart)}`;
   } else {
     // Layout has no Astro frontmatter yet: initialize `interface Props` and
     // `Astro.props` destructuring before inserting prop expressions in `<head>`.
     const allFields = [...new Set<SeoField>(neededFields)];
     const defs = allFields.map((field) => `  ${propDefs[field]}`).join('\n');
     const names = allFields.join(', ');
-    next = `---\ninterface Props {\n${defs}\n}\nconst { ${names} } = Astro.props;\n---\n${next}`;
+    const bom = next.startsWith('\uFEFF') ? '\uFEFF' : '';
+    const rest = bom ? next.slice(1) : next;
+    next = `${bom}---\ninterface Props {\n${defs}\n}\nconst { ${names} } = Astro.props;\n---\n${rest}`;
   }
 
   // 3. Ensure matching `<head>` tags exist once.
@@ -1034,7 +1044,7 @@ function updateStandaloneHead(
   let next = pageText;
   if (!findHeadBounds(next)) {
     const fm = astroFrontmatterBounds(next);
-    const insertAt = fm ? fm.bodyStart : 0;
+    const insertAt = fm ? fm.bodyStart : next.startsWith('\uFEFF') ? 1 : 0;
     next = `${next.slice(0, insertAt)}<head>\n</head>\n${next.slice(insertAt)}`;
   }
 

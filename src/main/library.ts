@@ -894,6 +894,10 @@ const STYLE_REVISION: Record<string, number> = {
   'woven-cloth': 2,
   'dock-nav': 2,
   'editorial-hero': 2,
+  'aurora-field': 2,
+  'dot-matrix': 2,
+  'grain-gradient': 2,
+  coverflow: 2,
 };
 
 export function inlineLibraryPiece(pieceId: string): {
