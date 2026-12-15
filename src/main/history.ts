@@ -1,8 +1,7 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
-import type { EditOperation, Location } from './edit';
+import { findTag, type EditOperation, type Location } from './edit';
 
 export type Change = {
   id: number;
@@ -32,6 +31,8 @@ export type Change = {
    * outside the site. Older records without it keep their previous behaviour.
    */
   root?: string;
+  /** Failed compensation can only be undone against the exact written bytes. */
+  rollback?: { beforeBytes: Buffer | null };
 };
 
 export type HistoryState = { canUndo: boolean; canRedo: boolean };
@@ -98,6 +99,7 @@ type VirtualFileState = {
   text: string;
   hash: string;
   byteHash: string;
+  bytes?: Buffer;
 };
 
 type PlannedReplayStep = {
@@ -115,10 +117,6 @@ type OriginalDiskSnapshot = {
   bytes: Buffer | null;
 };
 
-function hashBytes(bytes: Uint8Array): string {
-  return crypto.createHash('sha256').update(bytes).digest('hex');
-}
-
 function matchesDiskState(
   file: string,
   expected: { exists: boolean; byteHash: string },
@@ -127,76 +125,80 @@ function matchesDiskState(
   if (exists !== expected.exists) return false;
   if (!exists) return true;
   try {
-    return hashBytes(fs.readFileSync(file)) === expected.byteHash;
+    return hashOf(fs.readFileSync(file)) === expected.byteHash;
   } catch {
     return false;
   }
 }
 
-/**
- * Rebases a 1-indexed opening-tag line across one or more replayed file changes
- * using each change's actual diff span. Edits strictly below the line leave it
- * untouched; edits strictly above shift it; deleting or ambiguously reshaping
- * the span containing the line returns `null` so the caller clears selection.
- */
-export function rebaseLineForReplay(
-  selectionLine: number,
-  replayedChanges: Change[],
-  file: string,
-  direction: 'undo' | 'redo',
-): number | null {
-  let currentLine = selectionLine;
-  for (const change of replayedChanges) {
-    if (change.file !== file) continue;
-    if (change.created && direction === 'undo') return null;
-    const fromText = direction === 'undo' ? change.after : change.before;
-    const toText = direction === 'undo' ? change.before : change.after;
-    if (fromText === toText) continue;
+export type ReplayedFile = {
+  file: string;
+  before: string | null;
+  after: string | null;
+};
 
-    const fromLines = fromText.split('\n');
-    const toLines = toText.split('\n');
+type ReplayResult = {
+  change: Change;
+  changes?: Change[];
+  files: ReplayedFile[];
+};
 
-    let prefix = 0;
-    const minLen = Math.min(fromLines.length, toLines.length);
-    while (prefix < minLen && fromLines[prefix] === toLines[prefix]) {
-      prefix += 1;
-    }
+/** Keep the opening tag only if its anchor survived the actual replay. */
+export function rebaseLocationForReplay(
+  location: Location,
+  selectionSource: string,
+  replay: ReplayedFile,
+): Location | null {
+  const { before, after } = replay;
+  if (before === null || after === null || selectionSource !== before)
+    return null;
+  if (before === after) return location;
+  const tag = findTag(before, location);
+  if (!tag) return null;
 
-    let suffix = 0;
-    while (
-      suffix < minLen - prefix &&
-      fromLines[fromLines.length - 1 - suffix] ===
-        toLines[toLines.length - 1 - suffix]
-    ) {
-      suffix += 1;
-    }
-
-    const spanStart = prefix + 1;
-    const spanEnd = fromLines.length - suffix;
-    const toSpanLen = toLines.length - prefix - suffix;
-    const delta = toLines.length - fromLines.length;
-
-    if (currentLine < spanStart) {
-      // Edit is strictly below the selected opening tag.
-      continue;
-    }
-    if (currentLine > spanEnd) {
-      // Edit is strictly above the selected opening tag (including prepended imports).
-      currentLine += delta;
-      if (currentLine < 1) return null;
-      continue;
-    }
-    // The changed span overlaps the selected opening tag's line.
-    if (toSpanLen === 0) {
-      // Pure deletion of the lines containing the selected tag.
-      return null;
-    }
-    if (currentLine > spanStart && delta !== 0) {
-      // Multi-line replacement shifted/reshaped lines inside the span containing the tag.
-      return null;
-    }
+  const commonLength = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < commonLength && before[prefix] === after[prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < commonLength &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  ) {
+    suffix++;
   }
-  return currentLine;
+
+  // Independent prefix and suffix matches can overlap for repeated text.
+  // Only use anchors that survive every placement of the changed span.
+  const anchorEnd = tag.start + tag.name.length + 2;
+  const delta = after.length - before.length;
+  let offset: number;
+  if (anchorEnd <= Math.min(prefix, commonLength - suffix)) {
+    offset = tag.start;
+  } else if (
+    tag.start >= before.length - Math.min(suffix, commonLength - prefix)
+  ) {
+    offset = tag.start + delta;
+  } else {
+    return null;
+  }
+  const head = after.slice(0, offset);
+  const next = {
+    ...location,
+    line: head.split('\n').length,
+    column: offset - head.lastIndexOf('\n'),
+  };
+  return findTag(after, next)?.start === offset ? next : null;
+}
+
+function replayedFiles(
+  originals: Map<string, OriginalDiskSnapshot>,
+  final: Map<string, VirtualFileState>,
+): ReplayedFile[] {
+  return Array.from(final, ([file, state]) => ({
+    file,
+    before: originals.get(file)?.bytes?.toString('utf8') ?? null,
+    after: state.exists ? state.text : null,
+  }));
 }
 
 function rollbackSnapshots(
@@ -314,7 +316,7 @@ export class History {
 
   /** Returns the change(s) to invert, or a conflict when any file moved on since. */
   undo():
-    | { change: Change; changes?: Change[]; diskText: string }
+    | (ReplayResult & { diskText: string })
     | { problem: string } {
     const top = this.changes[this.cursor - 1];
     if (!top) return { problem: 'There is nothing to undo.' };
@@ -347,7 +349,7 @@ export class History {
           }
           const text = raw.toString('utf8');
           const textHash = hashOf(text);
-          const byteHash = hashBytes(raw);
+          const byteHash = hashOf(raw);
           current = { exists: true, text, hash: textHash, byteHash };
           originalSnapshots.set(change.file, {
             file: change.file,
@@ -366,6 +368,16 @@ export class History {
             bytes: null,
           });
         }
+      }
+
+      if (
+        change.rollback &&
+        (!current.exists || current.byteHash !== change.afterHash)
+      ) {
+        return {
+          problem:
+            'Responsive rollback cannot be retried because the file no longer matches what Cauldron wrote. Nothing was overwritten.',
+        };
       }
 
       if (change.created) {
@@ -397,7 +409,10 @@ export class History {
       if (!current.exists) {
         return { problem: 'The file being undone no longer exists.' };
       }
-      const restored = mergeRegion(change.after, change.before, current.text);
+      const recoveryBytes = change.rollback?.beforeBytes;
+      const restored = recoveryBytes
+        ? recoveryBytes.toString('utf8')
+        : mergeRegion(change.after, change.before, current.text);
       if (restored === null) {
         return {
           problem:
@@ -409,7 +424,8 @@ export class History {
         exists: true,
         text: restored,
         hash: afterHash,
-        byteHash: hashBytes(Buffer.from(restored, 'utf8')),
+        byteHash: hashOf(recoveryBytes ?? restored),
+        ...(recoveryBytes ? { bytes: recoveryBytes } : {}),
       };
       virtualDisk.set(change.file, nextState);
       steps.push({
@@ -459,7 +475,7 @@ export class History {
         if (!finalState.exists) {
           fs.rmSync(file);
         } else {
-          writeFileAtomic(file, finalState.text);
+          writeFileAtomic(file, finalState.bytes ?? finalState.text);
         }
         appliedFiles.push(file);
         writtenStates.set(file, finalState);
@@ -482,6 +498,8 @@ export class History {
     }
 
     this.cursor -= group.length;
+    // Retrying compensation must not make the failed transaction redoable.
+    if (top.rollback) this.changes.splice(this.cursor, group.length);
     const now = Date.now();
     for (const step of steps) {
       this.replayWrites.push({
@@ -494,13 +512,14 @@ export class History {
         kind: 'undo',
       });
     }
+    const files = replayedFiles(originalSnapshots, virtualDisk);
     const primaryDiskText = virtualDisk.get(top.file)?.text ?? '';
     return group.length > 1
-      ? { change: top, changes: group, diskText: primaryDiskText }
-      : { change: top, diskText: primaryDiskText };
+      ? { change: top, changes: group, files, diskText: primaryDiskText }
+      : { change: top, files, diskText: primaryDiskText };
   }
 
-  redo(): { change: Change; changes?: Change[] } | { problem: string } {
+  redo(): ReplayResult | { problem: string } {
     const first = this.changes[this.cursor];
     if (!first) return { problem: 'There is nothing to redo.' };
 
@@ -532,7 +551,7 @@ export class History {
           }
           const text = raw.toString('utf8');
           const textHash = hashOf(text);
-          const byteHash = hashBytes(raw);
+          const byteHash = hashOf(raw);
           current = { exists: true, text, hash: textHash, byteHash };
           originalSnapshots.set(change.file, {
             file: change.file,
@@ -564,7 +583,7 @@ export class History {
           exists: true,
           text: change.after,
           hash: change.afterHash,
-          byteHash: hashBytes(Buffer.from(change.after, 'utf8')),
+          byteHash: hashOf(change.after),
         };
         virtualDisk.set(change.file, nextState);
         steps.push({
@@ -591,7 +610,7 @@ export class History {
         exists: true,
         text: restored,
         hash: afterHash,
-        byteHash: hashBytes(Buffer.from(restored, 'utf8')),
+        byteHash: hashOf(restored),
       };
       virtualDisk.set(change.file, nextState);
       steps.push({
@@ -709,9 +728,10 @@ export class History {
       });
     }
     const last = group[group.length - 1];
+    const files = replayedFiles(originalSnapshots, virtualDisk);
     return group.length > 1
-      ? { change: last, changes: group }
-      : { change: last };
+      ? { change: last, changes: group, files }
+      : { change: last, files };
   }
 
   list(): Change[] {

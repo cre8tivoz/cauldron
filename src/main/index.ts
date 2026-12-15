@@ -36,7 +36,12 @@ import {
 } from './site';
 import { Preview } from './preview';
 import { PreviewCompare } from './preview-compare';
-import { History, rebaseLineForReplay, type Change } from './history';
+import {
+  History,
+  rebaseLocationForReplay,
+  type Change,
+  type ReplayedFile,
+} from './history';
 import { Runs, type Run } from './runs';
 import {
   collectCssRuleChanges,
@@ -3365,11 +3370,15 @@ function writeResponsiveSelection(
       );
       if (updatedSnapshot) selection.snapshot = updatedSnapshot;
     },
-    onRollback: () => {
+    onRollback: (failed) => {
+      if (failed.some((write) => write.file === prevLocation.file)) {
+        state.selection = null;
+        pushSelection();
+      }
       selection.location = prevLocation;
       selection.snapshot = prevSnapshot;
     },
-    buildWriteEntry: (write) => ({
+    buildWriteEntry: (write, recovery) => ({
       file: write.file,
       location: selection.location,
       operation: { kind: 'style', properties },
@@ -3380,6 +3389,7 @@ function writeResponsiveSelection(
       label: `${layer} style on <${selection.location.name}>`,
       created: write.created,
       root: site.root,
+      ...(recovery ? { rollback: { beforeBytes: write.beforeBytes } } : {}),
     }),
     writeTag: () =>
       writeSelection(
@@ -3400,6 +3410,7 @@ function writeResponsiveSelection(
   });
 
   if (!tx.ok) {
+    pushHistory();
     fail(tx.problem);
     if (tx.tagFailure) {
       return tx.tagFailure as ReturnType<typeof writeSelection>;
@@ -3752,7 +3763,7 @@ function undoLast(): { ok: boolean; problem?: string } {
     return { ok: false, problem: result.problem };
   }
   pushHistory();
-  refreshSelectionFromDisk(result.changes ?? [result.change], 'undo');
+  refreshSelectionFromDisk(result.files);
   state.preview.reload();
   state.previewCompare.reload();
   status('Undone');
@@ -3766,64 +3777,44 @@ function redoLast(): { ok: boolean; problem?: string } {
     return { ok: false, problem: result.problem };
   }
   pushHistory();
-  refreshSelectionFromDisk(result.changes ?? [result.change], 'redo');
+  refreshSelectionFromDisk(result.files);
   state.preview.reload();
   state.previewCompare.reload();
   status('Redone');
   return { ok: true };
 }
 
-function refreshSelectionFromDisk(
-  replayedChanges?: Change[],
-  direction?: 'undo' | 'redo',
-): void {
+function refreshSelectionFromDisk(replayedFiles?: ReplayedFile[]): void {
   const selection = state.selection;
-  if (!selection) {
-    pushSelection();
-    return;
-  }
-  let disk: { text: string; hash: string };
-  try {
-    disk = readFile(selection.location.file);
-  } catch {
-    // Undoing a created file removes it; a selection pointing at it must clear
-    // rather than fail.
-    state.selection = null;
-    pushSelection();
-    return;
-  }
-  if (replayedChanges && direction) {
-    const rebasedLine = rebaseLineForReplay(
-      selection.location.line,
-      replayedChanges,
-      selection.location.file,
-      direction,
+  if (selection) {
+    const replay = replayedFiles?.find(
+      (file) => file.file === selection.location.file,
     );
-    if (rebasedLine === null) {
-      state.selection = null;
-      pushSelection();
-      return;
-    }
-    if (rebasedLine !== selection.location.line) {
-      const rebasedLocation = { ...selection.location, line: rebasedLine };
-      const rebasedSnapshot = snapshotElement(disk.text, rebasedLocation);
-      if (!rebasedSnapshot) {
+    if (replay) {
+      const location = rebaseLocationForReplay(
+        selection.location,
+        selection.snapshot.sourceText,
+        replay,
+      );
+      const snapshot =
+        location && replay.after !== null
+          ? snapshotElement(replay.after, location)
+          : null;
+      if (location && snapshot) {
+        selection.location = location;
+        selection.snapshot = snapshot;
+      } else {
         state.selection = null;
-        pushSelection();
-        return;
       }
-      selection.location = rebasedLocation;
-      selection.snapshot = rebasedSnapshot;
-      pushSelection();
-      return;
+    } else if (!replayedFiles) {
+      try {
+        const disk = readFile(selection.location.file);
+        const snapshot = snapshotElement(disk.text, selection.location);
+        if (snapshot) selection.snapshot = snapshot;
+      } catch {
+        state.selection = null;
+      }
     }
-  }
-  const snapshot = snapshotElement(disk.text, selection.location);
-  if (snapshot) {
-    selection.snapshot = snapshot;
-  } else if (replayedChanges) {
-    // Avoid keeping a stale selection snapshot if replay shifted or removed the element.
-    state.selection = null;
   }
   pushSelection();
 }

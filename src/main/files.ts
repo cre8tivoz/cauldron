@@ -3,8 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import net from 'node:net';
 
-export function hashOf(text: string): string {
-  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+export function hashOf(content: string | Uint8Array): string {
+  return crypto.createHash('sha256').update(content).digest('hex');
 }
 
 export function readFile(file: string): { text: string; hash: string } {
@@ -64,9 +64,7 @@ export function writeFileAtomic(
     }
     throw error;
   }
-  return typeof content === 'string'
-    ? hashOf(content)
-    : crypto.createHash('sha256').update(content).digest('hex');
+  return hashOf(content);
 }
 
 /**
@@ -108,9 +106,7 @@ export function createFileAtomic(
       }
     }
   }
-  return typeof content === 'string'
-    ? hashOf(content)
-    : crypto.createHash('sha256').update(content).digest('hex');
+  return hashOf(content);
 }
 
 export function isInside(root: string, target: string): boolean {
