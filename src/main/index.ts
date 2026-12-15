@@ -3346,22 +3346,43 @@ function writeResponsiveSelection(
   const prevLocation = { ...selection.location };
   const prevSnapshot = selection.snapshot;
 
-  const rollbackResponsiveWrites = () => {
+  const rollbackResponsiveWrites = (): string[] => {
+    const failedFiles: string[] = [];
     for (let i = res.writes.length - 1; i >= 0; i -= 1) {
       const write = res.writes[i];
-      if (!isInside(site.root, write.file)) continue;
+      const relPath = relativeFile(write.file);
+      if (!isInside(site.root, write.file)) {
+        console.error(
+          `Responsive rollback refused outside site root for ${write.file}`,
+        );
+        failedFiles.push(relPath);
+        continue;
+      }
       try {
+        const onDisk = readFile(write.file);
+        if (onDisk.hash !== write.afterHash) {
+          console.error(
+            `Responsive rollback skipped ${write.file} because it changed on disk`,
+          );
+          failedFiles.push(relPath);
+          continue;
+        }
         if (write.created) {
           fs.rmSync(write.file, { force: true });
         } else {
           writeFileAtomic(write.file, write.before);
         }
-      } catch {
-        // Best-effort rollback of prior responsive writes.
+      } catch (rollbackError) {
+        console.error(
+          `Responsive rollback failed for ${write.file}:`,
+          rollbackError,
+        );
+        failedFiles.push(relPath);
       }
     }
     selection.location = prevLocation;
     selection.snapshot = prevSnapshot;
+    return failedFiles;
   };
 
   // If the target file itself received an import (standalone layout-less page),
@@ -3398,16 +3419,34 @@ function writeResponsiveSelection(
     }));
 
   if (!existingResponsiveId) {
-    const tagged = writeSelection(
-      {
-        kind: 'attribute',
-        name: 'data-cauldron-r',
-        value: responsiveId,
-      },
-      { ...options, recordHistory: false },
-    );
+    let tagged: ReturnType<typeof writeSelection>;
+    try {
+      tagged = writeSelection(
+        {
+          kind: 'attribute',
+          name: 'data-cauldron-r',
+          value: responsiveId,
+        },
+        { ...options, recordHistory: false },
+      );
+    } catch (error) {
+      const failedRollback = rollbackResponsiveWrites();
+      const detail = error instanceof Error ? error.message : String(error);
+      const problem =
+        failedRollback.length === 0
+          ? `Could not save responsive tag (${detail}).`
+          : `Could not save responsive tag (${detail}). Rollback could not restore: ${failedRollback.join(', ')}.`;
+      console.error('writeResponsiveSelection tagging threw:', error);
+      fail(problem);
+      return { ok: false, problem };
+    }
     if (!tagged.ok) {
-      rollbackResponsiveWrites();
+      const failedRollback = rollbackResponsiveWrites();
+      if (failedRollback.length > 0) {
+        const problem = `${tagged.problem} Rollback could not restore: ${failedRollback.join(', ')}.`;
+        fail(problem);
+        return { ...tagged, problem };
+      }
       return tagged;
     }
     if (tagged.historyEntry) {
@@ -3765,7 +3804,7 @@ function undoLast(): { ok: boolean; problem?: string } {
     return { ok: false, problem: result.problem };
   }
   pushHistory();
-  refreshSelectionFromDisk();
+  refreshSelectionFromDisk(result.changes ?? [result.change], 'undo');
   state.preview.reload();
   state.previewCompare.reload();
   status('Undone');
@@ -3779,14 +3818,17 @@ function redoLast(): { ok: boolean; problem?: string } {
     return { ok: false, problem: result.problem };
   }
   pushHistory();
-  refreshSelectionFromDisk();
+  refreshSelectionFromDisk(result.changes ?? [result.change], 'redo');
   state.preview.reload();
   state.previewCompare.reload();
   status('Redone');
   return { ok: true };
 }
 
-function refreshSelectionFromDisk(): void {
+function refreshSelectionFromDisk(
+  replayedChanges?: Change[],
+  direction?: 'undo' | 'redo',
+): void {
   const selection = state.selection;
   if (!selection) {
     pushSelection();
@@ -3802,8 +3844,48 @@ function refreshSelectionFromDisk(): void {
     pushSelection();
     return;
   }
+  if (replayedChanges && direction) {
+    const matching = replayedChanges.filter(
+      (change) => change.file === selection.location.file,
+    );
+    if (matching.length > 0) {
+      let lineDelta = 0;
+      for (const change of matching) {
+        const beforeLines = change.before.split('\n').length;
+        const afterLines = change.after.split('\n').length;
+        lineDelta +=
+          direction === 'undo'
+            ? beforeLines - afterLines
+            : afterLines - beforeLines;
+      }
+      if (lineDelta !== 0) {
+        const rebasedLine = selection.location.line + lineDelta;
+        if (rebasedLine < 1) {
+          state.selection = null;
+          pushSelection();
+          return;
+        }
+        const rebasedLocation = { ...selection.location, line: rebasedLine };
+        const rebasedSnapshot = snapshotElement(disk.text, rebasedLocation);
+        if (!rebasedSnapshot) {
+          state.selection = null;
+          pushSelection();
+          return;
+        }
+        selection.location = rebasedLocation;
+        selection.snapshot = rebasedSnapshot;
+        pushSelection();
+        return;
+      }
+    }
+  }
   const snapshot = snapshotElement(disk.text, selection.location);
-  if (snapshot) selection.snapshot = snapshot;
+  if (snapshot) {
+    selection.snapshot = snapshot;
+  } else if (replayedChanges) {
+    // Avoid keeping a stale selection snapshot if replay shifted or removed the element.
+    state.selection = null;
+  }
   pushSelection();
 }
 

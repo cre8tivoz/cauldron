@@ -717,21 +717,47 @@ export function writeResponsiveStyle(
       const layoutWrite = insertResponsiveCssImport(wiring.file, file);
       if (layoutWrite) writes.push(layoutWrite);
     } catch (error) {
-      try {
-        if (!existed) {
-          fs.rmSync(file, { force: true });
-        } else {
-          writeFileAtomic(file, before);
+      const baseProblem =
+        error instanceof Error
+          ? `Could not wire responsive stylesheet import: ${error.message}`
+          : 'Could not wire responsive stylesheet import.';
+      let rollbackFailed = false;
+      if (!isInside(siteRoot, file)) {
+        console.error(
+          `Responsive stylesheet rollback refused outside site root for ${file}`,
+        );
+        rollbackFailed = true;
+      } else {
+        try {
+          const currentOnDisk = fs.existsSync(file)
+            ? fs.readFileSync(file, 'utf8')
+            : null;
+          if (
+            currentOnDisk === null ||
+            hashOf(currentOnDisk) !== hashOf(after)
+          ) {
+            console.error(
+              `Responsive stylesheet rollback skipped ${file} because it changed on disk`,
+            );
+            rollbackFailed = true;
+          } else if (!existed) {
+            fs.rmSync(file, { force: true });
+          } else {
+            writeFileAtomic(file, before);
+          }
+        } catch (rollbackError) {
+          console.error(
+            `Responsive stylesheet rollback failed for ${file}:`,
+            rollbackError,
+          );
+          rollbackFailed = true;
         }
-      } catch {
-        // Best-effort rollback before surfacing the wiring error.
       }
       return {
         ok: false,
-        problem:
-          error instanceof Error
-            ? `Could not wire responsive stylesheet import: ${error.message}`
-            : 'Could not wire responsive stylesheet import.',
+        problem: rollbackFailed
+          ? `${baseProblem} Rollback could not restore ${RESPONSIVE_CSS_REL}.`
+          : baseProblem,
       };
     }
   }

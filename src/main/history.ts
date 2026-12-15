@@ -115,29 +115,85 @@ type OriginalDiskSnapshot = {
   file: string;
   root?: string;
   exists: boolean;
+  hash: string;
   bytes: Buffer | null;
 };
+
+function matchesDiskState(
+  file: string,
+  expected: { exists: boolean; hash: string },
+): boolean {
+  const exists = fs.existsSync(file);
+  if (exists !== expected.exists) return false;
+  if (!exists) return true;
+  try {
+    return readFile(file).hash === expected.hash;
+  } catch {
+    return false;
+  }
+}
 
 function rollbackSnapshots(
   appliedFiles: string[],
   snapshots: Map<string, OriginalDiskSnapshot>,
-): void {
+  writtenStates: Map<string, VirtualFileState>,
+): string[] {
+  const failedFiles: string[] = [];
   for (let i = appliedFiles.length - 1; i >= 0; i -= 1) {
-    const snapshot = snapshots.get(appliedFiles[i]);
-    if (!snapshot) continue;
-    if (snapshot.root && !isInside(snapshot.root, snapshot.file)) continue;
+    const file = appliedFiles[i];
+    const snapshot = snapshots.get(file);
+    const written = writtenStates.get(file);
+    if (!snapshot || !written) {
+      failedFiles.push(file);
+      continue;
+    }
+    if (snapshot.root && !isInside(snapshot.root, snapshot.file)) {
+      console.error(
+        `History rollback refused outside site root for ${snapshot.file}`,
+      );
+      failedFiles.push(snapshot.file);
+      continue;
+    }
+    // Preserve newer external saves rather than overwriting them on rollback.
+    if (!matchesDiskState(snapshot.file, written)) {
+      console.error(
+        `History rollback skipped ${snapshot.file} because it changed on disk after replay`,
+      );
+      failedFiles.push(snapshot.file);
+      continue;
+    }
     try {
       if (!snapshot.exists) {
         fs.rmSync(snapshot.file, { force: true });
       } else if (snapshot.bytes !== null) {
         fs.mkdirSync(path.dirname(snapshot.file), { recursive: true });
-        if (snapshot.root && !isInside(snapshot.root, snapshot.file)) continue;
+        if (snapshot.root && !isInside(snapshot.root, snapshot.file)) {
+          console.error(
+            `History rollback refused outside site root after mkdir for ${snapshot.file}`,
+          );
+          failedFiles.push(snapshot.file);
+          continue;
+        }
         writeFileAtomic(snapshot.file, snapshot.bytes);
       }
-    } catch {
-      // Best-effort rollback; original failure will still propagate.
+    } catch (error) {
+      console.error(`History rollback failed for ${snapshot.file}:`, error);
+      failedFiles.push(snapshot.file);
     }
   }
+  return failedFiles;
+}
+
+function formatReplayFailure(
+  baseProblem: string,
+  appliedCount: number,
+  failedRollback: string[],
+): string {
+  if (appliedCount === 0) return baseProblem;
+  if (failedRollback.length === 0) {
+    return `${baseProblem} Earlier files in the group were rolled back.`;
+  }
+  return `${baseProblem} Incomplete rollback: could not restore ${failedRollback.join(', ')}.`;
 }
 
 export class History {
@@ -228,6 +284,7 @@ export class History {
             file: change.file,
             root: change.root,
             exists: true,
+            hash: disk.hash,
             bytes: Buffer.from(disk.text, 'utf8'),
           });
         } else {
@@ -236,6 +293,7 @@ export class History {
             file: change.file,
             root: change.root,
             exists: false,
+            hash: '',
             bytes: null,
           });
         }
@@ -291,16 +349,40 @@ export class History {
       });
     }
 
-    // Apply the final net state of each unique file with compensating rollback.
+    // Apply the final net state of each unique file with pre-publish revalidation
+    // and version-checked compensating rollback.
     const appliedFiles: string[] = [];
+    const writtenStates = new Map<string, VirtualFileState>();
     try {
       for (const [file, finalState] of virtualDisk.entries()) {
         const snapshot = originalSnapshots.get(file);
-        if (snapshot?.root && !isInside(snapshot.root, file)) {
-          rollbackSnapshots(appliedFiles, originalSnapshots);
+        if (!snapshot) continue;
+        if (snapshot.root && !isInside(snapshot.root, file)) {
+          const failed = rollbackSnapshots(
+            appliedFiles,
+            originalSnapshots,
+            writtenStates,
+          );
           return {
-            problem:
-              'That file is no longer inside the site it was created in. Nothing was changed.',
+            problem: formatReplayFailure(
+              'That file is no longer inside the site it was created in.',
+              appliedFiles.length,
+              failed,
+            ),
+          };
+        }
+        if (!matchesDiskState(file, snapshot)) {
+          const failed = rollbackSnapshots(
+            appliedFiles,
+            originalSnapshots,
+            writtenStates,
+          );
+          return {
+            problem: formatReplayFailure(
+              'A file changed on disk while undoing.',
+              appliedFiles.length,
+              failed,
+            ),
           };
         }
         if (!finalState.exists) {
@@ -309,10 +391,23 @@ export class History {
           writeFileAtomic(file, finalState.text);
         }
         appliedFiles.push(file);
+        writtenStates.set(file, finalState);
       }
     } catch (error) {
-      rollbackSnapshots(appliedFiles, originalSnapshots);
-      throw error;
+      const failed = rollbackSnapshots(
+        appliedFiles,
+        originalSnapshots,
+        writtenStates,
+      );
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error('History undo failed:', error);
+      return {
+        problem: formatReplayFailure(
+          `Undo failed (${detail}).`,
+          appliedFiles.length,
+          failed,
+        ),
+      };
     }
 
     this.cursor -= group.length;
@@ -369,6 +464,7 @@ export class History {
             file: change.file,
             root: change.root,
             exists: true,
+            hash: disk.hash,
             bytes: Buffer.from(disk.text, 'utf8'),
           });
         } else {
@@ -377,6 +473,7 @@ export class History {
             file: change.file,
             root: change.root,
             exists: false,
+            hash: '',
             bytes: null,
           });
         }
@@ -430,6 +527,7 @@ export class History {
     }
 
     const appliedFiles: string[] = [];
+    const writtenStates = new Map<string, VirtualFileState>();
     try {
       for (const [file, finalState] of virtualDisk.entries()) {
         const snapshot = originalSnapshots.get(file);
@@ -438,39 +536,87 @@ export class History {
           fs.mkdirSync(path.dirname(file), { recursive: true });
           // Creating parents may resolve a swapped ancestor; check again before publishing.
           if (snapshot.root && !isInside(snapshot.root, file)) {
-            rollbackSnapshots(appliedFiles, originalSnapshots);
+            const failed = rollbackSnapshots(
+              appliedFiles,
+              originalSnapshots,
+              writtenStates,
+            );
             return {
-              problem:
-                'That file is no longer inside the site it was created in. Nothing was changed.',
+              problem: formatReplayFailure(
+                'That file is no longer inside the site it was created in.',
+                appliedFiles.length,
+                failed,
+              ),
             };
           }
           try {
             createFileAtomic(file, finalState.text);
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-              rollbackSnapshots(appliedFiles, originalSnapshots);
+              const failed = rollbackSnapshots(
+                appliedFiles,
+                originalSnapshots,
+                writtenStates,
+              );
               return {
-                problem:
-                  'That file appeared again, so redoing the creation would overwrite it. Nothing was overwritten.',
+                problem: formatReplayFailure(
+                  'That file appeared again, so redoing the creation would overwrite it.',
+                  appliedFiles.length,
+                  failed,
+                ),
               };
             }
             throw error;
           }
         } else if (finalState.exists) {
           if (snapshot.root && !isInside(snapshot.root, file)) {
-            rollbackSnapshots(appliedFiles, originalSnapshots);
+            const failed = rollbackSnapshots(
+              appliedFiles,
+              originalSnapshots,
+              writtenStates,
+            );
             return {
-              problem:
-                'That file is no longer inside the site it was created in. Nothing was changed.',
+              problem: formatReplayFailure(
+                'That file is no longer inside the site it was created in.',
+                appliedFiles.length,
+                failed,
+              ),
+            };
+          }
+          if (!matchesDiskState(file, snapshot)) {
+            const failed = rollbackSnapshots(
+              appliedFiles,
+              originalSnapshots,
+              writtenStates,
+            );
+            return {
+              problem: formatReplayFailure(
+                'A file changed on disk while redoing.',
+                appliedFiles.length,
+                failed,
+              ),
             };
           }
           writeFileAtomic(file, finalState.text);
         }
         appliedFiles.push(file);
+        writtenStates.set(file, finalState);
       }
     } catch (error) {
-      rollbackSnapshots(appliedFiles, originalSnapshots);
-      throw error;
+      const failed = rollbackSnapshots(
+        appliedFiles,
+        originalSnapshots,
+        writtenStates,
+      );
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error('History redo failed:', error);
+      return {
+        problem: formatReplayFailure(
+          `Redo failed (${detail}).`,
+          appliedFiles.length,
+          failed,
+        ),
+      };
     }
 
     this.cursor += group.length;

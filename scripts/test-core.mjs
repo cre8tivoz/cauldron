@@ -12511,7 +12511,7 @@ test('#147 Runs.undo rolls back earlier restored files when a later file write f
 });
 
 test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails and index.ts groups multi-file history', async () => {
-  const { writeResponsiveStyle } =
+  const { RESPONSIVE_CSS_REL, writeResponsiveStyle } =
     await import('../src/main/responsive-css.ts');
   const root = fs.mkdtempSync(
     path.join(os.tmpdir(), 'cauldron-resp-rollback-'),
@@ -12524,18 +12524,23 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
     fs.writeFileSync(layoutFile, layoutInitial);
 
     fs.chmodSync(layoutDir, 0o555);
-    const res = writeResponsiveStyle(root, 'r1', 'tablet', { color: 'red' });
+    const res = writeResponsiveStyle(root, 'r-test', 'tablet', {
+      color: 'red',
+    });
     assert.equal(
       res.ok,
       false,
       'writeResponsiveStyle fails when layout cannot be wired',
     );
+    assert.match(
+      res.problem,
+      /Could not wire responsive stylesheet import/i,
+      'failure must come from layout wiring, not ID validation',
+    );
     assert.equal(
-      fs.existsSync(
-        path.join(root, 'src', 'styles', 'cauldron', 'responsive.css'),
-      ),
+      fs.existsSync(path.join(root, RESPONSIVE_CSS_REL)),
       false,
-      'newly created responsive.css must be removed on wiring failure',
+      'newly created cauldron/responsive.css must be removed on wiring failure',
     );
   } finally {
     try {
@@ -12552,11 +12557,15 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
   );
   assert.match(
     indexSrc,
-    /function writeResponsiveSelection[\s\S]*?rollbackResponsiveWrites\(\);[\s\S]*?state\.history\.recordGroup\(groupEntries\);/,
+    /function writeResponsiveSelection[\s\S]*?catch \(error\) \{[\s\S]*?rollbackResponsiveWrites\(\)[\s\S]*?if \(!tagged\.ok\) \{[\s\S]*?rollbackResponsiveWrites\(\)[\s\S]*?state\.history\.recordGroup\(groupEntries\);/,
   );
   assert.match(
     indexSrc,
     /handle\(\s*'cauldron:seo-save'[\s\S]*?state\.history\.recordGroup\(/,
+  );
+  assert.match(
+    indexSrc,
+    /refreshSelectionFromDisk\(result\.changes \?\? \[result\.change\], 'undo'\)/,
   );
 });
 

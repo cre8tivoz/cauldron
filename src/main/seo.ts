@@ -1537,16 +1537,32 @@ export function writePageSeo(
       changes,
     );
 
-    const rollbackSeoWrites = () => {
+    const rollbackSeoWrites = (): string[] => {
+      const failed: string[] = [];
       for (let i = writes.length - 1; i >= 0; i -= 1) {
         const w = writes[i];
-        if (!isInside(siteRoot, w.file)) continue;
+        const relPath = path.relative(siteRoot, w.file) || w.file;
+        if (!isInside(siteRoot, w.file)) {
+          console.error(`SEO rollback refused outside site root for ${w.file}`);
+          failed.push(relPath);
+          continue;
+        }
         try {
+          const onDisk = readFile(w.file);
+          if (onDisk.hash !== w.afterHash) {
+            console.error(
+              `SEO rollback skipped ${w.file} because it changed on disk`,
+            );
+            failed.push(relPath);
+            continue;
+          }
           writeFileAtomic(w.file, w.before);
-        } catch {
-          // Best-effort compensating rollback.
+        } catch (rollbackError) {
+          console.error(`SEO rollback failed for ${w.file}:`, rollbackError);
+          failed.push(relPath);
         }
       }
+      return failed;
     };
     try {
       if (nextLayoutText !== layoutDisk.text) {
@@ -1570,13 +1586,17 @@ export function writePageSeo(
         });
       }
     } catch (error) {
-      rollbackSeoWrites();
+      const failed = rollbackSeoWrites();
+      const baseProblem =
+        error instanceof Error
+          ? `Could not save SEO changes: ${error.message}`
+          : 'Could not save SEO changes.';
       return {
         ok: false,
         problem:
-          error instanceof Error
-            ? `Could not save SEO changes: ${error.message}`
-            : 'Could not save SEO changes.',
+          failed.length === 0
+            ? baseProblem
+            : `${baseProblem} Rollback could not restore: ${failed.join(', ')}.`,
       };
     }
   } else {
@@ -1593,22 +1613,64 @@ export function writePageSeo(
     }
   }
 
-  const updated = readPageSeo(siteRoot, normalizedRel, {
-    kind: current.kind,
-    route: current.route,
-    label: current.label,
-  });
-  if ('problem' in updated) {
+  const rollbackAllWrites = (): string[] => {
+    const failed: string[] = [];
     for (let i = writes.length - 1; i >= 0; i -= 1) {
       const w = writes[i];
-      if (!isInside(siteRoot, w.file)) continue;
+      const relPath = path.relative(siteRoot, w.file) || w.file;
+      if (!isInside(siteRoot, w.file)) {
+        console.error(`SEO rollback refused outside site root for ${w.file}`);
+        failed.push(relPath);
+        continue;
+      }
       try {
+        const onDisk = readFile(w.file);
+        if (onDisk.hash !== w.afterHash) {
+          console.error(
+            `SEO rollback skipped ${w.file} because it changed on disk`,
+          );
+          failed.push(relPath);
+          continue;
+        }
         writeFileAtomic(w.file, w.before);
-      } catch {
-        // Best-effort compensating rollback.
+      } catch (rollbackError) {
+        console.error(`SEO rollback failed for ${w.file}:`, rollbackError);
+        failed.push(relPath);
       }
     }
-    return { ok: false, problem: updated.problem };
+    return failed;
+  };
+
+  let updated;
+  try {
+    updated = readPageSeo(siteRoot, normalizedRel, {
+      kind: current.kind,
+      route: current.route,
+      label: current.label,
+    });
+  } catch (error) {
+    const failed = rollbackAllWrites();
+    const baseProblem =
+      error instanceof Error
+        ? `Could not verify saved SEO changes: ${error.message}`
+        : 'Could not verify saved SEO changes.';
+    return {
+      ok: false,
+      problem:
+        failed.length === 0
+          ? baseProblem
+          : `${baseProblem} Rollback could not restore: ${failed.join(', ')}.`,
+    };
+  }
+  if ('problem' in updated) {
+    const failed = rollbackAllWrites();
+    return {
+      ok: false,
+      problem:
+        failed.length === 0
+          ? updated.problem
+          : `${updated.problem} Rollback could not restore: ${failed.join(', ')}.`,
+    };
   }
   return { ok: true, entry: updated, writes };
 }
