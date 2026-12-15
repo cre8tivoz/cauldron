@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import electron from 'electron';
-import { hashOf, isInside, writeFileAtomic } from './files';
+import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import type { ChangedPage, CssRuleChange, HighlightedPart } from './compare';
 
 /**
@@ -688,31 +689,263 @@ export class Runs {
       backups.set(change.file, bytes);
     }
 
-    for (const change of run.files) {
-      const full = path.join(root, change.file);
-      if (!isInside(root, full)) {
+    // Stage post-run copies on disk (stream-copied + chunk-hashed) so undo
+    // never buffers large files in memory and can still roll back cleanly.
+    let stagingDir: string | null = null;
+    try {
+      try {
+        stagingDir = fs.mkdtempSync(
+          path.join(os.tmpdir(), 'cauldron-run-undo-'),
+        );
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.error('Run undo staging directory creation failed:', error);
         return {
           ok: false,
-          problem:
-            'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
+          problem: `Could not start undo staging (${detail}), so nothing was touched.`,
           clashes: [],
           uncertain: [],
         };
       }
-      const before = backups.get(change.file) ?? null;
-      if (before === null) fs.rmSync(full, { force: true });
-      else {
-        fs.mkdirSync(path.dirname(full), { recursive: true });
-        if (!isInside(root, full)) {
+      const stagedPaths = new Map<string, string | null>();
+      for (let i = 0; i < run.files.length; i += 1) {
+        const change = run.files[i];
+        const full = path.join(root, change.file);
+        if (change.afterHash === null) {
+          stagedPaths.set(change.file, null);
+          continue;
+        }
+        const stagedPath = path.join(stagingDir, `file-${i}`);
+        try {
+          fs.copyFileSync(full, stagedPath);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
           return {
             ok: false,
-            problem:
-              'One or more files in this run resolve outside the open site. Undo stopped; files restored before this point were not rolled back.',
+            problem: `Could not stage rollback backup for ${change.file} (${detail}), so nothing was touched.`,
             clashes: [],
             uncertain: [],
           };
         }
-        writeFileAtomic(full, before);
+        let stagedHash: string;
+        try {
+          stagedHash = hashFileSync(stagedPath);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          return {
+            ok: false,
+            problem: `Could not verify rollback backup for ${change.file} (${detail}), so nothing was touched.`,
+            clashes: [],
+            uncertain: [],
+          };
+        }
+        if (stagedHash !== change.afterHash) {
+          return {
+            ok: false,
+            problem: `These files changed after the run, so nothing was touched: ${change.file}`,
+            clashes: [change.file],
+            uncertain: [],
+          };
+        }
+        stagedPaths.set(change.file, stagedPath);
+      }
+
+      const applied: Array<{
+        file: string;
+        full: string;
+        stagedPath: string | null;
+        writtenHash: string | null;
+      }> = [];
+      const rollbackApplied = (): string[] => {
+        const rollbackFailed: string[] = [];
+        for (let i = applied.length - 1; i >= 0; i -= 1) {
+          const step = applied[i];
+          if (!isInside(root, step.full)) {
+            console.error(
+              `Run undo rollback refused outside site root for ${step.full}`,
+            );
+            rollbackFailed.push(step.file);
+            continue;
+          }
+          // Preserve newer external saves rather than overwriting them.
+          const currentMatchesUndo = (() => {
+            if (step.writtenHash === null) return !fs.existsSync(step.full);
+            if (!fs.existsSync(step.full)) return false;
+            try {
+              return hashFileSync(step.full) === step.writtenHash;
+            } catch {
+              return false;
+            }
+          })();
+          if (!currentMatchesUndo) {
+            console.error(
+              `Run undo rollback skipped ${step.file} because it changed on disk after undo`,
+            );
+            rollbackFailed.push(step.file);
+            continue;
+          }
+          try {
+            if (step.stagedPath === null) {
+              fs.rmSync(step.full, { force: true });
+            } else {
+              fs.mkdirSync(path.dirname(step.full), { recursive: true });
+              if (!isInside(root, step.full)) {
+                console.error(
+                  `Run undo rollback refused outside site root after mkdir for ${step.full}`,
+                );
+                rollbackFailed.push(step.file);
+                continue;
+              }
+              const tmp = path.join(
+                path.dirname(step.full),
+                `.${path.basename(step.full)}.cauldron-rb-${process.pid}-${crypto.randomBytes(6).toString('hex')}`,
+              );
+              try {
+                fs.copyFileSync(step.stagedPath, tmp);
+                fs.renameSync(tmp, step.full);
+              } catch (copyErr) {
+                try {
+                  fs.rmSync(tmp, { force: true });
+                } catch {
+                  // ignore cleanup error
+                }
+                throw copyErr;
+              }
+            }
+          } catch (rollbackError) {
+            console.error(
+              `Run undo rollback failed for ${step.file}:`,
+              rollbackError,
+            );
+            rollbackFailed.push(step.file);
+          }
+        }
+        return rollbackFailed;
+      };
+
+      const clashResult = (file: string): UndoResult => {
+        const failed = rollbackApplied();
+        return {
+          ok: false,
+          problem:
+            failed.length === 0
+              ? `These files changed on disk while undoing, so earlier changes were rolled back: ${file}`
+              : `These files changed on disk while undoing (${file}), and rollback could not restore: ${failed.join(', ')}`,
+          clashes: [file],
+          uncertain: [],
+        };
+      };
+
+      try {
+        for (const change of run.files) {
+          const full = path.join(root, change.file);
+          if (!isInside(root, full)) {
+            const failed = rollbackApplied();
+            return {
+              ok: false,
+              problem:
+                failed.length === 0
+                  ? 'One or more files in this run resolve outside the open site, so undo was rolled back.'
+                  : `One or more files in this run resolve outside the open site. Rollback could not restore: ${failed.join(', ')}`,
+              clashes: [],
+              uncertain: [],
+            };
+          }
+
+          // Revalidate the live destination immediately before modifying it so
+          // external edits or recreated files that appeared during staging are
+          // never overwritten.
+          if (change.afterHash === null) {
+            if (fs.existsSync(full)) {
+              return clashResult(change.file);
+            }
+          } else {
+            if (!fs.existsSync(full)) {
+              return clashResult(change.file);
+            }
+            let liveHash: string;
+            try {
+              liveHash = hashFileSync(full);
+            } catch (readErr) {
+              const detail =
+                readErr instanceof Error ? readErr.message : String(readErr);
+              console.error(
+                `Run undo live revalidation failed for ${change.file}:`,
+                readErr,
+              );
+              const failed = rollbackApplied();
+              return {
+                ok: false,
+                problem:
+                  failed.length === 0
+                    ? `Could not verify ${change.file} before undoing (${detail}); earlier changes were rolled back.`
+                    : `Could not verify ${change.file} before undoing (${detail}); rollback could not restore: ${failed.join(', ')}`,
+                clashes: [],
+                uncertain: [],
+              };
+            }
+            if (liveHash !== change.afterHash) {
+              return clashResult(change.file);
+            }
+          }
+
+          const before = backups.get(change.file) ?? null;
+          if (before === null) {
+            fs.rmSync(full, { force: true });
+          } else {
+            fs.mkdirSync(path.dirname(full), { recursive: true });
+            if (!isInside(root, full)) {
+              const failed = rollbackApplied();
+              return {
+                ok: false,
+                problem:
+                  failed.length === 0
+                    ? 'One or more files in this run resolve outside the open site, so undo was rolled back.'
+                    : `One or more files in this run resolve outside the open site. Rollback could not restore: ${failed.join(', ')}`,
+                clashes: [],
+                uncertain: [],
+              };
+            }
+            if (change.afterHash === null) {
+              try {
+                createFileAtomic(full, before);
+              } catch (createErr) {
+                if ((createErr as NodeJS.ErrnoException).code === 'EEXIST') {
+                  return clashResult(change.file);
+                }
+                throw createErr;
+              }
+            } else {
+              writeFileAtomic(full, before);
+            }
+          }
+          applied.push({
+            file: change.file,
+            full,
+            stagedPath: stagedPaths.get(change.file) ?? null,
+            writtenHash: change.beforeHash,
+          });
+        }
+      } catch (error) {
+        const failed = rollbackApplied();
+        const detail = error instanceof Error ? error.message : String(error);
+        return {
+          ok: false,
+          problem:
+            failed.length === 0
+              ? `Undo failed (${detail}); all prior file changes were rolled back.`
+              : `Undo failed (${detail}); rollback could not restore: ${failed.join(', ')}`,
+          clashes: [],
+          uncertain: [],
+        };
+      }
+    } finally {
+      if (stagingDir) {
+        try {
+          fs.rmSync(stagingDir, { recursive: true, force: true });
+        } catch {
+          // Best-effort cleanup of temp staging directory.
+        }
       }
     }
 

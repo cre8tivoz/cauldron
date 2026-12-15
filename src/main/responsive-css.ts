@@ -109,7 +109,8 @@ export function cloneResponsiveIdsInMarkup(
   }
   const cssFile = path.join(siteRoot, RESPONSIVE_CSS_REL);
   const hasCss = isInside(siteRoot, cssFile) && fs.existsSync(cssFile);
-  const beforeCss = hasCss ? fs.readFileSync(cssFile, 'utf8') : '';
+  const beforeBytes = hasCss ? fs.readFileSync(cssFile) : null;
+  const beforeCss = beforeBytes?.toString('utf8') ?? '';
   const parsed = hasCss
     ? parseResponsiveCss(beforeCss)
     : { tablet: {}, phone: {} };
@@ -154,6 +155,7 @@ export function cloneResponsiveIdsInMarkup(
       cssWrite = {
         file: cssFile,
         before: beforeCss,
+        beforeBytes,
         after: afterCss,
         beforeHash: hashOf(beforeCss),
         afterHash: hashOf(afterCss),
@@ -436,6 +438,7 @@ export function readResponsiveStyles(
 export type ResponsiveFileWrite = {
   file: string;
   before: string;
+  beforeBytes: Buffer | null;
   after: string;
   beforeHash: string;
   afterHash: string;
@@ -505,7 +508,8 @@ function insertResponsiveCssImport(
   astroFile: string,
   cssFile: string,
 ): ResponsiveFileWrite | null {
-  const before = fs.readFileSync(astroFile, 'utf8');
+  const beforeBytes = fs.readFileSync(astroFile);
+  const before = beforeBytes.toString('utf8');
   if (before.includes('cauldron/responsive.css')) return null;
 
   const importLine = `import '${relativeCssImportPath(astroFile, cssFile)}';`;
@@ -524,6 +528,7 @@ function insertResponsiveCssImport(
   return {
     file: astroFile,
     before,
+    beforeBytes,
     after,
     beforeHash: hashOf(before),
     afterHash: hashOf(after),
@@ -647,7 +652,11 @@ export function writeResponsiveStyle(
       styles: ResponsiveStyleMap;
       writes: ResponsiveFileWrite[];
     }
-  | { ok: false; problem: string } {
+  | {
+      ok: false;
+      problem: string;
+      retryableWrites?: ResponsiveFileWrite[];
+    } {
   if (!VALID_ID.test(responsiveId)) {
     return { ok: false, problem: 'Invalid responsive target identifier.' };
   }
@@ -678,8 +687,9 @@ export function writeResponsiveStyle(
     return { ok: false, problem: wiring.problem };
   }
 
-  const existed = fs.existsSync(file);
-  const before = existed ? fs.readFileSync(file, 'utf8') : '';
+  const beforeBytes = readBytesIfPresent(file);
+  const existed = beforeBytes !== null;
+  const before = beforeBytes?.toString('utf8') ?? '';
   const parsed = existed
     ? parseResponsiveCss(before)
     : { tablet: {}, phone: {} };
@@ -705,6 +715,7 @@ export function writeResponsiveStyle(
     {
       file,
       before,
+      beforeBytes,
       after,
       beforeHash: hashOf(before),
       afterHash: hashOf(after),
@@ -713,8 +724,24 @@ export function writeResponsiveStyle(
   ];
 
   if (wiring.kind === 'wire') {
-    const layoutWrite = insertResponsiveCssImport(wiring.file, file);
-    if (layoutWrite) writes.push(layoutWrite);
+    try {
+      const layoutWrite = insertResponsiveCssImport(wiring.file, file);
+      if (layoutWrite) writes.push(layoutWrite);
+    } catch (error) {
+      const baseProblem =
+        error instanceof Error
+          ? `Could not wire responsive stylesheet import: ${error.message}`
+          : 'Could not wire responsive stylesheet import.';
+      const { failed, retryable } = rollbackResponsiveWrites(siteRoot, writes);
+      return {
+        ok: false,
+        problem:
+          failed.length > 0
+            ? `${baseProblem} Rollback could not restore ${RESPONSIVE_CSS_REL}.`
+            : baseProblem,
+        ...(retryable.length > 0 ? { retryableWrites: retryable } : {}),
+      };
+    }
   }
 
   return {
@@ -725,4 +752,175 @@ export function writeResponsiveStyle(
     },
     writes,
   };
+}
+
+/** Only a missing directory entry counts as absent; propagate read failures. */
+function readBytesIfPresent(file: string): Buffer | null {
+  try {
+    return fs.readFileSync(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // readFile also returns ENOENT for dangling symlinks.
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })) return null;
+    throw error;
+  }
+}
+
+/**
+ * Rolls back a list of responsive stylesheet/layout writes in reverse order,
+ * verifying site-root containment and that each file still matches what the
+ * responsive write produced so newer external saves are never overwritten.
+ */
+function rollbackResponsiveWrites(
+  siteRoot: string,
+  writes: ResponsiveFileWrite[],
+): { failed: ResponsiveFileWrite[]; retryable: ResponsiveFileWrite[] } {
+  const failed: ResponsiveFileWrite[] = [];
+  const retryable: ResponsiveFileWrite[] = [];
+  for (let i = writes.length - 1; i >= 0; i -= 1) {
+    const write = writes[i];
+    if (!isInside(siteRoot, write.file)) {
+      console.error(
+        `Responsive rollback refused outside site root for ${write.file}`,
+      );
+      failed.push(write);
+      continue;
+    }
+    try {
+      const current = readBytesIfPresent(write.file);
+      if (
+        current === null
+          ? write.beforeBytes === null
+          : write.beforeBytes?.equals(current)
+      ) {
+        continue;
+      }
+      if (current === null || hashOf(current) !== write.afterHash) {
+        console.error(
+          `Responsive rollback skipped ${write.file} because it changed on disk`,
+        );
+        failed.push(write);
+        continue;
+      }
+      if (write.beforeBytes === null) {
+        fs.rmSync(write.file, { force: true });
+      } else {
+        writeFileAtomic(write.file, write.beforeBytes);
+      }
+    } catch (rollbackError) {
+      console.error(
+        `Responsive rollback failed for ${write.file}:`,
+        rollbackError,
+      );
+      failed.push(write);
+      retryable.push(write);
+    }
+  }
+  return { failed, retryable };
+}
+
+export type ResponsiveTagStepResult<TEntry> =
+  | { ok: true; historyEntry?: TEntry }
+  | { ok: false; problem: string; [key: string]: unknown };
+
+/**
+ * Coordinates the multi-file responsive write transaction: writes the
+ * responsive stylesheet and layout import, runs the page-tag callback when
+ * needed, rolls back earlier writes on any tag failure or throw, and records
+ * the whole group atomically on full success. Failed compensation is handed
+ * back for a guarded Undo retry.
+ */
+export function applyResponsiveStyleTransaction<TEntry>(params: {
+  siteRoot: string;
+  responsiveId: string;
+  breakpoint: ResponsiveBreakpoint;
+  properties: Record<string, string>;
+  targetFile: string;
+  needsTag: boolean;
+  onSelfWrite?: (selfWrite: ResponsiveFileWrite) => void;
+  onRollback?: (failedWrites: ResponsiveFileWrite[]) => void;
+  buildWriteEntry: (write: ResponsiveFileWrite, recovery?: true) => TEntry;
+  writeTag: () => ResponsiveTagStepResult<TEntry>;
+  onTagEntry?: (entry: TEntry) => TEntry;
+  recordGroup: (entries: TEntry[]) => void;
+}):
+  | { ok: true; writes: ResponsiveFileWrite[] }
+  | {
+      ok: false;
+      problem: string;
+      tagFailure?: ResponsiveTagStepResult<TEntry>;
+    } {
+  const res = writeResponsiveStyle(
+    params.siteRoot,
+    params.responsiveId,
+    params.breakpoint,
+    params.properties,
+    { targetFile: params.targetFile },
+  );
+  if (!res.ok) {
+    if (res.retryableWrites?.length) {
+      params.recordGroup(
+        res.retryableWrites.map((write) => params.buildWriteEntry(write, true)),
+      );
+      params.onRollback?.(res.retryableWrites);
+    }
+    return { ok: false, problem: res.problem };
+  }
+
+  const selfWrite = res.writes.find((w) => w.file === params.targetFile);
+  if (selfWrite && params.onSelfWrite) {
+    params.onSelfWrite(selfWrite);
+  }
+
+  const groupEntries: TEntry[] = res.writes.map((write) =>
+    params.buildWriteEntry(write),
+  );
+
+  if (params.needsTag) {
+    const rollback = (problem: string): string => {
+      const { failed, retryable } = rollbackResponsiveWrites(
+        params.siteRoot,
+        res.writes,
+      );
+      if (retryable.length) {
+        params.recordGroup(
+          res.writes
+            .filter((write) => retryable.includes(write))
+            .map((write) => params.buildWriteEntry(write, true)),
+        );
+      }
+      params.onRollback?.(failed);
+      const paths = failed.map((write) =>
+        path.relative(params.siteRoot, write.file),
+      );
+      return paths.length
+        ? `${problem} Rollback could not restore: ${paths.join(', ')}.`
+        : problem;
+    };
+    let tagged: ResponsiveTagStepResult<TEntry>;
+    try {
+      tagged = params.writeTag();
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error('applyResponsiveStyleTransaction tagging threw:', error);
+      return {
+        ok: false,
+        problem: rollback(`Could not save responsive tag (${detail}).`),
+      };
+    }
+    if (!tagged.ok) {
+      const problem = rollback(tagged.problem);
+      return { ok: false, problem, tagFailure: { ...tagged, problem } };
+    }
+    if (tagged.historyEntry) {
+      groupEntries.push(
+        params.onTagEntry
+          ? params.onTagEntry(tagged.historyEntry)
+          : tagged.historyEntry,
+      );
+    }
+  }
+
+  params.recordGroup(groupEntries);
+  return { ok: true, writes: res.writes };
 }

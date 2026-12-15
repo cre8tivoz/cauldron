@@ -1537,25 +1537,67 @@ export function writePageSeo(
       changes,
     );
 
-    if (nextLayoutText !== layoutDisk.text) {
-      writeFileAtomic(layout.layoutFile, nextLayoutText);
-      writes.push({
-        file: layout.layoutFile,
-        before: layoutDisk.text,
-        after: nextLayoutText,
-        beforeHash: layoutDisk.hash,
-        afterHash: hashOf(nextLayoutText),
-      });
-    }
-    if (nextPageText !== disk.text) {
-      writeFileAtomic(full, nextPageText);
-      writes.push({
-        file: full,
-        before: disk.text,
-        after: nextPageText,
-        beforeHash: disk.hash,
-        afterHash: hashOf(nextPageText),
-      });
+    const rollbackSeoWrites = (): string[] => {
+      const failed: string[] = [];
+      for (let i = writes.length - 1; i >= 0; i -= 1) {
+        const w = writes[i];
+        const relPath = path.relative(siteRoot, w.file) || w.file;
+        if (!isInside(siteRoot, w.file)) {
+          console.error(`SEO rollback refused outside site root for ${w.file}`);
+          failed.push(relPath);
+          continue;
+        }
+        try {
+          const onDisk = readFile(w.file);
+          if (onDisk.hash !== w.afterHash) {
+            console.error(
+              `SEO rollback skipped ${w.file} because it changed on disk`,
+            );
+            failed.push(relPath);
+            continue;
+          }
+          writeFileAtomic(w.file, w.before);
+        } catch (rollbackError) {
+          console.error(`SEO rollback failed for ${w.file}:`, rollbackError);
+          failed.push(relPath);
+        }
+      }
+      return failed;
+    };
+    try {
+      if (nextLayoutText !== layoutDisk.text) {
+        writeFileAtomic(layout.layoutFile, nextLayoutText);
+        writes.push({
+          file: layout.layoutFile,
+          before: layoutDisk.text,
+          after: nextLayoutText,
+          beforeHash: layoutDisk.hash,
+          afterHash: hashOf(nextLayoutText),
+        });
+      }
+      if (nextPageText !== disk.text) {
+        writeFileAtomic(full, nextPageText);
+        writes.push({
+          file: full,
+          before: disk.text,
+          after: nextPageText,
+          beforeHash: disk.hash,
+          afterHash: hashOf(nextPageText),
+        });
+      }
+    } catch (error) {
+      const failed = rollbackSeoWrites();
+      const baseProblem =
+        error instanceof Error
+          ? `Could not save SEO changes: ${error.message}`
+          : 'Could not save SEO changes.';
+      return {
+        ok: false,
+        problem:
+          failed.length === 0
+            ? baseProblem
+            : `${baseProblem} Rollback could not restore: ${failed.join(', ')}.`,
+      };
     }
   } else {
     const nextText = updateStandaloneHead(disk.text, changes);
@@ -1571,13 +1613,64 @@ export function writePageSeo(
     }
   }
 
-  const updated = readPageSeo(siteRoot, normalizedRel, {
-    kind: current.kind,
-    route: current.route,
-    label: current.label,
-  });
+  const rollbackAllWrites = (): string[] => {
+    const failed: string[] = [];
+    for (let i = writes.length - 1; i >= 0; i -= 1) {
+      const w = writes[i];
+      const relPath = path.relative(siteRoot, w.file) || w.file;
+      if (!isInside(siteRoot, w.file)) {
+        console.error(`SEO rollback refused outside site root for ${w.file}`);
+        failed.push(relPath);
+        continue;
+      }
+      try {
+        const onDisk = readFile(w.file);
+        if (onDisk.hash !== w.afterHash) {
+          console.error(
+            `SEO rollback skipped ${w.file} because it changed on disk`,
+          );
+          failed.push(relPath);
+          continue;
+        }
+        writeFileAtomic(w.file, w.before);
+      } catch (rollbackError) {
+        console.error(`SEO rollback failed for ${w.file}:`, rollbackError);
+        failed.push(relPath);
+      }
+    }
+    return failed;
+  };
+
+  let updated;
+  try {
+    updated = readPageSeo(siteRoot, normalizedRel, {
+      kind: current.kind,
+      route: current.route,
+      label: current.label,
+    });
+  } catch (error) {
+    const failed = rollbackAllWrites();
+    const baseProblem =
+      error instanceof Error
+        ? `Could not verify saved SEO changes: ${error.message}`
+        : 'Could not verify saved SEO changes.';
+    return {
+      ok: false,
+      problem:
+        failed.length === 0
+          ? baseProblem
+          : `${baseProblem} Rollback could not restore: ${failed.join(', ')}.`,
+    };
+  }
   if ('problem' in updated) {
-    return { ok: false, problem: updated.problem };
+    const failed = rollbackAllWrites();
+    return {
+      ok: false,
+      problem:
+        failed.length === 0
+          ? updated.problem
+          : `${updated.problem} Rollback could not restore: ${failed.join(', ')}.`,
+    };
   }
   return { ok: true, entry: updated, writes };
 }

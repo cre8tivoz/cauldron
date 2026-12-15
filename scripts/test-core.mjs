@@ -12266,6 +12266,587 @@ wait
 });
 
 // The probe test temporarily replaces the shared Electron window factory.
+test('#147 History.recordGroup undoes and redoes multi-file transactions atomically and refuses partial conflict', () => {
+  const root = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'cauldron-history-group-'),
+  );
+  try {
+    const cssFile = path.join(root, 'src', 'styles', 'responsive.css');
+    const pageFile = path.join(root, 'src', 'pages', 'index.astro');
+    fs.mkdirSync(path.dirname(cssFile), { recursive: true });
+    fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+
+    const pageInitial = '---\n---\n<main><h1>Hello</h1></main>\n';
+    const pageWithImport =
+      '---\nimport "../styles/responsive.css";\n---\n<main><h1>Hello</h1></main>\n';
+    const pageWithAttr =
+      '---\nimport "../styles/responsive.css";\n---\n<main><h1 data-cauldron-r="r1">Hello</h1></main>\n';
+    const cssContent =
+      '@media (max-width: 768px) { [data-cauldron-r="r1"] { color: red; } }\n';
+
+    fs.writeFileSync(cssFile, cssContent);
+    fs.writeFileSync(pageFile, pageWithAttr);
+
+    const history = new History();
+    const loc = { file: pageFile, line: 4, column: 7, name: 'h1' };
+    history.recordGroup([
+      {
+        file: cssFile,
+        location: loc,
+        operation: { kind: 'style', properties: { color: 'red' } },
+        before: '',
+        after: cssContent,
+        beforeHash: '',
+        afterHash: hashOf(cssContent),
+        label: 'tablet style on <h1>',
+        created: true,
+        root,
+      },
+      {
+        file: pageFile,
+        location: loc,
+        operation: { kind: 'style', properties: { color: 'red' } },
+        before: pageInitial,
+        after: pageWithImport,
+        beforeHash: hashOf(pageInitial),
+        afterHash: hashOf(pageWithImport),
+        label: 'tablet style on <h1>',
+        root,
+      },
+      {
+        file: pageFile,
+        location: loc,
+        operation: { kind: 'attribute', name: 'data-cauldron-r', value: 'r1' },
+        before: pageWithImport,
+        after: pageWithAttr,
+        beforeHash: hashOf(pageWithImport),
+        afterHash: hashOf(pageWithAttr),
+        label: 'tablet style on <h1>',
+        root,
+      },
+    ]);
+
+    assert.deepEqual(history.state(), { canUndo: true, canRedo: false });
+
+    // Conflict in one file must refuse the entire group without touching any file.
+    const conflictedCss = `${cssContent}/* outside edit */\n`;
+    fs.writeFileSync(cssFile, conflictedCss);
+    const blockedUndo = history.undo();
+    assert.ok(
+      'problem' in blockedUndo,
+      'undo refuses when created file changed',
+    );
+    assert.equal(
+      fs.readFileSync(pageFile, 'utf8'),
+      pageWithAttr,
+      'page file untouched on blocked group undo',
+    );
+    assert.equal(
+      fs.readFileSync(cssFile, 'utf8'),
+      conflictedCss,
+      'css file untouched on blocked group undo',
+    );
+    assert.deepEqual(history.state(), { canUndo: true, canRedo: false });
+
+    // Restore clean state: one undo reverts all 3 entries together.
+    fs.writeFileSync(cssFile, cssContent);
+    const undone = history.undo();
+    assert.ok(!('problem' in undone), 'grouped undo succeeds');
+    assert.equal(
+      fs.existsSync(cssFile),
+      false,
+      'created css file deleted by grouped undo',
+    );
+    assert.equal(
+      fs.readFileSync(pageFile, 'utf8'),
+      pageInitial,
+      'page file restored across both edits in group',
+    );
+    assert.deepEqual(history.state(), { canUndo: false, canRedo: true });
+
+    // Conflict on redo (created file reappeared) refuses the whole group cleanly.
+    fs.writeFileSync(cssFile, '/* stray */');
+    const blockedRedo = history.redo();
+    assert.ok(
+      'problem' in blockedRedo,
+      'redo refuses when created file already exists',
+    );
+    assert.equal(
+      fs.readFileSync(pageFile, 'utf8'),
+      pageInitial,
+      'page file untouched on blocked group redo',
+    );
+    assert.deepEqual(history.state(), { canUndo: false, canRedo: true });
+
+    // Remove stray file: one redo reapplies all 3 entries together.
+    fs.rmSync(cssFile);
+    const redone = history.redo();
+    assert.ok(!('problem' in redone), 'grouped redo succeeds');
+    assert.equal(
+      fs.readFileSync(cssFile, 'utf8'),
+      cssContent,
+      'css file recreated by grouped redo',
+    );
+    assert.equal(
+      fs.readFileSync(pageFile, 'utf8'),
+      pageWithAttr,
+      'page file re-edited by grouped redo',
+    );
+    assert.deepEqual(history.state(), { canUndo: true, canRedo: false });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#147 writePageSeo rolls back layout write if page write fails', async () => {
+  const { writePageSeo } = await import('../src/main/seo.ts');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-seo-rollback-'));
+  const lockedDir = path.join(root, 'src', 'pages', 'locked');
+  try {
+    const layoutDir = path.join(root, 'src', 'layouts');
+    fs.mkdirSync(layoutDir, { recursive: true });
+    fs.mkdirSync(lockedDir, { recursive: true });
+
+    const layoutFile = path.join(layoutDir, 'Base.astro');
+    const layoutInitial = `---
+interface Props {
+  title?: string;
+}
+const { title = 'Site' } = Astro.props;
+---
+<html><head><title>{title}</title></head><body><slot /></body></html>
+`;
+    const pageFile = path.join(lockedDir, 'index.astro');
+    const pageInitial = `---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Home"><main>Hi</main></Base>
+`;
+    fs.writeFileSync(layoutFile, layoutInitial);
+    fs.writeFileSync(pageFile, pageInitial);
+    const baseHash = hashOf(pageInitial);
+
+    // Make page directory read-only so layout write succeeds but page write fails.
+    fs.chmodSync(lockedDir, 0o555);
+    const res = writePageSeo(root, 'src/pages/locked/index.astro', baseHash, {
+      title: 'Updated Home',
+      description: 'A page description that requires layout support',
+    });
+    assert.equal(
+      res.ok,
+      false,
+      'writePageSeo fails when page directory is read-only',
+    );
+    assert.equal(
+      fs.readFileSync(layoutFile, 'utf8'),
+      layoutInitial,
+      'layout file must be rolled back when page write fails',
+    );
+    assert.equal(
+      fs.readFileSync(pageFile, 'utf8'),
+      pageInitial,
+      'page file remains unchanged',
+    );
+  } finally {
+    try {
+      fs.chmodSync(lockedDir, 0o755);
+    } catch {
+      // ignore
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#147 Runs.undo rolls back earlier restored files when a later file write fails', () => {
+  const root = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'cauldron-runs-rollback-'),
+  );
+  const lockedDir = path.join(root, 'src', 'pages', 'locked');
+  try {
+    const pagesDir = path.join(root, 'src', 'pages');
+    fs.mkdirSync(lockedDir, { recursive: true });
+
+    const fileA = path.join(pagesDir, 'a.astro');
+    const fileB = path.join(lockedDir, 'b.astro');
+    const beforeA = '<h1>Before A</h1>\n';
+    const beforeB = '<h1>Before B</h1>\n';
+    const afterA = '<h1>After A</h1>\n';
+    const afterB = '<h1>After B</h1>\n';
+    fs.writeFileSync(fileA, beforeA);
+    fs.writeFileSync(fileB, beforeB);
+
+    const runs = new Runs();
+    const runId = runs.start(root, 'test-agent', 'Update A and B').id;
+    fs.writeFileSync(fileA, afterA);
+    fs.writeFileSync(fileB, afterB);
+    const finished = runs.finish(root, runId, { claimed: [fileA, fileB] });
+    assert.ok(finished, 'run finished cleanly');
+
+    // Lock second file's directory so restoring A succeeds and restoring B throws EACCES.
+    fs.chmodSync(lockedDir, 0o555);
+    const undoRes = runs.undo(root, runId);
+    assert.equal(
+      undoRes.ok,
+      false,
+      'Runs.undo fails when intermediate file cannot be written',
+    );
+    assert.equal(
+      fs.readFileSync(fileA, 'utf8'),
+      afterA,
+      'earlier restored file A must be rolled back to its post-run content',
+    );
+    assert.equal(
+      fs.readFileSync(fileB, 'utf8'),
+      afterB,
+      'file B remains at its post-run content',
+    );
+  } finally {
+    try {
+      fs.chmodSync(lockedDir, 0o755);
+    } catch {
+      // ignore
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails and index.ts groups multi-file history', async () => {
+  const { RESPONSIVE_CSS_REL, writeResponsiveStyle } =
+    await import('../src/main/responsive-css.ts');
+  for (const scenario of [
+    'new',
+    'existing',
+    'removed-new',
+    'removed-existing',
+  ]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-resp-wire-'));
+    const layout = path.join(root, 'src', 'layouts', 'Base.astro');
+    const css = path.join(root, RESPONSIVE_CSS_REL);
+    const existing = scenario.endsWith('existing');
+    const removed = scenario.startsWith('removed');
+    const initial = Buffer.concat([
+      Buffer.from('/* legacy '),
+      Buffer.from([0xff]),
+      Buffer.from(' */\n'),
+    ]);
+    const rename = fs.renameSync;
+    try {
+      fs.mkdirSync(path.dirname(layout), { recursive: true });
+      fs.writeFileSync(
+        layout,
+        '---\n---\n<html><body><slot /></body></html>\n',
+      );
+      if (existing) {
+        fs.mkdirSync(path.dirname(css), { recursive: true });
+        fs.writeFileSync(css, initial);
+      }
+      fs.renameSync = (from, to) => {
+        if (to === layout) {
+          if (removed) fs.rmSync(css);
+          throw new Error('injected layout write failure');
+        }
+        return rename(from, to);
+      };
+      const result = writeResponsiveStyle(root, 'r-test', 'tablet', {
+        color: 'red',
+      });
+      assert.equal(result.ok, false);
+      assert.match(result.problem, /injected layout write failure/);
+      assert.equal(
+        /Rollback could not restore/.test(result.problem),
+        existing && removed,
+      );
+      if (existing && !removed) assert.deepEqual(fs.readFileSync(css), initial);
+      else assert.equal(fs.existsSync(css), false);
+    } finally {
+      fs.renameSync = rename;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  const { applyResponsiveStyleTransaction } =
+    await import('../src/main/responsive-css.ts');
+  const { History, rebaseLocationForReplay } =
+    await import('../src/main/history.ts');
+  const { hashOf } = await import('../src/main/files.ts');
+
+  for (const mode of ['return-fail', 'throw']) {
+    for (const scenario of ['restore', 'retry', 'external', 'missing']) {
+      const txRoot = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cauldron-resp-tag-'),
+      );
+      const pageDir = path.join(txRoot, 'src', 'pages');
+      try {
+        fs.mkdirSync(pageDir, { recursive: true });
+        const txPage = path.join(pageDir, 'index.astro');
+        const css = path.join(txRoot, RESPONSIVE_CSS_REL);
+        const txPageInitial = Buffer.concat([
+          Buffer.from('---\nimport x from "x"; // '),
+          Buffer.from([0xff]),
+          Buffer.from('\n---\n<h1>Hello</h1>\n'),
+        ]);
+        fs.writeFileSync(txPage, txPageInitial);
+        const history = new History();
+        let external;
+        const tx = applyResponsiveStyleTransaction({
+          siteRoot: txRoot,
+          responsiveId: 'r-tag-fail',
+          breakpoint: 'tablet',
+          properties: { color: 'blue' },
+          targetFile: txPage,
+          needsTag: true,
+          buildWriteEntry: (write, recovery) => ({
+            file: write.file,
+            location: { file: txPage, line: 4, column: 1, name: 'h1' },
+            operation: { kind: 'style', properties: { color: 'blue' } },
+            before: write.before,
+            after: write.after,
+            beforeHash: write.beforeHash,
+            afterHash: write.afterHash,
+            label: 'tablet style on <h1>',
+            created: write.created,
+            root: txRoot,
+            ...(recovery
+              ? { rollback: { beforeBytes: write.beforeBytes } }
+              : {}),
+          }),
+          writeTag: () => {
+            const written = fs.readFileSync(txPage, 'utf8');
+            assert.match(written, /import .*cauldron\/responsive\.css/);
+            if (scenario === 'restore') {
+              fs.rmSync(css); // Confirmed absent is already restored for a new file.
+            } else if (scenario === 'retry') {
+              fs.chmodSync(pageDir, 0o555);
+            } else if (scenario === 'external') {
+              // Different bytes decode to the same text as the transaction's write.
+              const [head, tail] = written.split('\uFFFD');
+              external = Buffer.concat([
+                Buffer.from(head),
+                Buffer.from([0xfe]),
+                Buffer.from(tail),
+              ]);
+              assert.equal(external.toString('utf8'), written);
+              fs.writeFileSync(txPage, external);
+            } else {
+              fs.rmSync(txPage); // A pre-existing file is not restored by deletion.
+            }
+            if (mode === 'throw') throw new Error('simulated tag write throw');
+            return { ok: false, problem: 'simulated tag write failure' };
+          },
+          recordGroup: (entries) => history.recordGroup(entries),
+        });
+
+        assert.equal(tx.ok, false);
+        assert.match(
+          tx.problem,
+          mode === 'throw'
+            ? /simulated tag write throw/
+            : /simulated tag write failure/,
+        );
+        assert.equal(fs.existsSync(css), false);
+        if (scenario === 'restore') {
+          assert.deepEqual(fs.readFileSync(txPage), txPageInitial);
+          assert.equal(history.state().canUndo, false);
+        } else {
+          assert.match(
+            tx.problem,
+            /Rollback could not restore: src[/\\]pages[/\\]index\.astro/,
+          );
+          if (scenario === 'retry') {
+            assert.deepEqual(
+              history.list().map((entry) => entry.file),
+              [txPage],
+            );
+            assert.ok(
+              'problem' in history.undo(),
+              'Undo must remain available after an I/O error',
+            );
+            fs.chmodSync(pageDir, 0o755);
+            assert.ok(!('problem' in history.undo()));
+            assert.deepEqual(fs.readFileSync(txPage), txPageInitial);
+            assert.deepEqual(history.state(), {
+              canUndo: false,
+              canRedo: false,
+            });
+          } else {
+            assert.deepEqual(
+              history.list(),
+              [],
+              'conflicted/missing files must not be pushed onto Undo',
+            );
+            if (external) assert.deepEqual(fs.readFileSync(txPage), external);
+            else assert.equal(fs.existsSync(txPage), false);
+          }
+        }
+      } finally {
+        if (fs.existsSync(pageDir)) fs.chmodSync(pageDir, 0o755);
+        fs.rmSync(txRoot, { recursive: true, force: true });
+      }
+    }
+  }
+
+  // An outside insertion moves the replayed import below the selected heading.
+  // Rebasing by the original recorded edit would shift the heading incorrectly.
+  const replayRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-replay-'));
+  try {
+    const file = path.join(replayRoot, 'index.astro');
+    const location = { file, line: 1, column: 1, name: 'h1' };
+    const heading = '<h1>Outside heading</h1>\n';
+    const before = '---\n---\n<h1>Original</h1>\n';
+    const after =
+      "---\nimport '../cauldron/responsive.css';\n---\n<h1>Original</h1>\n";
+    fs.writeFileSync(file, heading + after);
+    const history = new History();
+    history.record({
+      file,
+      location,
+      operation: { kind: 'style', properties: {} },
+      before,
+      after,
+      beforeHash: hashOf(before),
+      afterHash: hashOf(after),
+      label: 'Responsive import',
+    });
+    const undone = history.undo();
+    assert.ok(!('problem' in undone));
+    const [undoReplay] = undone.files;
+    assert.deepEqual(undoReplay, {
+      file,
+      before: heading + after,
+      after: heading + before,
+    });
+    assert.equal(
+      rebaseLocationForReplay(location, heading + after, undoReplay)?.line,
+      1,
+    );
+    assert.equal(
+      rebaseLocationForReplay(
+        { ...location, line: 5 },
+        heading + after,
+        undoReplay,
+      )?.line,
+      4,
+    );
+    assert.equal(rebaseLocationForReplay(location, after, undoReplay), null);
+
+    const redone = history.redo();
+    assert.ok(!('problem' in redone));
+    assert.equal(
+      rebaseLocationForReplay(
+        { ...location, line: 4 },
+        heading + before,
+        redone.files[0],
+      )?.line,
+      5,
+    );
+    assert.equal(
+      rebaseLocationForReplay(location, heading.repeat(2), {
+        file,
+        before: heading.repeat(2),
+        after: heading,
+      }),
+      null,
+      'identical adjacent elements have ambiguous identity',
+    );
+    assert.equal(
+      rebaseLocationForReplay(location, heading + before, {
+        file,
+        before: heading + before,
+        after: before,
+      }),
+      null,
+      'a removed heading must clear the selection',
+    );
+  } finally {
+    fs.rmSync(replayRoot, { recursive: true, force: true });
+  }
+
+  // Behavioral test: History preserves raw non-UTF-8 bytes on rollback.
+  const rawRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-hist-raw-'));
+  const rawLockedDir = path.join(rawRoot, 'locked');
+  try {
+    fs.mkdirSync(rawLockedDir, { recursive: true });
+    const rawFile = path.join(rawRoot, 'page.astro');
+    const secondFile = path.join(rawLockedDir, 'other.astro');
+    const rawInitial = Buffer.concat([
+      Buffer.from('<!-- legacy '),
+      Buffer.from([0xff]),
+      Buffer.from(' -->\n<h1>After</h1>\n'),
+    ]);
+    const rawBeforeText = Buffer.concat([
+      Buffer.from('<!-- legacy '),
+      Buffer.from([0xff]),
+      Buffer.from(' -->\n<h1>Before</h1>\n'),
+    ]).toString('utf8');
+    fs.writeFileSync(rawFile, rawInitial);
+    fs.writeFileSync(secondFile, '<p>after</p>\n');
+
+    const { hashOf } = await import('../src/main/files.ts');
+    const hist = new History();
+    hist.recordGroup([
+      {
+        file: secondFile,
+        location: { file: secondFile, line: 1, column: 1, name: 'p' },
+        operation: { kind: 'text', text: 'after' },
+        before: '<p>before</p>\n',
+        after: '<p>after</p>\n',
+        beforeHash: hashOf('<p>before</p>\n'),
+        afterHash: hashOf('<p>after</p>\n'),
+        label: 'Group',
+        root: rawRoot,
+      },
+      {
+        file: rawFile,
+        location: { file: rawFile, line: 2, column: 1, name: 'h1' },
+        operation: { kind: 'text', text: 'After' },
+        before: rawBeforeText,
+        after: rawInitial.toString('utf8'),
+        beforeHash: hashOf(rawBeforeText),
+        afterHash: hashOf(rawInitial.toString('utf8')),
+        label: 'Group',
+        root: rawRoot,
+      },
+    ]);
+
+    fs.chmodSync(rawLockedDir, 0o555);
+    const undoRes = hist.undo();
+    assert.equal(
+      'problem' in undoRes,
+      true,
+      'undo fails when second file cannot write',
+    );
+    assert.equal(
+      Buffer.compare(fs.readFileSync(rawFile), rawInitial),
+      0,
+      'rollback must restore exact original bytes including raw 0xff',
+    );
+  } finally {
+    try {
+      fs.chmodSync(rawLockedDir, 0o755);
+    } catch {
+      // ignore
+    }
+    fs.rmSync(rawRoot, { recursive: true, force: true });
+  }
+
+  const indexSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  assert.match(
+    indexSrc,
+    /function writeResponsiveSelection[\s\S]*?applyResponsiveStyleTransaction[\s\S]*?state\.history\.recordGroup\(entries\);/,
+  );
+  assert.match(
+    indexSrc,
+    /handle\(\s*'cauldron:seo-save'[\s\S]*?state\.history\.recordGroup\(/,
+  );
+  assert.match(
+    indexSrc,
+    /function undoLast[\s\S]*?refreshSelectionFromDisk\(result\.files\)/,
+  );
+});
+
 await Promise.all(pendingTests);
 
 test('cancelling a quality build waits for a resistant build descendant', async () => {

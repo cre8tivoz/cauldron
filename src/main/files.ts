@@ -3,8 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import net from 'node:net';
 
-export function hashOf(text: string): string {
-  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+export function hashOf(content: string | Uint8Array): string {
+  return crypto.createHash('sha256').update(content).digest('hex');
 }
 
 export function readFile(file: string): { text: string; hash: string } {
@@ -64,9 +64,7 @@ export function writeFileAtomic(
     }
     throw error;
   }
-  return typeof content === 'string'
-    ? hashOf(content)
-    : crypto.createHash('sha256').update(content).digest('hex');
+  return hashOf(content);
 }
 
 /**
@@ -75,7 +73,10 @@ export function writeFileAtomic(
  * hard link fails with EEXIST if the destination appeared in the meantime.
  * The temporary file is removed on every path, including a failed write.
  */
-export function createFileAtomic(file: string, text: string): string {
+export function createFileAtomic(
+  file: string,
+  content: string | Uint8Array,
+): string {
   const temp = path.join(
     path.dirname(file),
     `.${path.basename(file)}.cauldron-${process.pid}-${crypto
@@ -85,7 +86,11 @@ export function createFileAtomic(file: string, text: string): string {
   let tempIsOurs = true;
   try {
     try {
-      fs.writeFileSync(temp, text, { encoding: 'utf8', flag: 'wx' });
+      if (typeof content === 'string') {
+        fs.writeFileSync(temp, content, { encoding: 'utf8', flag: 'wx' });
+      } else {
+        fs.writeFileSync(temp, content, { flag: 'wx' });
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST')
         tempIsOurs = false;
@@ -101,7 +106,7 @@ export function createFileAtomic(file: string, text: string): string {
       }
     }
   }
-  return hashOf(text);
+  return hashOf(content);
 }
 
 export function isInside(root: string, target: string): boolean {

@@ -794,7 +794,7 @@ export function duplicatePageSection(
 ): ActionResult & {
   sections?: PageSection[];
   hash?: string;
-  extraWrites?: ResponsiveFileWrite[];
+  extraWrites?: Array<Omit<ResponsiveFileWrite, 'beforeBytes'>>;
 } {
   const checked = requirePageForEdit(root, page, baseHash);
   if (!checked.ok) return checked;
@@ -822,7 +822,13 @@ export function duplicatePageSection(
     file: path.relative(root, file),
     sections: updated,
     hash: hashOf(newText),
-    ...(cloned.cssWrite ? { extraWrites: [cloned.cssWrite] } : {}),
+    ...(cloned.cssWrite
+      ? {
+          extraWrites: [
+            (({ beforeBytes: _beforeBytes, ...rest }) => rest)(cloned.cssWrite),
+          ],
+        }
+      : {}),
   };
 }
 
