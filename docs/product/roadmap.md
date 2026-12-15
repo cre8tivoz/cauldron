@@ -28,10 +28,9 @@ What's in the way: every piece is written by hand as its own Astro file with sco
 
 The shared primitive kit landed in v0.152.0: spacing tokens (`--space-1..8`), Radix-based Button/Toggle/Dialog primitives in `src/components/ui/`, lucide icons at their call sites, a keyboard-accessible splitter, a List|Grid component browser, selection-derived replace, a version-history drawer and Edit|Preview stage modes — with over 550 lines of hand-rolled CSS deleted in the same change. `docs/contributing/front-end.md` is the kit's rulebook; work here now means using it, not extending around it.
 
-Since v0.152.0, the live-testing layout and flow fixes have landed: multi-column component grid framing (#94 / PR #98), macOS traffic-light clearance above the rail (#95 / PR #99), and streamlined screen-to-screen flow with the top-bar project switcher and unsaved-edit guards (#96 / PR #100). What is left:
+Since v0.152.0, the live-testing layout, flow, and UI kit migration fixes have landed: multi-column component grid framing (#94 / PR #98), macOS traffic-light clearance above the rail (#95 / PR #99), streamlined screen-to-screen flow with the top-bar project switcher and unsaved-edit guards (#96 / PR #100), ARIA `tablist` navigation in the Inspector (#119), full migration of native `<select>` controls and dialogs onto `src/components/ui/` (#120, #145 / PR #162), and resilience fixes for async IPC guards, unmount draft flushing, and visible error banners (PR #162). What is left:
 
 - **The app font** — Source Sans 3 at 14px does not read as well as it should. Replacing it is a maintainer decision, not a pull request away; discussion is tracked in issue #97 rather than swapping the stack directly.
-- **Finish migrating remaining controls to the UI kit** — a handful of panels still render native `<select>` controls, raw `<button>` rows, inline styles, or custom tab buttons (such as the Inspector tab strip) that still need to move onto `src/components/ui/`, `lucide-react`, and the spacing and accent tokens.
 
 ### The interactive canvas
 
@@ -39,7 +38,7 @@ Selection and editing on the live preview is in use and still has rough edges. W
 
 ### SEO panel fine-tuning
 
-The SEO panel edits titles, descriptions, share images and noindex in the site's own Astro and Markdown files, with live search and social previews. The remaining work is refinement of those checks and previews, not a separate SEO product.
+The SEO panel edits titles, descriptions, share images and noindex in the site's own Astro and Markdown files, with live search and social previews, BOM-preserving frontmatter parsing, and compensating rollback when layout wiring fails (PR #158, PR #163). The remaining work is refinement of those checks and previews, not a separate SEO product.
 
 ### Design taste
 

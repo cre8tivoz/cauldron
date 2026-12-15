@@ -50,7 +50,7 @@ The current rail item (and `Publish` when on `publish`) carries `aria-current="p
 
 ## The inspector
 
-`src/components/Inspector.tsx` has three tabs: **Element**, **Outline** and **Photos**. Outline renders `PageOutline`; Photos renders `AssetTray`. Element starts empty with a hint until the user picks something in the preview.
+`src/components/Inspector.tsx` has three tabs in an ARIA `tablist` with keyboard arrow navigation: **Element**, **Outline** and **Photos**. Outline renders `PageOutline`; Photos renders `AssetTray`. Element starts empty with a hint until the user picks something in the preview.
 
 A selected element gets a header (tag, file, line and column), then three accordion sections:
 
@@ -84,7 +84,7 @@ Shared UI primitives live in `src/components/ui/` (Button, Toggle, ToggleGroup, 
 - **Toggled controls use `Toggle` or `ToggleGroup`** so the pressed state is a real `aria-pressed`/`data-state`, not a class swap.
 - **Icons come from `lucide-react`, imported where they're used.** `src/components/Icons.tsx` holds only Cauldron's own marks (CauldronMark and app-identity glyphs); it is not a re-export layer for standard icons.
 - **When a surface migrates to the kit, its bespoke CSS block is deleted in the same commit.** Half-migrated CSS is worse than either system: the next panel author will pick whichever is closer to hand.
-- **Menus and popovers are Radix**, not native `<select>` chrome with an icon floating on top of it.
+- **Menus, selects, tooltips, and popovers are Radix**, not native `<select>` chrome with an icon floating on top of it (`TooltipProvider` wraps the app root in `src/App.tsx`).
 
 The measurable exit criterion for kit work is `src/index.css` getting smaller, not the number of primitives existing.
 
