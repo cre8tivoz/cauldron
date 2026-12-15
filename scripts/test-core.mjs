@@ -12067,6 +12067,7 @@ await test('#147 startDevServer terminates its process group and untracks PID on
   const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-dev-data-'));
   const prevUserData = globalThis.__cauldronUserData;
   globalThis.__cauldronUserData = tmpData;
+  const startedServers = [];
   try {
     const binDir = path.join(tmpSite, 'node_modules', '.bin');
     fs.mkdirSync(binDir, { recursive: true });
@@ -12095,6 +12096,7 @@ wait
     );
     assert.equal('problem' in started, false, 'fake dev server should start');
     if ('problem' in started) return;
+    startedServers.push(started);
 
     const trackedFile = path.join(tmpData, 'preview-servers.json');
     assert.ok(fs.existsSync(trackedFile), 'tracked PID file should exist');
@@ -12189,6 +12191,7 @@ wait
         'resistant-descendant fake dev server should start',
       );
       if (!('problem' in startedResistant)) {
+        startedServers.push(startedResistant);
         const resistantPid = Number(
           fs.readFileSync(resistantPidFile, 'utf8').trim(),
         );
@@ -12242,6 +12245,15 @@ wait
       }
     }
   } finally {
+    for (const srv of startedServers) {
+      srv.stop();
+      if (srv.process.exitCode === null && srv.process.signalCode === null) {
+        await Promise.race([
+          new Promise((resolve) => srv.process.once('exit', resolve)),
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]);
+      }
+    }
     globalThis.__cauldronUserData = prevUserData;
     fs.rmSync(tmpSite, { recursive: true, force: true });
     fs.rmSync(tmpData, { recursive: true, force: true });
