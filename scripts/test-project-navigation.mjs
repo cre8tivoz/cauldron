@@ -299,10 +299,9 @@ try {
           btn.click();
         })()`);
 
+        const unsavedDialogCountExpr = `[...document.querySelectorAll('dialog.cauldron-dialog[open]')].filter((d) => d.querySelector('.cauldron-dialog-title')?.textContent?.trim() === 'Unsaved edits in this project').length`;
         await waitFor(async () =>
-          cdp.evaluate(
-            `Boolean(document.querySelector('[role="dialog"][aria-label="Unsaved edits"]'))`,
-          ),
+          cdp.evaluate(`(${unsavedDialogCountExpr}) > 0`),
         );
         assert.deepEqual(await cdp.evaluate('window.proof.opens'), []);
 
@@ -317,12 +316,7 @@ try {
         assert.deepEqual(await cdp.evaluate('window.proof.opens'), [
           '/fixture/another',
         ]);
-        assert.equal(
-          await cdp.evaluate(
-            'document.querySelectorAll(\'[role="dialog"][aria-label="Unsaved edits"]\').length',
-          ),
-          0,
-        );
+        assert.equal(await cdp.evaluate(unsavedDialogCountExpr), 0);
         assert.equal(await cdp.evaluate('window.proof.discards'), 1);
         console.log(
           'PASS typed-unsaved edits require confirmation and explicit discard opens once',

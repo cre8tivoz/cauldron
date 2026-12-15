@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -25,8 +26,24 @@ const outDir = path.join(repo, 'out', 'visual-verification');
 fs.mkdirSync(outDir, { recursive: true });
 
 const PORT = 9225;
-const testUserData = path.join(outDir, 'test-user-data');
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-screens-'));
+const testUserData = path.join(work, 'userdata');
+const fixtureSite = path.join(work, 'sunday-table');
 fs.mkdirSync(testUserData, { recursive: true });
+fs.mkdirSync(path.join(fixtureSite, 'src', 'pages'), { recursive: true });
+fs.writeFileSync(
+  path.join(fixtureSite, 'src', 'pages', 'index.astro'),
+  '<html lang="en"><head><title>Sunday Table</title></head><body><main><h1>Sunday Table</h1><p>Seasonal dining and neighbourhood supper club.</p></main></body></html>\n',
+);
+fs.writeFileSync(
+  path.join(fixtureSite, 'package.json'),
+  JSON.stringify({
+    name: 'sunday-table',
+    type: 'module',
+    scripts: { dev: 'astro dev' },
+    dependencies: { astro: '6.4.8' },
+  }),
+);
 
 const env = {
   ...process.env,
@@ -120,10 +137,56 @@ try {
     mobile: false,
   });
 
-  // Switch to build view with a mock Sunday Table site
+  const waitUntil = async (expr, label, timeoutMs = 15000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await cdp.evaluate(`Boolean(${expr})`)) return;
+      await sleep(250);
+    }
+    throw new Error(`Timed out waiting for ${label}`);
+  };
+
+  // Open the fixture Astro site via ProjectHome before capturing views
+  await waitUntil(
+    `document.querySelector('[aria-label="Path of the existing project folder"]')`,
+    'ProjectHome path input',
+  );
+  await cdp.evaluate(`(() => {
+    const input = document.querySelector('[aria-label="Path of the existing project folder"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(fixtureSite)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await cdp.evaluate(`(() => {
+    const openBtn = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Open by path',
+    );
+    if (!openBtn) throw new Error('Open by path button not found');
+    openBtn.click();
+  })()`);
+  // Unprepared fixtures pause on ProjectHome with an install-consent button.
+  // Accept it when shown, then wait for the installed site workspace to open.
+  await waitUntil(
+    `Boolean(document.querySelector('.publish-cta-btn')) || [...document.querySelectorAll('button')].some((b) => !b.disabled && b.textContent.trim() === 'Install dependencies and open')`,
+    'workspace or install dependencies prompt',
+  );
+  const clickedInstall = await cdp.evaluate(`(() => {
+    const installBtn = [...document.querySelectorAll('button')].find(
+      (b) => !b.disabled && b.textContent.trim() === 'Install dependencies and open',
+    );
+    if (!installBtn) return false;
+    installBtn.click();
+    return true;
+  })()`);
+  await waitUntil(
+    `document.querySelector('.publish-cta-btn')`,
+    'open site workspace',
+    clickedInstall ? 300000 : 15000,
+  );
+
+  // Switch to build view
   await cdp.evaluate(`
     (() => {
-      // Click Sites button on rail
       const sitesBtn = document.querySelector('button[title="Editor"]');
       if (sitesBtn) sitesBtn.click();
     })()
@@ -192,4 +255,5 @@ try {
 } finally {
   child.kill('SIGTERM');
   setTimeout(() => child.kill('SIGKILL'), 2000).unref();
+  fs.rmSync(work, { recursive: true, force: true });
 }

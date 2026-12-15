@@ -70,7 +70,9 @@ const Card = ({
 );
 
 const Board = () => (
-  <div style={{ padding: 24, background: 'var(--bg)', color: 'var(--text)' }}>
+  <div
+    style={{ padding: 24, background: 'var(--canvas)', color: 'var(--text)' }}
+  >
     <div className="design-header-bar">
       <div className="design-title-group">
         <h2 className="design-heading">Design directions</h2>
@@ -78,7 +80,17 @@ const Board = () => (
           Ten looks, learned from real sites. Pick one for this site.
         </span>
       </div>
-      <button className="button back-to-site-btn" type="button">
+      <button
+        className="direction-action-btn"
+        style={{
+          background: 'transparent',
+          border: '1px solid var(--hairline)',
+          color: 'var(--text)',
+          width: 'auto',
+          padding: '6px 10px',
+        }}
+        type="button"
+      >
         ← Back to the site
       </button>
     </div>

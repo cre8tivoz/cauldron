@@ -367,13 +367,16 @@ try {
     `[...document.querySelectorAll('.category-pill')].find((p) => p.textContent.trim() === 'All').click()`,
   );
   await sleep(300);
+  const expectedPieces = await js(
+    `(async () => (await window.cauldron.library()).pieces.length)()`,
+  );
   const names = await js(
     `[...document.querySelectorAll('.library-card-grid .library-card .library-card-name')].map((b) => b.textContent.trim())`,
   );
   check(
-    'the catalogue lists all 25 components',
-    names.length === 25,
-    String(names.length),
+    `the catalogue lists all ${expectedPieces} components`,
+    expectedPieces > 0 && names.length === expectedPieces,
+    `${names.length}/${expectedPieces}`,
   );
   if (capture) {
     fs.mkdirSync(shots, { recursive: true });
