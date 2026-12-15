@@ -13449,5 +13449,117 @@ test('#148 addPiece keeps replaced component import when still referenced in fro
   }
 });
 
+test('#148 placeOnPage preserves inline content before </main>/</body> and skips quoted <script> in expressions', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-148-place-r2-'));
+  try {
+    // 1. <style> immediately before </main> on the same line
+    const mainPage = path.join(dir, 'src/pages/main-inline.astro');
+    fs.mkdirSync(path.dirname(mainPage), { recursive: true });
+    fs.writeFileSync(
+      mainPage,
+      '<main>\n<style>.owner { color: red; }</style></main>\n',
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/main-inline/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const mainText = fs.readFileSync(mainPage, 'utf8');
+    assert.ok(
+      mainText.includes('<style>.owner { color: red; }</style>'),
+      'preserves style block immediately before </main>',
+    );
+    assert.ok(
+      mainText.indexOf('<Softlightbutton />') < mainText.indexOf('</main>'),
+      'places component before </main>',
+    );
+
+    // 2. Comment immediately before </body> on the same line
+    const bodyPage = path.join(dir, 'src/pages/body-inline.astro');
+    fs.writeFileSync(bodyPage, '<body>\n<!-- keep me --></body>\n');
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/body-inline/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const bodyText = fs.readFileSync(bodyPage, 'utf8');
+    assert.ok(
+      bodyText.includes('<!-- keep me -->'),
+      'preserves comment immediately before </body>',
+    );
+    assert.ok(
+      bodyText.indexOf('<Softlightbutton />') < bodyText.indexOf('</body>'),
+      'places component before </body>',
+    );
+
+    // 3. Quoted '<script>' inside an Astro expression must not mask </Base>
+    const exprPage = path.join(dir, 'src/pages/expr-script.astro');
+    fs.writeFileSync(
+      exprPage,
+      [
+        '---',
+        'import Base from "../layouts/Base.astro";',
+        '---',
+        '<Base>',
+        "<pre>{'<script>'}</pre>",
+        '</Base>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/expr-script/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const exprText = fs.readFileSync(exprPage, 'utf8');
+    assert.ok(
+      exprText.indexOf('<Softlightbutton />') < exprText.indexOf('</Base>'),
+      'places component inside </Base> despite quoted <script> expression',
+    );
+
+    // 4. Template literal interpolation in frontmatter keeps replaced component import
+    const interpPage = path.join(dir, 'src/pages/interp.astro');
+    fs.writeFileSync(
+      interpPage,
+      [
+        '---',
+        'import OldHero from "../components/OldHero.astro";',
+        'const label = `${OldHero.name}`;',
+        '---',
+        '<OldHero />',
+        '<p>{label}</p>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/interp/',
+        mode: 'replace',
+        replaceSelector: 'OldHero',
+      }).ok,
+      true,
+    );
+    const interpText = fs.readFileSync(interpPage, 'utf8');
+    assert.match(
+      interpText,
+      /import OldHero from "\.\.\/components\/OldHero\.astro";/,
+      'keeps import referenced inside template literal interpolation',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
