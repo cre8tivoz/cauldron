@@ -652,7 +652,11 @@ export function writeResponsiveStyle(
       styles: ResponsiveStyleMap;
       writes: ResponsiveFileWrite[];
     }
-  | { ok: false; problem: string } {
+  | {
+      ok: false;
+      problem: string;
+      retryableWrites?: ResponsiveFileWrite[];
+    } {
   if (!VALID_ID.test(responsiveId)) {
     return { ok: false, problem: 'Invalid responsive target identifier.' };
   }
@@ -728,13 +732,14 @@ export function writeResponsiveStyle(
         error instanceof Error
           ? `Could not wire responsive stylesheet import: ${error.message}`
           : 'Could not wire responsive stylesheet import.';
-      const rollbackFailed =
-        rollbackResponsiveWrites(siteRoot, writes).length > 0;
+      const { failed, retryable } = rollbackResponsiveWrites(siteRoot, writes);
       return {
         ok: false,
-        problem: rollbackFailed
-          ? `${baseProblem} Rollback could not restore ${RESPONSIVE_CSS_REL}.`
-          : baseProblem,
+        problem:
+          failed.length > 0
+            ? `${baseProblem} Rollback could not restore ${RESPONSIVE_CSS_REL}.`
+            : baseProblem,
+        ...(retryable.length > 0 ? { retryableWrites: retryable } : {}),
       };
     }
   }
@@ -769,15 +774,16 @@ function readBytesIfPresent(file: string): Buffer | null {
 function rollbackResponsiveWrites(
   siteRoot: string,
   writes: ResponsiveFileWrite[],
-): ResponsiveFileWrite[] {
-  const failedFiles: ResponsiveFileWrite[] = [];
+): { failed: ResponsiveFileWrite[]; retryable: ResponsiveFileWrite[] } {
+  const failed: ResponsiveFileWrite[] = [];
+  const retryable: ResponsiveFileWrite[] = [];
   for (let i = writes.length - 1; i >= 0; i -= 1) {
     const write = writes[i];
     if (!isInside(siteRoot, write.file)) {
       console.error(
         `Responsive rollback refused outside site root for ${write.file}`,
       );
-      failedFiles.push(write);
+      failed.push(write);
       continue;
     }
     try {
@@ -793,7 +799,7 @@ function rollbackResponsiveWrites(
         console.error(
           `Responsive rollback skipped ${write.file} because it changed on disk`,
         );
-        failedFiles.push(write);
+        failed.push(write);
         continue;
       }
       if (write.beforeBytes === null) {
@@ -806,10 +812,11 @@ function rollbackResponsiveWrites(
         `Responsive rollback failed for ${write.file}:`,
         rollbackError,
       );
-      failedFiles.push(write);
+      failed.push(write);
+      retryable.push(write);
     }
   }
-  return failedFiles;
+  return { failed, retryable };
 }
 
 export type ResponsiveTagStepResult<TEntry> =
@@ -851,6 +858,12 @@ export function applyResponsiveStyleTransaction<TEntry>(params: {
     { targetFile: params.targetFile },
   );
   if (!res.ok) {
+    if (res.retryableWrites?.length) {
+      params.recordGroup(
+        res.retryableWrites.map((write) => params.buildWriteEntry(write, true)),
+      );
+      params.onRollback?.(res.retryableWrites);
+    }
     return { ok: false, problem: res.problem };
   }
 
@@ -865,11 +878,14 @@ export function applyResponsiveStyleTransaction<TEntry>(params: {
 
   if (params.needsTag) {
     const rollback = (problem: string): string => {
-      const failed = rollbackResponsiveWrites(params.siteRoot, res.writes);
-      if (failed.length) {
+      const { failed, retryable } = rollbackResponsiveWrites(
+        params.siteRoot,
+        res.writes,
+      );
+      if (retryable.length) {
         params.recordGroup(
           res.writes
-            .filter((write) => failed.includes(write))
+            .filter((write) => retryable.includes(write))
             .map((write) => params.buildWriteEntry(write, true)),
         );
       }

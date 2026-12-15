@@ -369,14 +369,27 @@ export class History {
         }
       }
 
-      if (
-        change.rollback &&
-        (!current.exists || current.byteHash !== change.afterHash)
-      ) {
-        return {
-          problem:
-            'Responsive rollback cannot be retried because the file no longer matches what Cauldron wrote. Nothing was overwritten.',
-        };
+      if (change.rollback) {
+        const alreadyRestored =
+          change.rollback.beforeBytes === null
+            ? !current.exists
+            : current.exists &&
+              current.byteHash === hashOf(change.rollback.beforeBytes);
+        if (alreadyRestored) {
+          steps.push({
+            change,
+            beforeHash: current.hash,
+            afterHash: current.hash,
+            nextState: current,
+          });
+          continue;
+        }
+        if (!current.exists || current.byteHash !== change.afterHash) {
+          return {
+            problem:
+              'Responsive rollback cannot be retried because the file no longer matches what Cauldron wrote. Nothing was overwritten.',
+          };
+        }
       }
 
       if (change.created) {
@@ -443,6 +456,12 @@ export class History {
       for (const [file, finalState] of virtualDisk.entries()) {
         const snapshot = originalSnapshots.get(file);
         if (!snapshot) continue;
+        if (
+          finalState.exists === snapshot.exists &&
+          finalState.byteHash === snapshot.byteHash
+        ) {
+          continue;
+        }
         if (snapshot.root && !isInside(snapshot.root, file)) {
           const failed = rollbackSnapshots(
             appliedFiles,
@@ -626,6 +645,12 @@ export class History {
       for (const [file, finalState] of virtualDisk.entries()) {
         const snapshot = originalSnapshots.get(file);
         if (!snapshot) continue;
+        if (
+          finalState.exists === snapshot.exists &&
+          finalState.byteHash === snapshot.byteHash
+        ) {
+          continue;
+        }
         if (!snapshot.exists && finalState.exists) {
           fs.mkdirSync(path.dirname(file), { recursive: true });
           // Creating parents may resolve a swapped ancestor; check again before publishing.

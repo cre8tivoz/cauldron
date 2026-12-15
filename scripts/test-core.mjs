@@ -12652,11 +12652,11 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
             tx.problem,
             /Rollback could not restore: src[/\\]pages[/\\]index\.astro/,
           );
-          assert.deepEqual(
-            history.list().map((entry) => entry.file),
-            [txPage],
-          );
           if (scenario === 'retry') {
+            assert.deepEqual(
+              history.list().map((entry) => entry.file),
+              [txPage],
+            );
             assert.ok(
               'problem' in history.undo(),
               'Undo must remain available after an I/O error',
@@ -12669,7 +12669,11 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
               canRedo: false,
             });
           } else {
-            assert.ok('problem' in history.undo());
+            assert.deepEqual(
+              history.list(),
+              [],
+              'conflicted/missing files must not be pushed onto Undo',
+            );
             if (external) assert.deepEqual(fs.readFileSync(txPage), external);
             else assert.equal(fs.existsSync(txPage), false);
           }
