@@ -2205,8 +2205,14 @@ function registerIpc(): void {
     return true;
   });
 
-  handle('cauldron:merge-drafts', (_event, drafts: Draft[]) => {
+  handle('cauldron:merge-drafts', (_event, drafts: Draft[], root?: string) => {
     if (!state.site) return false;
+    if (!draftRequestMatchesSite(state.site.root, root)) {
+      console.warn(
+        'Draft merge skipped: it was asked for a project that is no longer open.',
+      );
+      return false;
+    }
     const next = mergeDraftsList(storedDrafts(state.site.root), drafts);
     saveDrafts(state.site.root, next);
     send('cauldron:drafts', { drafts: next });

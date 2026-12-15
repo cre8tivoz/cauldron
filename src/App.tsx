@@ -350,6 +350,7 @@ export function App() {
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftSchedule = useRef<DraftSchedule>(clearDraftSchedule());
   const draftValues = useRef<Map<string, CauldronDraft>>(new Map());
+  const draftSiteRoot = useRef<string | null>(null);
   const recoveryDraftKeys = useRef<Set<string>>(new Set());
   // Edits typed in the window that have not reached recovery storage yet, so
   // publishing can refuse them (plan 5.1).
@@ -463,6 +464,7 @@ export function App() {
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
         draftValues.current.clear();
+        draftSiteRoot.current = null;
         setUnsavedEdits(0);
         setContentUnsaved(false);
         setConfirmDiscardDrafts(false);
@@ -690,9 +692,11 @@ export function App() {
         clearTimeout(draftTimer.current);
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
-        if (draftValues.current.size > 0) {
+        const originatingRoot = draftSiteRoot.current;
+        draftSiteRoot.current = null;
+        if (draftValues.current.size > 0 && originatingRoot) {
           void window.cauldron
-            .mergeDrafts([...draftValues.current.values()])
+            .mergeDrafts([...draftValues.current.values()], originatingRoot)
             .catch((error: unknown) => {
               console.error('Could not flush pending drafts:', error);
             });
@@ -869,11 +873,14 @@ export function App() {
           if (draftTimer.current) clearTimeout(draftTimer.current);
           draftTimer.current = null;
           draftSchedule.current = clearDraftSchedule();
+          draftSiteRoot.current = null;
         }
         // Remove only this reverted key so other live or recovered drafts stay intact.
         void window.cauldron.removeDrafts([key]);
         return;
       }
+      const targetRoot = currentSiteRootRef.current;
+      draftSiteRoot.current = targetRoot;
       draftValues.current.set(key, {
         key,
         file: selection.file,
@@ -890,9 +897,15 @@ export function App() {
       if (next.dueAt === draftSchedule.current.dueAt) return;
       draftSchedule.current = next;
       draftTimer.current = setTimeout(() => {
+        const originatingRoot = draftSiteRoot.current ?? targetRoot;
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
-        void window.cauldron.mergeDrafts([...draftValues.current.values()]);
+        if (originatingRoot) {
+          void window.cauldron.mergeDrafts(
+            [...draftValues.current.values()],
+            originatingRoot,
+          );
+        }
       }, DRAFT_SAVE_DELAY_MS);
     },
     [selection],
@@ -1018,6 +1031,7 @@ export function App() {
       draftTimer.current = null;
       draftSchedule.current = clearDraftSchedule();
       draftValues.current.clear();
+      draftSiteRoot.current = null;
       setUnsavedEdits(0);
       await window.cauldron.discardDrafts();
       setDrafts([]);
@@ -1083,6 +1097,7 @@ export function App() {
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = null;
       draftSchedule.current = clearDraftSchedule();
+      draftSiteRoot.current = null;
     }
   }, []);
 
@@ -1259,6 +1274,7 @@ export function App() {
     draftTimer.current = null;
     draftSchedule.current = clearDraftSchedule();
     draftValues.current.clear();
+    draftSiteRoot.current = null;
     recoveryDraftKeys.current.clear();
     setUnsavedEdits(0);
     setContentUnsaved(false);
