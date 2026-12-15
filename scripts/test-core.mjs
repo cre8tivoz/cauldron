@@ -13196,5 +13196,141 @@ test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and s
   assert.match(qualitySrc, /server\.closeAllConnections\?\.\(\);/);
 });
 
+test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per page for interactive pieces', async () => {
+  const { inlineLibraryPiece } = await import('../src/main/library.ts');
+  for (const pieceId of ['command-palette', 'coverflow']) {
+    const piece = inlineLibraryPiece(pieceId);
+    assert.ok(
+      piece?.script && piece.script.length > 0,
+      `${pieceId} exposes script`,
+    );
+
+    const dir = fs.mkdtempSync(
+      path.join(os.tmpdir(), `cauldron-148-${pieceId}-`),
+    );
+    try {
+      const pageFile = path.join(dir, 'src/pages/index.astro');
+      fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+      const initial =
+        '---\r\n---\r\n<main>\r\n  <section><h1>Start</h1></section>\r\n</main>\r\n';
+      fs.writeFileSync(pageFile, initial);
+
+      const first = insertPageSection(
+        dir,
+        '/',
+        0,
+        { pieceId },
+        hashOf(initial),
+      );
+      assert.equal(first.ok, true);
+      const afterFirst = fs.readFileSync(pageFile, 'utf8');
+      assert.equal(
+        afterFirst.split('<script>').length - 1,
+        1,
+        `${pieceId} appends one <script>`,
+      );
+      assert.ok(
+        afterFirst.includes(piece.script),
+        `${pieceId} script body is preserved`,
+      );
+
+      const second = insertPageSection(
+        dir,
+        '/',
+        0,
+        { pieceId },
+        hashOf(afterFirst),
+      );
+      assert.equal(second.ok, true);
+      const afterSecond = fs.readFileSync(pageFile, 'utf8');
+      assert.equal(
+        afterSecond.split('<script>').length - 1,
+        1,
+        `${pieceId} does not duplicate <script> on second insert`,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  assert.equal(inlineLibraryPiece('glow-cta')?.script, undefined);
+});
+
+test('#148 placeOnPage inserts before outer layout closing tag rather than inner unindented component', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-148-place-'));
+  try {
+    const pageFile = path.join(dir, 'src/pages/index.astro');
+    fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+    fs.writeFileSync(
+      pageFile,
+      [
+        '---',
+        'import Base from "../layouts/Base.astro";',
+        'import Feature from "../components/Feature.astro";',
+        '---',
+        '<Base title="Home">',
+        '<Feature>',
+        '  <h2>Inner</h2>',
+        '</Feature>',
+        '</Base>',
+        '',
+      ].join('\n'),
+    );
+    const res = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'add',
+    });
+    assert.equal(res.ok, true);
+    const text = fs.readFileSync(pageFile, 'utf8');
+    const featureClose = text.indexOf('</Feature>');
+    const placed = text.indexOf('<Softlightbutton />');
+    const baseClose = text.indexOf('</Base>');
+    assert.ok(
+      featureClose < placed && placed < baseClose,
+      'placed after </Feature> and before </Base>',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#148 findLibraryReplacement skips frontmatter/comments, matches paired tags, and addPiece cleans indented/semicolon-less imports', async () => {
+  const { addPiece, findLibraryReplacement } =
+    await import('../src/main/library.ts');
+  const sample = [
+    '\uFEFF',
+    '---',
+    '  import OldHero from "../components/OldHero.astro"',
+    '// <OldHero /> in frontmatter comment',
+    '---',
+    '<!-- <OldHero /> in html comment -->',
+    '<OldHero title="A > B"><p>Body</p></OldHero>',
+  ].join('\n');
+  const found = findLibraryReplacement(sample, 'OldHero');
+  assert.ok(found, 'finds paired tag after frontmatter and comments');
+  assert.equal(found[0], '<OldHero title="A > B"><p>Body</p></OldHero>');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-148-replace-'));
+  try {
+    const pageFile = path.join(dir, 'src/pages/index.astro');
+    fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+    fs.writeFileSync(pageFile, sample + '\n');
+    const res = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'replace',
+      replaceSelector: 'OldHero',
+    });
+    assert.equal(res.ok, true);
+    const updated = fs.readFileSync(pageFile, 'utf8');
+    assert.match(updated, /<Softlightbutton \/>/);
+    assert.doesNotMatch(updated, /import OldHero from/);
+    assert.match(updated, /<!-- <OldHero \/> in html comment -->/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { findClosingTag, parseTag } from './edit';
 import { createFileAtomic, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
@@ -27,6 +28,7 @@ export type LibraryPiece = {
   markup: string;
   code: string;
   plainAstro: boolean;
+  script?: string;
 };
 
 function piece(
@@ -637,9 +639,22 @@ function placeOnPage(text: string, componentName: string): string {
       (_match, pad: string) => `${pad}  ${tag}\n${pad}</body>`,
     );
   // A layout's closing tag sits at the start of its line; anything indented is
-  // a component inside the page and is left alone.
-  const layout = /^<\/[A-Z][A-Za-z0-9]*>[ \t]*$/m;
-  if (layout.test(text)) return text.replace(layout, `${tag}\n$&`);
+  // a component inside the page and is left alone. Match the last unindented
+  // closing PascalCase tag so an inner unindented component does not capture
+  // placement ahead of the outer layout wrapper.
+  const layout = /^<\/[A-Z][A-Za-z0-9]*>[ \t]*$/gm;
+  let lastLayout: RegExpExecArray | null = null;
+  let match: RegExpExecArray | null;
+  while ((match = layout.exec(text)) !== null) {
+    lastLayout = match;
+  }
+  if (lastLayout) {
+    return (
+      text.slice(0, lastLayout.index) +
+      `${tag}\n` +
+      text.slice(lastLayout.index)
+    );
+  }
   return `${text}\n${tag}\n`;
 }
 
@@ -908,6 +923,7 @@ export function inlineLibraryPiece(pieceId: string): {
   /** Just the shared parts, for a page that already has an older copy's CSS. */
   sharedCss: string;
   markerClass: string;
+  script?: string;
 } | null {
   const found = [...LIBRARY, ...EXTENDED_LIBRARY].find(
     (item) => item.id === pieceId,
@@ -946,6 +962,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
     markerClass: sectionClass,
+    script: found.script?.trim() || undefined,
   };
 }
 
@@ -953,11 +970,80 @@ function escapeReplacementTag(tag: string): string {
   return tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export type LibraryReplacementMatch = {
+  0: string;
+  index: number;
+};
+
+function templateStart(text: string): number {
+  const opening = frontmatterOpening.exec(text);
+  if (!opening) return 0;
+  const afterOpening = text.slice(opening[0].length);
+  const closing =
+    /^(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/.exec(
+      afterOpening,
+    );
+  return closing ? opening[0].length + closing[0].length : 0;
+}
+
 export function findLibraryReplacement(
   text: string,
   tag: string,
-): RegExpExecArray | null {
-  return new RegExp(`<${escapeReplacementTag(tag)}(\\s[^>]*)?/>`).exec(text);
+): LibraryReplacementMatch | null {
+  let index = templateStart(text);
+  while (index < text.length) {
+    const nextTagStart = text.indexOf('<', index);
+    if (nextTagStart === -1) return null;
+
+    if (text[nextTagStart + 1] === '/') {
+      const endClose = text.indexOf('>', nextTagStart);
+      index = endClose === -1 ? text.length : endClose + 1;
+      continue;
+    }
+    if (text.startsWith('<!--', nextTagStart)) {
+      const endComment = text.indexOf('-->', nextTagStart + 4);
+      index = endComment === -1 ? text.length : endComment + 3;
+      continue;
+    }
+
+    const parsed = parseTag(text, nextTagStart);
+    if (!parsed) {
+      index = nextTagStart + 1;
+      continue;
+    }
+
+    const lower = parsed.name.toLowerCase();
+    if ((lower === 'script' || lower === 'style') && parsed.name !== tag) {
+      if (parsed.selfClosing) {
+        index = parsed.tagEnd;
+      } else {
+        const closing = findClosingTag(text, parsed);
+        index = closing ? closing.end : parsed.tagEnd;
+      }
+      continue;
+    }
+
+    if (parsed.name === tag) {
+      if (parsed.selfClosing) {
+        return {
+          0: text.slice(parsed.start, parsed.tagEnd),
+          index: parsed.start,
+        };
+      }
+      const closing = findClosingTag(text, parsed);
+      if (closing) {
+        return {
+          0: text.slice(parsed.start, closing.end),
+          index: parsed.start,
+        };
+      }
+      index = parsed.tagEnd;
+      continue;
+    }
+
+    index = parsed.tagEnd;
+  }
+  return null;
 }
 
 /**
@@ -1028,16 +1114,17 @@ export function addPiece(
     // Drop the import of the tag it replaced when nothing else uses it, so the
     // page does not keep importing a component it no longer renders.
     if (
-      selector !== localName &&
-      !new RegExp(`<${selector}[\\s/>]`).test(next)
+      options.replaceSelector !== localName &&
+      !findLibraryReplacement(next, options.replaceSelector)
     ) {
-      next = next.replace(
-        new RegExp(
-          `^import\\s+${selector}\\s+from\\s+['"][^'"]+['"];\\r?\\n`,
+      const fmEnd = templateStart(next);
+      if (fmEnd > 0) {
+        const importRe = new RegExp(
+          `^[ \\t]*import\\s+${selector}\\s+from\\s+['"][^'"]+['"];?[ \\t]*\\r?\\n?`,
           'm',
-        ),
-        '',
-      );
+        );
+        next = next.slice(0, fmEnd).replace(importRe, '') + next.slice(fmEnd);
+      }
     }
   } else {
     next = placeOnPage(next, localName);

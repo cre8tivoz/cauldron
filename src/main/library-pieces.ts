@@ -72,6 +72,7 @@ ${script ? `\n<script>\n${script.trim()}\n</script>\n` : ''}`;
     plainAstro: true,
     styles: common + styles,
     markup,
+    script: script?.trim() || undefined,
   };
 }
 
