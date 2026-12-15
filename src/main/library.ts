@@ -739,8 +739,12 @@ function liveCode(code: string): string {
   return out;
 }
 
+const frontmatterOpening = /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n/;
+
 export function importBindings(text: string): ImportBinding[] {
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  const opening = frontmatterOpening.exec(text);
+  if (!opening) return [];
+  const frontmatter = /^([\s\S]*?)\r?\n---/.exec(text.slice(opening[0].length));
   if (!frontmatter) return [];
   const bindings: ImportBinding[] = [];
   // A declaration starts a line or follows a `;`. The clause can't contain a
@@ -867,11 +871,17 @@ export function ensureTokensImport(
     .split(path.sep)
     .join('/');
   if (!relative.startsWith('.')) relative = `./${relative}`;
-  const tokensImport = `import '${relative}';\n`;
-  if (/^---\r?\n/.test(text)) {
-    return text.replace(/^---\r?\n/, (fence) => `${fence}${tokensImport}`);
+  return prependFrontmatterLine(text, `import '${relative}';\n`);
+}
+
+function prependFrontmatterLine(source: string, line: string): string {
+  if (frontmatterOpening.test(source)) {
+    return source.replace(frontmatterOpening, (prefix) => `${prefix}${line}`);
   }
-  return `---\n${tokensImport}---\n${text}`;
+  if (source.startsWith('\uFEFF')) {
+    return `\uFEFF---\n${line}---\n${source.slice(1)}`;
+  }
+  return `---\n${line}---\n${source}`;
 }
 
 /**
@@ -884,6 +894,10 @@ const STYLE_REVISION: Record<string, number> = {
   'woven-cloth': 2,
   'dock-nav': 2,
   'editorial-hero': 2,
+  'aurora-field': 2,
+  'dot-matrix': 2,
+  'grain-gradient': 2,
+  coverflow: 2,
 };
 
 export function inlineLibraryPiece(pieceId: string): {
@@ -992,9 +1006,7 @@ export function addPiece(
   const importLine = placement.importLine;
 
   if (importLine) {
-    if (/^---\r?\n/.test(next))
-      next = next.replace(/^---\r?\n/, (fence) => `${fence}${importLine}`);
-    else next = `---\n${importLine}---\n${next}`;
+    next = prependFrontmatterLine(next, importLine);
   }
 
   // The piece is written in the site's direction, so the page has to load the tokens.

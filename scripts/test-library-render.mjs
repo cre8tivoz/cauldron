@@ -225,8 +225,14 @@ if (only && !only.includes('command-palette')) {
     JSON.stringify(cp.afterEscape),
   );
   check(
-    'palette: no match shows the empty message',
-    cp.noMatch.shown === 0 && cp.noMatch.emptyShown,
+    'palette: no match updates the live status without hiding it',
+    cp.initialStatus.exposed &&
+      cp.initialStatus.text === '' &&
+      cp.noMatch.shown === 0 &&
+      cp.noMatch.status.exposed &&
+      cp.noMatch.status.text.startsWith('No matches.') &&
+      cp.clearedStatus.exposed &&
+      cp.clearedStatus.text === '',
     JSON.stringify(cp.noMatch),
   );
   check(

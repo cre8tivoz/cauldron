@@ -25,7 +25,7 @@ function cataloguePiece(
   --on-primary: var(--cauldron-c-on-primary, oklch(from var(--cauldron-c-primary) clamp(0, (0.56 - l) * 1000, 1) 0 0));
   --off-primary: oklch(from var(--cauldron-c-primary) clamp(0, (l - 0.58) * 1000, 1) 0 0);
 }
-.cauldron-${id}, .cauldron-${id} * {
+.cauldron-${id}, .cauldron-${id} *, .cauldron-${id} *::before, .cauldron-${id} *::after {
   box-sizing: border-box;
 }
 .cauldron-${id} p, .cauldron-${id} label, .cauldron-${id} input, .cauldron-${id} button, .cauldron-${id} a {
@@ -93,7 +93,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'A display headline filled with a slowly drifting multi-colour gradient and a soft glow.',
     `<div class="gh-wrap">
   <span class="c-kicker gh-kicker">Introducing</span>
-  <h1 class="gh-title">Colour that moves<br />with the light.</h1>
+  <h2 class="gh-title">Colour that moves<br />with the light.</h2>
   <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
 </div>`,
     `.cauldron-gradient-headline {
@@ -152,7 +152,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'Text effects',
     'A bright sheen sweeps across a headline on an endless loop.',
     `<div class="ss-wrap">
-  <h1 class="ss-title">Made to catch the eye.</h1>
+  <h2 class="ss-title">Made to catch the eye.</h2>
   <p class="ss-sub">A moving highlight, clipped to the text.</p>
 </div>`,
     `.cauldron-shiny-sweep {
@@ -223,8 +223,8 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     <p class="cp-group" role="presentation">Get in touch</p>
     <a class="cp-item" role="option" aria-selected="false" href="/contact" data-keywords="email phone message enquiry"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="5.6" width="17" height="12.8" rx="2"/><path d="m4.6 7.2 7.4 5.4 7.4-5.4" stroke-linecap="round"/></svg></span>Contact us</a>
     <a class="cp-item" role="option" aria-selected="false" href="/contact#book" data-keywords="booking appointment call consult"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.4V12l3 1.9"/></svg></span>Book a call</a>
-    <p class="cp-empty" hidden>No matches. Try “pricing” or “contact”.</p>
   </div>
+  <p class="cp-empty" role="status" aria-live="polite"></p>
   <p class="cp-keys" hidden aria-hidden="true"><kbd>Up</kbd><kbd>Down</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> clear</p>
 </div>`,
     `.cauldron-command-palette {
@@ -338,6 +338,9 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   color: var(--cauldron-c-muted);
   font-size: var(--cauldron-size-2);
 }
+.cauldron-command-palette .cp-empty:empty {
+  margin: 0;
+}
 .cauldron-command-palette .cp-keys {
   display: flex;
   flex-wrap: wrap;
@@ -419,7 +422,8 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
       }
       group.hidden = !any;
     }
-    empty.hidden = visible().length > 0;
+    const message = visible().length ? '' : 'No matches. Try “pricing” or “contact”.';
+    if (empty.textContent !== message) empty.textContent = message;
     active = 0;
     mark(true);
   };
@@ -666,7 +670,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     `<div class="af-stage">
   <div class="af-aurora" aria-hidden="true"></div>
   <div class="af-content">
-    <h1>Light, moving softly.</h1>
+    <h2>Light, moving softly.</h2>
     <p>Layered gradients drift behind the type.</p>
   </div>
 </div>`,
@@ -700,7 +704,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   /* Soft, multi-stop scrim: a single hard stop reads as a grey box over the light. */
   background: radial-gradient(58% 58% at 50% 50%, rgba(7, 8, 12, 0.82) 0%, rgba(7, 8, 12, 0.66) 38%, rgba(7, 8, 12, 0.32) 66%, rgba(7, 8, 12, 0) 88%);
 }
-.cauldron-aurora-field .af-content h1 {
+.cauldron-aurora-field .af-content h2 {
   font-family: var(--cauldron-font-display);
   font-size: clamp(2.2rem, 5.5vw, var(--cauldron-size-8));
   color: #f4f5f8;
@@ -736,7 +740,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   <div class="dm-dots" aria-hidden="true"></div>
   <div class="dm-glow" aria-hidden="true"></div>
   <div class="dm-content">
-    <h1>Precision, dot by dot.</h1>
+    <h2>Precision, dot by dot.</h2>
     <p>A radial dot field that fades to the edges.</p>
   </div>
 </div>`,
@@ -775,7 +779,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   text-align: center;
   max-width: 640px;
 }
-.cauldron-dot-matrix .dm-content h1 {
+.cauldron-dot-matrix .dm-content h2 {
   font-family: var(--cauldron-font-display);
   font-size: clamp(2rem, 5vw, var(--cauldron-size-7));
   color: var(--cauldron-c-ink);
@@ -798,7 +802,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   <div class="gg-grain" aria-hidden="true"></div>
   <div class="gg-content">
     <span class="gg-tag">New collection</span>
-    <h1>Warmth you can feel.</h1>
+    <h2>Warmth you can feel.</h2>
     <p>A gradient wash with a tactile grain.</p>
   </div>
 </div>`,
@@ -836,7 +840,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   margin-bottom: var(--cauldron-space-3);
   font-weight: 700;
 }
-.cauldron-grain-gradient .gg-content h1 {
+.cauldron-grain-gradient .gg-content h2 {
   font-family: var(--cauldron-font-display);
   font-size: clamp(2rem, 5vw, var(--cauldron-size-8));
   color: var(--on-primary);
@@ -1221,11 +1225,11 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     'A 3D carousel with perspective tilt and a floor reflection: arrows, swipe or click a side card to bring it forward.',
     `<div class="cf-wrap" data-cf role="region" aria-roledescription="carousel" aria-label="Featured projects">
   <div class="cf-stage">
-    <a class="cf-card" draggable="false" data-pos="-2" href="/work/identity"><span>01</span><h4>Identity</h4><p>Brand system</p></a>
-    <a class="cf-card" draggable="false" data-pos="-1" href="/work/packaging"><span>02</span><h4>Packaging</h4><p>Retail range</p></a>
-    <a class="cf-card" draggable="false" data-pos="0" href="/work/editorial" aria-current="true"><span>03</span><h4>Editorial</h4><p>Featured project</p></a>
-    <a class="cf-card" draggable="false" data-pos="1" href="/work/motion"><span>04</span><h4>Motion</h4><p>Launch film</p></a>
-    <a class="cf-card" draggable="false" data-pos="2" href="/work/web"><span>05</span><h4>Web</h4><p>Studio site</p></a>
+    <a class="cf-card" draggable="false" data-pos="-2" href="/work/identity"><span>01</span><h3>Identity</h3><p>Brand system</p></a>
+    <a class="cf-card" draggable="false" data-pos="-1" href="/work/packaging"><span>02</span><h3>Packaging</h3><p>Retail range</p></a>
+    <a class="cf-card" draggable="false" data-pos="0" href="/work/editorial" aria-current="true"><span>03</span><h3>Editorial</h3><p>Featured project</p></a>
+    <a class="cf-card" draggable="false" data-pos="1" href="/work/motion"><span>04</span><h3>Motion</h3><p>Launch film</p></a>
+    <a class="cf-card" draggable="false" data-pos="2" href="/work/web"><span>05</span><h3>Web</h3><p>Studio site</p></a>
   </div>
   <div class="cf-controls" hidden>
     <button type="button" class="cf-prev" aria-label="Previous project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
@@ -1283,7 +1287,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   font-weight: 700;
   color: var(--cauldron-c-surface);
 }
-.cauldron-coverflow .cf-card h4 {
+.cauldron-coverflow .cf-card h3 {
   position: relative;
   font-family: var(--cauldron-font-display);
   font-size: var(--cauldron-size-5);
@@ -1310,7 +1314,7 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
 }
 /* No opacity dimming on the back cards: it painted their text at 3.7-4.4:1. The
    transform already reads as depth. */
-.cauldron-coverflow .cf-card[data-pos="0"] span, .cauldron-coverflow .cf-card[data-pos="0"] h4, .cauldron-coverflow .cf-card[data-pos="0"] p {
+.cauldron-coverflow .cf-card[data-pos="0"] span, .cauldron-coverflow .cf-card[data-pos="0"] h3, .cauldron-coverflow .cf-card[data-pos="0"] p {
   color: var(--on-primary);
 }
 .cauldron-coverflow .cf-card[data-pos="-1"] {
@@ -1417,7 +1421,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
       card.tabIndex = pos === 0 ? 0 : -1;
     });
     requestAnimationFrame(() => cards.forEach((card) => card.classList.remove('cf-wrapping')));
-    const title = cards[current].querySelector('h4')?.textContent ?? '';
+    const title = cards[current].querySelector('h3')?.textContent ?? '';
     status.textContent = current + 1 + ' of ' + count + ': ' + title;
   };
   controls.hidden = false;
@@ -1621,7 +1625,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     <a href="/journal/">Journal</a>
     <a class="pn-cta" href="/contact/">Contact</a>
   </nav>
-  <h1 class="pn-head">Quiet work, made with care.</h1>
+  <h2 class="pn-head">Quiet work, made with care.</h2>
 </div>`,
     `.cauldron-pill-nav {
   background: var(--cauldron-c-bg);
