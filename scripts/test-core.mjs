@@ -98,8 +98,12 @@ const {
   prepareDependencies,
   startInstallMissingPackages,
 } = await import('../src/main/dependencies.ts');
-const { resolveAstroOutDir, resolveSiteBuildConfig, buildSiteAsync, checkSite } =
-  await import('../src/main/quality.ts');
+const {
+  resolveAstroOutDir,
+  resolveSiteBuildConfig,
+  buildSiteAsync,
+  checkSite,
+} = await import('../src/main/quality.ts');
 const {
   repoStateAsync,
   publishAsync,
@@ -12296,7 +12300,11 @@ setTimeout(() => clearInterval(interval), 8000);`,
     });
     const rejected = assert.rejects(run, { name: 'AbortError' });
     try {
-      for (let attempt = 0; attempt < 100 && !fs.existsSync(writes); attempt++) {
+      for (
+        let attempt = 0;
+        attempt < 100 && !fs.existsSync(writes);
+        attempt++
+      ) {
         await delay(50);
       }
       assert.ok(fs.existsSync(writes), 'the build descendant started writing');
