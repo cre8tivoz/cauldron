@@ -12273,6 +12273,25 @@ test('cancelling a quality build waits for a resistant build descendant', async 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-build-abort-'));
   const controller = new AbortController();
   const writes = path.join(root, 'writes');
+  const writerPidFile = path.join(root, 'writer.pid');
+  let writerPid = null;
+  const isPidRunning = (pid) => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+    if (process.platform === 'linux') {
+      try {
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+        const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+        if (afterComm.startsWith('Z')) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
   try {
     fs.writeFileSync(
       path.join(root, 'package.json'),
@@ -12286,8 +12305,9 @@ setInterval(() => {}, 1000);`,
     );
     fs.writeFileSync(
       path.join(root, 'writer.cjs'),
-      `const { appendFileSync } = require('node:fs');
+      `const { appendFileSync, writeFileSync } = require('node:fs');
 process.on('SIGTERM', () => {});
+writeFileSync('writer.pid', String(process.pid));
 appendFileSync('writes', '.');
 const interval = setInterval(() => appendFileSync('writes', '.'), 25);
 setTimeout(() => clearInterval(interval), 8000);`,
@@ -12302,22 +12322,174 @@ setTimeout(() => clearInterval(interval), 8000);`,
     try {
       for (
         let attempt = 0;
-        attempt < 100 && !fs.existsSync(writes);
+        attempt < 100 &&
+        (!fs.existsSync(writes) || !fs.existsSync(writerPidFile));
         attempt++
       ) {
         await delay(50);
       }
       assert.ok(fs.existsSync(writes), 'the build descendant started writing');
+      writerPid = Number(fs.readFileSync(writerPidFile, 'utf8').trim());
+      assert.ok(
+        Number.isInteger(writerPid) && writerPid > 0,
+        'writer descendant PID recorded',
+      );
     } finally {
       controller.abort();
       await rejected;
     }
+    let descendantAlive = true;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      if (!isPidRunning(writerPid)) {
+        descendantAlive = false;
+        break;
+      }
+      await delay(50);
+    }
+    assert.equal(
+      descendantAlive,
+      false,
+      'resistant build descendant must have exited after cancellation settles',
+    );
     const count = fs.statSync(writes).size;
     await delay(200);
     assert.equal(
       fs.statSync(writes).size,
       count,
       'no writes after the build settles',
+    );
+  } finally {
+    if (writerPid && isPidRunning(writerPid)) {
+      try {
+        process.kill(writerPid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+let browserWindowFactoryQueue = Promise.resolve();
+function withMockBrowserWindowFactory(factory, run) {
+  const next = browserWindowFactoryQueue.then(async () => {
+    const previous = globalThis.__cauldronBrowserWindowFactory;
+    globalThis.__cauldronBrowserWindowFactory = factory;
+    try {
+      return await run();
+    } finally {
+      globalThis.__cauldronBrowserWindowFactory = previous;
+    }
+  });
+  browserWindowFactoryQueue = next.catch(() => {});
+  return next;
+}
+
+test('#147 checkSite confines pages and probe navigation to the built site origin', async () => {
+  const { resolveQualityPageUrl } = await import('../src/main/quality.ts');
+  const base = 'http://127.0.0.1:4321/';
+  assert.equal(resolveQualityPageUrl('/', base), 'http://127.0.0.1:4321/');
+  assert.equal(
+    resolveQualityPageUrl('/about', base),
+    'http://127.0.0.1:4321/about',
+  );
+  assert.equal(
+    resolveQualityPageUrl('blog/post', base),
+    'http://127.0.0.1:4321/blog/post',
+  );
+  for (const bad of [
+    'https://evil.example/steal',
+    'http://169.254.169.254/latest/meta-data/',
+    '//evil.example/path',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    '\\evil.example\\path',
+  ]) {
+    assert.equal(
+      resolveQualityPageUrl(bad, base),
+      null,
+      `must reject off-origin page input: ${bad}`,
+    );
+  }
+
+  // Behavioural check: off-origin page is never loaded, and off-origin redirect
+  // or committed URL is blocked before PAGE_PROBE executes.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-origin-'));
+  const loadedUrls = [];
+  let executedJs = 0;
+  let willNavigateListener = null;
+  let destroyed = false;
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { build: `node -e "require('node:fs').mkdirSync('dist')"` },
+      }),
+    );
+    await withMockBrowserWindowFactory(
+      () => ({
+        webContents: {
+          setWindowOpenHandler() {},
+          on(event, fn) {
+            if (event === 'will-navigate') willNavigateListener = fn;
+          },
+          getURL() {
+            return 'https://evil.example/redirected';
+          },
+          async executeJavaScript() {
+            executedJs += 1;
+            return {};
+          },
+          session: {
+            setPermissionCheckHandler() {},
+            setPermissionRequestHandler() {},
+          },
+        },
+        setContentSize() {},
+        async loadURL(url) {
+          loadedUrls.push(url);
+        },
+        isDestroyed: () => destroyed,
+        destroy: () => {
+          destroyed = true;
+        },
+      }),
+      async () => {
+        const report = await checkSite({
+          root,
+          direction: null,
+          pages: ['https://evil.example/secret', '/'],
+        });
+        assert.equal(report.built, true);
+        assert.equal(
+          loadedUrls.some((u) => u.includes('evil.example')),
+          false,
+          'off-origin page URL must never be passed to loadURL',
+        );
+        assert.equal(
+          executedJs,
+          0,
+          'PAGE_PROBE must not execute when loaded URL drifted off-origin',
+        );
+        assert.ok(
+          willNavigateListener,
+          'will-navigate guard must be registered',
+        );
+        let prevented = false;
+        willNavigateListener(
+          {
+            preventDefault() {
+              prevented = true;
+            },
+          },
+          'https://evil.example/other',
+        );
+        assert.equal(
+          prevented,
+          true,
+          'will-navigate must block off-origin targets',
+        );
+      },
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -12329,24 +12501,6 @@ test('cancelling a quality probe skips the remaining widths and pages', async ()
   const controller = new AbortController();
   const progress = [];
   let destroyed = false;
-  const previousWindowFactory = globalThis.__cauldronBrowserWindowFactory;
-  globalThis.__cauldronBrowserWindowFactory = () => ({
-    webContents: {
-      setWindowOpenHandler() {},
-      session: {
-        setPermissionCheckHandler() {},
-        setPermissionRequestHandler() {},
-      },
-    },
-    setContentSize() {},
-    async loadURL() {
-      controller.abort();
-    },
-    isDestroyed: () => destroyed,
-    destroy: () => {
-      destroyed = true;
-    },
-  });
   try {
     fs.writeFileSync(
       path.join(root, 'package.json'),
@@ -12354,23 +12508,43 @@ test('cancelling a quality probe skips the remaining widths and pages', async ()
         scripts: { build: `node -e "require('node:fs').mkdirSync('dist')"` },
       }),
     );
-    await assert.rejects(
-      checkSite({
-        root,
-        direction: null,
-        pages: ['/', '/next'],
-        onProgress: (line) => progress.push(line),
-        signal: controller.signal,
+    await withMockBrowserWindowFactory(
+      () => ({
+        webContents: {
+          setWindowOpenHandler() {},
+          session: {
+            setPermissionCheckHandler() {},
+            setPermissionRequestHandler() {},
+          },
+        },
+        setContentSize() {},
+        async loadURL() {
+          controller.abort();
+        },
+        isDestroyed: () => destroyed,
+        destroy: () => {
+          destroyed = true;
+        },
       }),
-      { name: 'AbortError' },
+      async () => {
+        await assert.rejects(
+          checkSite({
+            root,
+            direction: null,
+            pages: ['/', '/next'],
+            onProgress: (line) => progress.push(line),
+            signal: controller.signal,
+          }),
+          { name: 'AbortError' },
+        );
+        assert.equal(
+          progress.filter((line) => line.startsWith('Checking')).length,
+          1,
+        );
+        assert.ok(destroyed, 'the inspection window was cleaned up');
+      },
     );
-    assert.equal(
-      progress.filter((line) => line.startsWith('Checking')).length,
-      1,
-    );
-    assert.ok(destroyed, 'the inspection window was cleaned up');
   } finally {
-    globalThis.__cauldronBrowserWindowFactory = previousWindowFactory;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -12396,11 +12570,16 @@ test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and s
   // BYOK callKeyTool intercepts run_quality via mcpQualityRun, and finishAgentRun drains qualityInFlight
   assert.match(
     indexSrc,
-    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}, signal\)/,
+    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}, signal, 'byok'\)/,
   );
   assert.match(
     indexSrc,
-    /async function finishAgentRun[\s\S]*?await drainQualityInFlight\(\);[\s\S]*?await reloadPreview\(\);[\s\S]*?await drainQualityInFlight\(\);[\s\S]*?buildSiteAsync\(site\.root\)/,
+    /async function finishAgentRun[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?await reloadPreview\(\);[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?buildSiteAsync\(site\.root\)/,
+  );
+  // Both BYOK/MCP and manual quality-run share the single qualityInFlight gate
+  assert.match(
+    indexSrc,
+    /handle\([\s\S]*?'cauldron:quality-run'[\s\S]*?runGatedQualityCheck\('manual'/,
   );
   // requireSite includes ok: false
   assert.match(

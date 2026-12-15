@@ -815,16 +815,55 @@ export function inspectionWindow(): BrowserWindow {
   return win;
 }
 
+export function resolveQualityPageUrl(
+  page: string,
+  baseUrl: string,
+): string | null {
+  const trimmed = page.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\') ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+  ) {
+    return null;
+  }
+  try {
+    const base = new URL(baseUrl);
+    const resolved = new URL(
+      trimmed.startsWith('/') ? trimmed : `/${trimmed}`,
+      base,
+    );
+    if (resolved.origin !== base.origin) return null;
+    return resolved.href;
+  } catch {
+    return null;
+  }
+}
+
+function isSameOriginUrl(targetUrl: string, expectedOrigin: string): boolean {
+  try {
+    return new URL(targetUrl).origin === expectedOrigin;
+  } catch {
+    return false;
+  }
+}
+
 async function probe(
   window: BrowserWindow,
   url: string,
   width: number,
+  expectedOrigin: string,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
   signal?.throwIfAborted();
   window.setContentSize(width, 900);
   await window.loadURL(url);
   await delay(350, undefined, { signal });
+  const loadedUrl = window.webContents.getURL?.();
+  if (loadedUrl && !isSameOriginUrl(loadedUrl, expectedOrigin)) {
+    return null;
+  }
   try {
     const data = (await window.webContents.executeJavaScript(
       PAGE_PROBE,
@@ -880,10 +919,33 @@ export async function checkSite(options: {
 
   try {
     signal?.throwIfAborted();
+    const serverOrigin = new URL(server.url).origin;
     window = inspectionWindow();
+    const denyOffOrigin = (
+      event: { preventDefault(): void },
+      targetUrl: string,
+    ) => {
+      if (!isSameOriginUrl(targetUrl, serverOrigin)) {
+        event.preventDefault();
+      }
+    };
+    window.webContents.on?.('will-navigate', denyOffOrigin);
+    window.webContents.on?.('will-redirect', denyOffOrigin);
     for (const page of options.pages) {
       signal?.throwIfAborted();
-      const url = new URL(page.replace(/^\/+/, ''), server.url).href;
+      const url = resolveQualityPageUrl(page, server.url);
+      if (!url) {
+        add({
+          id: `load-${page}`,
+          label: 'The page loads',
+          status: 'unknown',
+          kind: 'failure',
+          detail:
+            'Page path must stay on the built site origin, so it was not loaded.',
+          page,
+        });
+        continue;
+      }
       // The desktop pass fills this in; page-wide checks that cannot change with
       // the viewport (structure, links) use it after the widths are done.
       let desktop: Record<string, unknown> | null = null;
@@ -892,7 +954,7 @@ export async function checkSite(options: {
       for (const width of WIDTHS) {
         signal?.throwIfAborted();
         options.onProgress?.(`Checking ${page} at ${width}px…`);
-        const data = await probe(window, url, width, signal);
+        const data = await probe(window, url, width, serverOrigin, signal);
         if (!data) {
           add({
             id: `load-${page}-${width}`,
@@ -1254,13 +1316,14 @@ export async function checkSite(options: {
       let matched = 0;
       for (const page of selectors.length === 0 ? [] : pages) {
         signal?.throwIfAborted();
-        const url = new URL(page.replace(/^\/+/, ''), server.url).href;
+        const url = resolveQualityPageUrl(page, server.url);
+        if (!url) continue;
         for (const width of WIDTHS) {
           signal?.throwIfAborted();
           options.onProgress?.(
             `Judging the agent's changes on ${page} at ${width}px…`,
           );
-          const loaded = await probe(window, url, width, signal);
+          const loaded = await probe(window, url, width, serverOrigin, signal);
           if (!loaded) {
             findings.push({
               id: `change-taste-${page}-${width}`,
