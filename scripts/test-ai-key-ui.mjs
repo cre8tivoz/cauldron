@@ -393,8 +393,23 @@ try {
 
   // 4. A job: the provider asks for a write through Cauldron's own action.
   const before = requests.length;
+  const clickAgentSend = async () => {
+    const res = await js(`(() => {
+      const btn = [...document.querySelectorAll('.agent-docked-composer button')].find((b) =>
+        (b.innerText || '').includes('Send to agent'),
+      );
+      if (!btn) return 'NOT FOUND';
+      if (btn.disabled) return 'DISABLED';
+      btn.click();
+      return 'clicked';
+    })()`);
+    if (res !== 'clicked') {
+      throw new Error(`Send to agent button not clickable: ${res}`);
+    }
+  };
+  const agentWorkingExpr = `[...document.querySelectorAll('.agent-docked-composer button')].some((b) => (b.innerText || '').includes('Working'))`;
   await setValue('.agent-docked-composer textarea', 'Add a proof page');
-  await js(`document.querySelector('.agent-send-btn').click()`);
+  await clickAgentSend();
   await until(
     `document.body.innerText.includes('Made the proof page.')`,
     'the reply arrives',
@@ -421,11 +436,7 @@ try {
     fs.existsSync(proof) && fs.readFileSync(proof, 'utf8') === PROOF_BODY,
   );
   // A run that changed files ends with a real site build before it settles.
-  await until(
-    `!document.querySelector('.agent-send-btn')?.innerText.includes('Working')`,
-    'the run settles',
-    360,
-  );
+  await until(`!(${agentWorkingExpr})`, 'the run settles', 360);
   const after = await text();
   const runs = await js('window.cauldron.runs()');
   const run = runs.find((r) =>
@@ -454,13 +465,11 @@ try {
     '.agent-docked-composer textarea',
     'Do the same for the about page',
   );
-  await js(`document.querySelector('.agent-send-btn').click()`);
+  await clickAgentSend();
   // The panel clears its transcript per job, so wait on the provider having
   // been asked, then on the run settling.
   for (let i = 0; i < 240; i++) {
-    const working = await js(
-      `Boolean(document.querySelector('.agent-send-btn')?.innerText.includes('Working'))`,
-    );
+    const working = await js(`Boolean(${agentWorkingExpr})`);
     if (requests.length > beforeFollowUp && !working) break;
     await sleep(500);
   }
