@@ -224,7 +224,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     <a class="cp-item" role="option" aria-selected="false" href="/contact" data-keywords="email phone message enquiry"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="5.6" width="17" height="12.8" rx="2"/><path d="m4.6 7.2 7.4 5.4 7.4-5.4" stroke-linecap="round"/></svg></span>Contact us</a>
     <a class="cp-item" role="option" aria-selected="false" href="/contact#book" data-keywords="booking appointment call consult"><span class="cp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.4V12l3 1.9"/></svg></span>Book a call</a>
   </div>
-  <p class="cp-empty" role="status" aria-live="polite" hidden>No matches. Try “pricing” or “contact”.</p>
+  <p class="cp-empty" role="status" aria-live="polite"></p>
   <p class="cp-keys" hidden aria-hidden="true"><kbd>Up</kbd><kbd>Down</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> clear</p>
 </div>`,
     `.cauldron-command-palette {
@@ -338,6 +338,9 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   color: var(--cauldron-c-muted);
   font-size: var(--cauldron-size-2);
 }
+.cauldron-command-palette .cp-empty:empty {
+  margin: 0;
+}
 .cauldron-command-palette .cp-keys {
   display: flex;
   flex-wrap: wrap;
@@ -419,7 +422,8 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
       }
       group.hidden = !any;
     }
-    empty.hidden = visible().length > 0;
+    const message = visible().length ? '' : 'No matches. Try “pricing” or “contact”.';
+    if (empty.textContent !== message) empty.textContent = message;
     active = 0;
     mark(true);
   };
@@ -1417,7 +1421,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
       card.tabIndex = pos === 0 ? 0 : -1;
     });
     requestAnimationFrame(() => cards.forEach((card) => card.classList.remove('cf-wrapping')));
-    const title = cards[current].querySelector('h4')?.textContent ?? '';
+    const title = cards[current].querySelector('h3')?.textContent ?? '';
     status.textContent = current + 1 + ' of ' + count + ': ' + title;
   };
   controls.hidden = false;

@@ -10965,19 +10965,23 @@ test('M14: SEO locks string-concatenation props and ignores commented-out head t
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('M15: addPiece inserts imports into existing CRLF frontmatter instead of prepending duplicate fences', () => {
+test('M15: addPiece reuses CRLF frontmatter and imports after a BOM and blank lines', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-m15-'));
   fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
   const page = path.join(dir, 'src/pages/index.astro');
   fs.writeFileSync(
     page,
-    "---\r\nconst title = 'Home';\r\n---\r\n<main><h1>{title}</h1></main>\r\n",
+    "\uFEFF\r\n \t\r\n---\r\nconst title = 'Home';\r\n---\r\n<main><h1>{title}</h1></main>\r\n",
     'utf8',
   );
   const pieceId = LIBRARY_M15.find((item) => item.codeAllowed).id;
   const res = addPieceM15(dir, { pieceId, page: '/', mode: 'add' });
   assert.equal(res.ok, true, JSON.stringify(res));
+  const repeat = addPieceM15(dir, { pieceId, page: '/', mode: 'add' });
+  assert.equal(repeat.ok, true, JSON.stringify(repeat));
   const after = fs.readFileSync(page, 'utf8');
+  assert.ok(after.startsWith('\uFEFF\r\n \t\r\n---\r\n'), after);
+  assert.equal((after.match(/^import /gm) ?? []).length, 1, after);
   const fenceMatches = after.match(/^---\r?$/gm) ?? [];
   assert.equal(
     fenceMatches.length,

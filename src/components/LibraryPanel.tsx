@@ -63,7 +63,15 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
       ? catalogue.sections
       : [];
   const NO_REPLACE_TARGET = '__none__';
-  const [replaceIndex, setReplaceIndex] = useState('');
+  const [replaceTarget, setReplaceTarget] = useState<{
+    root: string;
+    page: string;
+    index: string;
+  } | null>(null);
+  const replaceIndex =
+    replaceTarget && replaceTarget.root === root && replaceTarget.page === page
+      ? replaceTarget.index
+      : '';
   const selectedReplaceSection =
     sections.find((section) => String(section.index) === replaceIndex) ?? null;
   const replaceSelector = selectedReplaceSection?.tag ?? '';
@@ -179,8 +187,13 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         revision: catalogueRevision,
         sections: targets,
       });
-      setReplaceIndex((index) =>
-        targets.some((section) => String(section.index) === index) ? index : '',
+      setReplaceTarget((target) =>
+        target &&
+        target.root === root &&
+        target.page === page &&
+        targets.some((section) => String(section.index) === target.index)
+          ? target
+          : null,
       );
     };
     window.cauldron
@@ -335,7 +348,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
           <Select
             value={replaceSelectValue}
             onValueChange={(value) =>
-              setReplaceIndex(value === NO_REPLACE_TARGET ? '' : value)
+              setReplaceTarget(
+                root && value !== NO_REPLACE_TARGET
+                  ? { root, page, index: value }
+                  : null,
+              )
             }
             disabled={!sections.length}
           >

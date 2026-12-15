@@ -425,6 +425,12 @@ async function behaviourPalette(win, page) {
       win,
       `[...document.querySelectorAll('.cp-item')].filter((i) => !i.hidden).map((i) => i.textContent.trim())`,
     );
+  const emptyStatus = () =>
+    js(
+      win,
+      `(() => { const status = document.querySelector('.cp-empty[role="status"]'); return { exposed: !status.hidden && getComputedStyle(status).display !== 'none' && getComputedStyle(status).visibility === 'visible', text: status.textContent }; })()`,
+    );
+  out.initialStatus = await emptyStatus();
   await click(win, '[data-cp] input');
   out.focusedByClick = await js(
     win,
@@ -444,9 +450,10 @@ async function behaviourPalette(win, page) {
   await type(win, 'zzz');
   out.noMatch = {
     shown: (await shown()).length,
-    emptyShown: await js(win, `!document.querySelector('.cp-empty').hidden`),
+    status: await emptyStatus(),
   };
   await key(win, 'Escape');
+  out.clearedStatus = await emptyStatus();
   await type(win, 'book');
   out.keyword = await shown();
   await key(win, 'Escape');
@@ -489,7 +496,7 @@ async function behaviourCoverflow(win, page) {
   const state = () =>
     js(
       win,
-      `({ centre: document.querySelector('.cf-card[data-pos="0"] h4')?.textContent, status: document.querySelector('.cf-status').textContent, current: document.querySelector('.cf-card[aria-current="true"] h4')?.textContent, left: document.querySelector('.cf-card[data-pos="-1"] h4')?.textContent, centreHref: document.querySelector('.cf-card[data-pos="0"]')?.getAttribute('href') })`,
+      `({ centre: document.querySelector('.cf-card[data-pos="0"] h3')?.textContent, status: document.querySelector('.cf-status').textContent, current: document.querySelector('.cf-card[aria-current="true"] h3')?.textContent, left: document.querySelector('.cf-card[data-pos="-1"] h3')?.textContent, centreHref: document.querySelector('.cf-card[data-pos="0"]')?.getAttribute('href') })`,
     );
   out.controlsShown = await js(
     win,

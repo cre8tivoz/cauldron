@@ -739,8 +739,12 @@ function liveCode(code: string): string {
   return out;
 }
 
+const frontmatterOpening = /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n/;
+
 export function importBindings(text: string): ImportBinding[] {
-  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  const opening = frontmatterOpening.exec(text);
+  if (!opening) return [];
+  const frontmatter = /^([\s\S]*?)\r?\n---/.exec(text.slice(opening[0].length));
   if (!frontmatter) return [];
   const bindings: ImportBinding[] = [];
   // A declaration starts a line or follows a `;`. The clause can't contain a
@@ -871,9 +875,8 @@ export function ensureTokensImport(
 }
 
 function prependFrontmatterLine(source: string, line: string): string {
-  const leadingFence = /^(\uFEFF?(?:[ \t]*\r?\n)*---\r?\n)/;
-  if (leadingFence.test(source)) {
-    return source.replace(leadingFence, (prefix) => `${prefix}${line}`);
+  if (frontmatterOpening.test(source)) {
+    return source.replace(frontmatterOpening, (prefix) => `${prefix}${line}`);
   }
   if (source.startsWith('\uFEFF')) {
     return `\uFEFF---\n${line}---\n${source.slice(1)}`;
