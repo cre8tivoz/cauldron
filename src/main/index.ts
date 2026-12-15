@@ -753,11 +753,28 @@ async function keyModel(): Promise<KeyModel> {
 async function callKeyTool(
   name: string,
   args: Record<string, unknown>,
+  signal: AbortSignal,
 ): Promise<{ ok: boolean; text: string }> {
   if (name === 'read_selection')
     return { ok: true, text: JSON.stringify(selectionView(), null, 2) };
   if (name === 'read_design')
     return { ok: true, text: JSON.stringify(designView(), null, 2) };
+  if (name === 'run_quality') {
+    const pages = Array.isArray(args.pages)
+      ? args.pages.map((page) => String(page))
+      : undefined;
+    try {
+      const report = await mcpQualityRun({ pages }, signal, 'byok');
+      return { ok: true, text: JSON.stringify(report, null, 2) };
+    } catch (error) {
+      return {
+        ok: false,
+        text: `The quality check failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+  }
   const request = toRequest(name, args);
   if (!request) return { ok: false, text: `Unknown tool: ${name}` };
   try {
@@ -781,15 +798,52 @@ function keyProblem(error: unknown): { ok: false; problem: string } {
   };
 }
 
-let qualityInFlight: Promise<unknown> | null = null;
+type QualitySource = 'byok' | 'mcp' | 'manual';
+
+let qualityInFlight: {
+  promise: Promise<unknown>;
+  source: QualitySource;
+} | null = null;
+
+async function drainByokQualityInFlight(): Promise<void> {
+  while (qualityInFlight?.source === 'byok') {
+    await qualityInFlight.promise.catch(() => {});
+  }
+}
+
+async function runGatedQualityCheck<T>(
+  source: QualitySource,
+  work: () => Promise<T>,
+): Promise<T> {
+  // One check at a time across BYOK, MCP, and manual runs: two overlapping
+  // builds would delete the dist/ output the other is measuring.
+  if (qualityInFlight) {
+    throw new Error(
+      'A quality check is already running on this site; wait for it to finish and try again.',
+    );
+  }
+  const promise = work();
+  qualityInFlight = { promise, source };
+  try {
+    return await promise;
+  } finally {
+    if (qualityInFlight?.promise === promise) {
+      qualityInFlight = null;
+    }
+  }
+}
 
 /** The site check the outside-agent connection offers, so an agent can
  *  verify its work through Cauldron's own renderer instead of launching a
  *  browser that has no reason to exist on this machine. */
 async function mcpQualityRun(
   payload: { pages?: string[] } | undefined,
+  signal?: AbortSignal,
+  source: 'byok' | 'mcp' = 'mcp',
 ): Promise<unknown> {
-  if (!state.site)
+  signal?.throwIfAborted();
+  const site = state.site;
+  if (!site)
     return {
       built: false,
       findings: [],
@@ -797,29 +851,18 @@ async function mcpQualityRun(
       buildLog: '',
       builtAt: '',
     };
-  // One check at a time: two overlapping builds would delete the dist/
-  // output the other is measuring.
-  if (qualityInFlight)
-    return Promise.reject(
-      new Error(
-        'A quality check is already running on this site; wait for it to finish and try again.',
-      ),
-    );
   // An empty page list would check nothing at all; the home page is the
   // sensible default.
   const pages =
     payload?.pages && payload.pages.length > 0 ? payload.pages : ['/'];
-  const run = checkSite({
-    root: state.site.root,
-    direction: directionFor(state.site.root),
-    pages,
-  });
-  qualityInFlight = run;
-  try {
-    return await run;
-  } finally {
-    qualityInFlight = null;
-  }
+  return runGatedQualityCheck(source, () =>
+    checkSite({
+      root: site.root,
+      direction: directionFor(site.root),
+      pages,
+      signal,
+    }),
+  );
 }
 
 /** The local connection for outside agents, one per open site (plan 3.3). */
@@ -1426,8 +1469,8 @@ function sharedAction(request: ActionRequest, fromAgent = false) {
   return result;
 }
 
-function requireSite(): Site | { problem: string } {
-  if (!state.site) return { problem: 'No site is open.' };
+function requireSite(): Site | { ok: false; problem: string } {
+  if (!state.site) return { ok: false, problem: 'No site is open.' };
   return state.site;
 }
 
@@ -2379,7 +2422,17 @@ function registerIpc(): void {
 
   handle('cauldron:repo-state', async () => {
     const site = requireSite();
-    if ('problem' in site) return { isRepo: false, changes: [] };
+    if ('problem' in site) {
+      return {
+        isRepo: false,
+        branch: '',
+        changes: [],
+        hasRemote: false,
+        remote: null,
+        lastCommit: '',
+        unpushed: 0,
+      };
+    }
     return repoStateAsync(site.root);
   });
 
@@ -2553,13 +2606,15 @@ function registerIpc(): void {
           : listPages(site.root)
               .map((item) => item.page)
               .filter((page) => !page.includes('['));
-      const report = await checkSite({
-        root: site.root,
-        direction,
-        pages,
-        changed: lastRunChanges(),
-        onProgress: (message) => status(message),
-      });
+      const report = await runGatedQualityCheck('manual', () =>
+        checkSite({
+          root: site.root,
+          direction,
+          pages,
+          changed: lastRunChanges(),
+          onProgress: (message) => status(message),
+        }),
+      );
       const failed = report.findings.filter(
         (finding) => finding.status === 'fail',
       ).length;
@@ -3245,6 +3300,7 @@ function writeResponsiveSelection(
         conflict: {
           file: relativeFile(selection.location.file),
           reason: 'The file changed on disk since this element was selected.',
+          diskText: disk.text,
         },
       };
     }
@@ -3558,6 +3614,9 @@ async function finishAgentRun(note: string): Promise<void> {
   state.agent = { cancel: () => {} };
 
   try {
+    // Drain any in-flight quality run before reloadPreview() can trigger a
+    // health-check build via refreshSiteHealth().
+    await drainByokQualityInFlight();
     await reloadPreview();
     const after = await collectLocs();
     const run = state.runs.finish(site.root, id, {
@@ -3572,6 +3631,9 @@ async function finishAgentRun(note: string): Promise<void> {
     if (note) state.runs.fail(id, note);
 
     if (run.files.length > 0) {
+      // Wait for any in-flight quality run (e.g. a cancelled BYOK run_quality
+      // call) to settle so two builds never race on the same output directory.
+      await drainByokQualityInFlight();
       const build = await buildSiteAsync(site.root);
       const stillSameSite = state.site?.root === site.root;
       if (stillSameSite) {
@@ -3889,8 +3951,9 @@ function createWindow(splash: Splash | null = null): BrowserWindow {
     state.prepare?.cancel();
     state.installPackages?.cancel();
     state.window = null;
-    // The view goes with the window; tear it down once, safely.
+    // The views go with the window; tear them down once, safely.
     state.preview.destroy();
+    state.previewCompare.destroy();
     void stopPreview();
   });
 

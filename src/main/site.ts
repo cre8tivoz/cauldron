@@ -414,6 +414,7 @@ export async function findFreePort(preferred = 4321): Promise<number> {
 export async function startDevServer(
   site: Site,
   onOutput: (line: string) => void,
+  options?: { killGraceMs?: number },
 ): Promise<DevServer | Problem> {
   if (!site.hasDependencies) {
     return {
@@ -445,12 +446,14 @@ export async function startDevServer(
       ASTRO_DEV_BACKGROUND: '1',
       ASTRO_PREVIEW_BACKGROUND: '1',
     });
+    const detached = process.platform !== 'win32';
     const child = spawn(
       astroBin,
       ['dev', '--host', '127.0.0.1', '--port', String(chosenPort)],
       {
         cwd: site.root,
         env,
+        detached,
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
@@ -462,14 +465,64 @@ export async function startDevServer(
 
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const killGraceMs = options?.killGraceMs ?? 2000;
+    const clearKillTimer = () => {
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = undefined;
+      }
+    };
+    const isGroupAlive = () => {
+      if (detached && pid) {
+        try {
+          process.kill(-pid, 0);
+          return true;
+        } catch (error) {
+          return (error as NodeJS.ErrnoException)?.code === 'EPERM';
+        }
+      }
+      return child.exitCode === null && child.signalCode === null;
+    };
+    const killTree = (signal: NodeJS.Signals) => {
+      if (detached && pid) {
+        try {
+          process.kill(-pid, signal);
+          return;
+        } catch {
+          // Fall through to direct child.kill when the process group is gone.
+        }
+      }
+      try {
+        child.kill(signal);
+      } catch {
+        // Ignore ESRCH on already-exited children.
+      }
+    };
+    const terminate = () => {
+      if (!isGroupAlive()) {
+        clearKillTimer();
+        return;
+      }
+      killTree('SIGTERM');
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          killTimer = undefined;
+          if (isGroupAlive()) {
+            killTree('SIGKILL');
+          }
+        }, killGraceMs);
+        killTimer.unref();
+      }
+    };
     const untrack = () => {
+      if (!isGroupAlive()) clearKillTimer();
       if (pid) removeDevServerPid(pid);
     };
     const finish = (result: DevServer | Problem) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      if ('problem' in result) untrack();
       resolve(result);
     };
 
@@ -479,7 +532,7 @@ export async function startDevServer(
       if (!line) return;
       onOutput(line);
       if (/already running|already in use/i.test(line)) {
-        child.kill('SIGTERM');
+        terminate();
         finish({
           problem:
             'Another dev server is already running on that port. Close any other Astro dev server running for this site and try starting the preview again.',
@@ -495,9 +548,7 @@ export async function startDevServer(
           port,
           process: child,
           stop: () => {
-            untrack();
-            child.kill('SIGTERM');
-            setTimeout(() => child.kill('SIGKILL'), 2000).unref();
+            terminate();
           },
         });
       }
@@ -535,8 +586,7 @@ export async function startDevServer(
 
     timer = setTimeout(() => {
       if (settled) return;
-      untrack();
-      child.kill('SIGTERM');
+      terminate();
       finish({
         problem: 'The Astro dev server took too long to start.',
         detail: 'Nothing was ready after 60 seconds.',

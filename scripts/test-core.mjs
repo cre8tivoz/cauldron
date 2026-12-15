@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 // A tiny stand-in so main-process modules that import electron can be unit-tested.
@@ -97,8 +98,12 @@ const {
   prepareDependencies,
   startInstallMissingPackages,
 } = await import('../src/main/dependencies.ts');
-const { resolveAstroOutDir, resolveSiteBuildConfig, buildSiteAsync } =
-  await import('../src/main/quality.ts');
+const {
+  resolveAstroOutDir,
+  resolveSiteBuildConfig,
+  buildSiteAsync,
+  checkSite,
+} = await import('../src/main/quality.ts');
 const {
   repoStateAsync,
   publishAsync,
@@ -12022,6 +12027,588 @@ test('#120 PageOutline uses the shared Button and lucide icons, with no inline p
     '.outline-row-actions {',
   ])
     assert.ok(css.includes(cls), `PageOutline layout for ${cls} lives in CSS`);
+});
+
+await test('#147 inline style removal preserves tag boundaries and rejects unsafe CSS characters', async () => {
+  const { applyEdit } = await import('../src/main/edit.ts');
+
+  // Tightly packed attribute before style must not lose its closing quote
+  const packed = '<div class="a"style="color: red">Hi</div>\n';
+  const packedRes = applyEdit(
+    packed,
+    { file: 'index.astro', line: 1, column: 34, name: 'div' },
+    { kind: 'style', properties: { color: '' } },
+    { attributes: { style: 'color: red' } },
+  );
+  assert.equal(packedRes.ok, true);
+  assert.equal(packedRes.text, '<div class="a">Hi</div>\n');
+
+  // Multiline tag with style on its own line must not eat the newline
+  const multiline = '<div class="a"\nstyle="color: red">Hi</div>\n';
+  const multilineRes = applyEdit(
+    multiline,
+    { file: 'index.astro', line: 1, column: 1, name: 'div' },
+    { kind: 'style', properties: { color: '' } },
+    { attributes: { style: 'color: red' } },
+  );
+  assert.equal(multilineRes.ok, true);
+  assert.equal(multilineRes.text, '<div class="a"\n>Hi</div>\n');
+
+  // Values containing ;, {, or } are refused cleanly
+  for (const bad of ['red; background: blue', 'red { color: green }', 'red}']) {
+    const res = applyEdit(
+      '<p>Hello</p>\n',
+      { file: 'index.astro', line: 1, column: 3, name: 'p' },
+      { kind: 'style', properties: { color: bad } },
+      { attributes: { style: '' } },
+    );
+    assert.equal(res.ok, false, `must reject unsafe style value: ${bad}`);
+  }
+});
+
+await test('#147 startDevServer terminates its process group and untracks PID only on exit', async () => {
+  const { startDevServer } = await import('../src/main/site.ts');
+  const tmpSite = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-dev-tree-'));
+  const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-dev-data-'));
+  const prevUserData = globalThis.__cauldronUserData;
+  globalThis.__cauldronUserData = tmpData;
+  const startedServers = [];
+  try {
+    const binDir = path.join(tmpSite, 'node_modules', '.bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const grandchildPidFile = path.join(tmpSite, 'grandchild.pid');
+    const fakeAstro = path.join(binDir, 'astro');
+    fs.writeFileSync(
+      fakeAstro,
+      `#!/bin/sh
+sleep 30 &
+echo $! > "${grandchildPidFile}"
+echo "Local http://127.0.0.1:4399/"
+wait
+`,
+      { mode: 0o755 },
+    );
+
+    const started = await startDevServer(
+      {
+        root: tmpSite,
+        name: 'dev-tree-test',
+        astroVersion: '5.0.0',
+        packageManager: 'npm',
+        hasDependencies: true,
+      },
+      () => {},
+    );
+    assert.equal('problem' in started, false, 'fake dev server should start');
+    if ('problem' in started) return;
+    startedServers.push(started);
+
+    const trackedFile = path.join(tmpData, 'preview-servers.json');
+    assert.ok(fs.existsSync(trackedFile), 'tracked PID file should exist');
+    const grandchildPid = Number(
+      fs.readFileSync(grandchildPidFile, 'utf8').trim(),
+    );
+    assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0);
+
+    const exited = new Promise((resolve) =>
+      started.process.once('exit', () => resolve(true)),
+    );
+    started.stop();
+    await exited;
+
+    // After exit, PID is untracked and grandchild is terminated
+    const remaining = JSON.parse(fs.readFileSync(trackedFile, 'utf8'));
+    assert.equal(
+      remaining.some((entry) => entry.pid === started.process.pid),
+      false,
+      'PID must be untracked once the dev server exits',
+    );
+    if (process.platform !== 'win32') {
+      const isGrandchildRunning = () => {
+        try {
+          process.kill(grandchildPid, 0);
+        } catch {
+          return false;
+        }
+        if (process.platform === 'linux') {
+          try {
+            const stat = fs.readFileSync(`/proc/${grandchildPid}/stat`, 'utf8');
+            const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+            if (afterComm.startsWith('Z')) return false;
+          } catch {
+            return false;
+          }
+        }
+        return true;
+      };
+      let grandchildAlive = true;
+      for (let i = 0; i < 15; i += 1) {
+        if (!isGrandchildRunning()) {
+          grandchildAlive = false;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(
+        grandchildAlive,
+        false,
+        'detached process-group kill must terminate dev server grandchildren',
+      );
+    }
+    // Resistant-descendant case: leader exits on SIGTERM while a grandchild
+    // ignores SIGTERM; SIGKILL escalation must still kill the process group.
+    if (process.platform !== 'win32') {
+      const resistantPidFile = path.join(tmpSite, 'resistant.pid');
+      const resistantReadyFile = path.join(tmpSite, 'resistant.ready');
+      const resistantScript = path.join(tmpSite, 'resistant-child.cjs');
+      fs.writeFileSync(
+        resistantScript,
+        `const fs = require('node:fs');
+process.on('SIGTERM', () => {});
+fs.writeFileSync(${JSON.stringify(resistantReadyFile)}, 'ready');
+setInterval(() => {}, 1000);
+`,
+      );
+      fs.writeFileSync(
+        fakeAstro,
+        `#!/bin/sh
+node "${resistantScript}" &
+echo $! > "${resistantPidFile}"
+echo "Local http://127.0.0.1:4398/"
+wait
+`,
+        { mode: 0o755 },
+      );
+      const startedResistant = await startDevServer(
+        {
+          root: tmpSite,
+          name: 'dev-tree-resistant',
+          astroVersion: '5.0.0',
+          packageManager: 'npm',
+          hasDependencies: true,
+        },
+        () => {},
+        { killGraceMs: 250 },
+      );
+      assert.equal(
+        'problem' in startedResistant,
+        false,
+        'resistant-descendant fake dev server should start',
+      );
+      if (!('problem' in startedResistant)) {
+        startedServers.push(startedResistant);
+        const resistantPid = Number(
+          fs.readFileSync(resistantPidFile, 'utf8').trim(),
+        );
+        assert.ok(Number.isInteger(resistantPid) && resistantPid > 0);
+        for (let i = 0; i < 40 && !fs.existsSync(resistantReadyFile); i += 1) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.ok(
+          fs.existsSync(resistantReadyFile),
+          'resistant descendant must install SIGTERM handler before stop()',
+        );
+        const leaderExited = new Promise((resolve) =>
+          startedResistant.process.once('exit', () => resolve(true)),
+        );
+        startedResistant.stop();
+        await leaderExited;
+
+        const isResistantRunning = () => {
+          try {
+            process.kill(resistantPid, 0);
+          } catch {
+            return false;
+          }
+          if (process.platform === 'linux') {
+            try {
+              const stat = fs.readFileSync(
+                `/proc/${resistantPid}/stat`,
+                'utf8',
+              );
+              const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+              if (afterComm.startsWith('Z')) return false;
+            } catch {
+              return false;
+            }
+          }
+          return true;
+        };
+        let resistantAlive = true;
+        for (let i = 0; i < 30; i += 1) {
+          if (!isResistantRunning()) {
+            resistantAlive = false;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        assert.equal(
+          resistantAlive,
+          false,
+          'SIGKILL escalation must terminate SIGTERM-ignoring descendants even after leader exits',
+        );
+      }
+    }
+  } finally {
+    for (const srv of startedServers) {
+      srv.stop();
+      if (srv.process.exitCode === null && srv.process.signalCode === null) {
+        await Promise.race([
+          new Promise((resolve) => srv.process.once('exit', resolve)),
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]);
+      }
+    }
+    globalThis.__cauldronUserData = prevUserData;
+    fs.rmSync(tmpSite, { recursive: true, force: true });
+    fs.rmSync(tmpData, { recursive: true, force: true });
+  }
+});
+
+// The probe test temporarily replaces the shared Electron window factory.
+await Promise.all(pendingTests);
+
+test('cancelling a quality build waits for a resistant build descendant', async () => {
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-build-abort-'));
+  const controller = new AbortController();
+  const writes = path.join(root, 'writes');
+  const writerPidFile = path.join(root, 'writer.pid');
+  let writerPid = null;
+  const isPidRunning = (pid) => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+    if (process.platform === 'linux') {
+      try {
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+        const afterComm = stat.slice(stat.lastIndexOf(')') + 2);
+        if (afterComm.startsWith('Z')) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  };
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { build: 'node build.cjs' } }),
+    );
+    fs.writeFileSync(
+      path.join(root, 'build.cjs'),
+      `const { spawn } = require('node:child_process');
+spawn(process.execPath, ['writer.cjs'], { stdio: 'ignore' });
+setInterval(() => {}, 1000);`,
+    );
+    fs.writeFileSync(
+      path.join(root, 'writer.cjs'),
+      `const { appendFileSync, writeFileSync } = require('node:fs');
+process.on('SIGTERM', () => {});
+writeFileSync('writer.pid', String(process.pid));
+appendFileSync('writes', '.');
+const interval = setInterval(() => appendFileSync('writes', '.'), 25);
+setTimeout(() => clearInterval(interval), 8000);`,
+    );
+    const run = checkSite({
+      root,
+      direction: null,
+      pages: ['/'],
+      signal: controller.signal,
+    });
+    const rejected = assert.rejects(run, { name: 'AbortError' });
+    try {
+      for (
+        let attempt = 0;
+        attempt < 100 &&
+        (!fs.existsSync(writes) || !fs.existsSync(writerPidFile));
+        attempt++
+      ) {
+        await delay(50);
+      }
+      assert.ok(fs.existsSync(writes), 'the build descendant started writing');
+      writerPid = Number(fs.readFileSync(writerPidFile, 'utf8').trim());
+      assert.ok(
+        Number.isInteger(writerPid) && writerPid > 0,
+        'writer descendant PID recorded',
+      );
+    } finally {
+      controller.abort();
+      await rejected;
+    }
+    let descendantAlive = true;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      if (!isPidRunning(writerPid)) {
+        descendantAlive = false;
+        break;
+      }
+      await delay(50);
+    }
+    assert.equal(
+      descendantAlive,
+      false,
+      'resistant build descendant must have exited after cancellation settles',
+    );
+    const count = fs.statSync(writes).size;
+    await delay(200);
+    assert.equal(
+      fs.statSync(writes).size,
+      count,
+      'no writes after the build settles',
+    );
+  } finally {
+    if (writerPid && isPidRunning(writerPid)) {
+      try {
+        process.kill(writerPid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+let browserWindowFactoryQueue = Promise.resolve();
+function withMockBrowserWindowFactory(factory, run) {
+  const next = browserWindowFactoryQueue.then(async () => {
+    const previous = globalThis.__cauldronBrowserWindowFactory;
+    globalThis.__cauldronBrowserWindowFactory = factory;
+    try {
+      return await run();
+    } finally {
+      globalThis.__cauldronBrowserWindowFactory = previous;
+    }
+  });
+  browserWindowFactoryQueue = next.catch(() => {});
+  return next;
+}
+
+test('#147 checkSite confines pages and probe navigation to the built site origin', async () => {
+  const { resolveQualityPageUrl } = await import('../src/main/quality.ts');
+  const base = 'http://127.0.0.1:4321/';
+  assert.equal(resolveQualityPageUrl('/', base), 'http://127.0.0.1:4321/');
+  assert.equal(
+    resolveQualityPageUrl('/about', base),
+    'http://127.0.0.1:4321/about',
+  );
+  assert.equal(
+    resolveQualityPageUrl('blog/post', base),
+    'http://127.0.0.1:4321/blog/post',
+  );
+  for (const bad of [
+    'https://evil.example/steal',
+    'http://169.254.169.254/latest/meta-data/',
+    '//evil.example/path',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    '\\evil.example\\path',
+  ]) {
+    assert.equal(
+      resolveQualityPageUrl(bad, base),
+      null,
+      `must reject off-origin page input: ${bad}`,
+    );
+  }
+
+  // Behavioural check: off-origin page is never loaded, and off-origin redirect
+  // or committed URL is blocked before PAGE_PROBE executes.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-origin-'));
+  const loadedUrls = [];
+  let executedJs = 0;
+  let willNavigateListener = null;
+  let destroyed = false;
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { build: `node -e "require('node:fs').mkdirSync('dist')"` },
+      }),
+    );
+    await withMockBrowserWindowFactory(
+      () => ({
+        webContents: {
+          setWindowOpenHandler() {},
+          on(event, fn) {
+            if (event === 'will-navigate') willNavigateListener = fn;
+          },
+          getURL() {
+            return 'https://evil.example/redirected';
+          },
+          async executeJavaScript() {
+            executedJs += 1;
+            return {};
+          },
+          session: {
+            setPermissionCheckHandler() {},
+            setPermissionRequestHandler() {},
+          },
+        },
+        setContentSize() {},
+        async loadURL(url) {
+          loadedUrls.push(url);
+        },
+        isDestroyed: () => destroyed,
+        destroy: () => {
+          destroyed = true;
+        },
+      }),
+      async () => {
+        const report = await checkSite({
+          root,
+          direction: null,
+          pages: ['https://evil.example/secret', '/'],
+        });
+        assert.equal(report.built, true);
+        assert.equal(
+          loadedUrls.some((u) => u.includes('evil.example')),
+          false,
+          'off-origin page URL must never be passed to loadURL',
+        );
+        assert.equal(
+          executedJs,
+          0,
+          'PAGE_PROBE must not execute when loaded URL drifted off-origin',
+        );
+        assert.ok(
+          willNavigateListener,
+          'will-navigate guard must be registered',
+        );
+        let prevented = false;
+        willNavigateListener(
+          {
+            preventDefault() {
+              prevented = true;
+            },
+          },
+          'https://evil.example/other',
+        );
+        assert.equal(
+          prevented,
+          true,
+          'will-navigate must block off-origin targets',
+        );
+      },
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cancelling a quality probe skips the remaining widths and pages', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-probe-abort-'));
+  const controller = new AbortController();
+  const progress = [];
+  let destroyed = false;
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { build: `node -e "require('node:fs').mkdirSync('dist')"` },
+      }),
+    );
+    await withMockBrowserWindowFactory(
+      () => ({
+        webContents: {
+          setWindowOpenHandler() {},
+          session: {
+            setPermissionCheckHandler() {},
+            setPermissionRequestHandler() {},
+          },
+        },
+        setContentSize() {},
+        async loadURL() {
+          controller.abort();
+        },
+        isDestroyed: () => destroyed,
+        destroy: () => {
+          destroyed = true;
+        },
+      }),
+      async () => {
+        await assert.rejects(
+          checkSite({
+            root,
+            direction: null,
+            pages: ['/', '/next'],
+            onProgress: (line) => progress.push(line),
+            signal: controller.signal,
+          }),
+          { name: 'AbortError' },
+        );
+        assert.equal(
+          progress.filter((line) => line.startsWith('Checking')).length,
+          1,
+        );
+        assert.ok(destroyed, 'the inspection window was cleaned up');
+      },
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and server socket cleanup', () => {
+  const indexSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  const preloadSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/preload.ts'),
+    'utf8',
+  );
+  const mcpSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/mcp.ts'),
+    'utf8',
+  );
+  const qualitySrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/quality.ts'),
+    'utf8',
+  );
+
+  // BYOK callKeyTool intercepts run_quality via mcpQualityRun, and finishAgentRun drains qualityInFlight
+  assert.match(
+    indexSrc,
+    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}, signal, 'byok'\)/,
+  );
+  assert.match(
+    indexSrc,
+    /async function finishAgentRun[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?await reloadPreview\(\);[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?buildSiteAsync\(site\.root\)/,
+  );
+  // Both BYOK/MCP and manual quality-run share the single qualityInFlight gate
+  assert.match(
+    indexSrc,
+    /handle\([\s\S]*?'cauldron:quality-run'[\s\S]*?runGatedQualityCheck\('manual'/,
+  );
+  // requireSite includes ok: false
+  assert.match(
+    indexSrc,
+    /function requireSite\(\): Site \| \{ ok: false; problem: string \}/,
+  );
+  // repo-state fallback returns full typed shape
+  assert.match(
+    indexSrc,
+    /handle\('cauldron:repo-state'[\s\S]*?isRepo: false,[\s\S]*?branch: '',[\s\S]*?hasRemote: false,[\s\S]*?remote: null,[\s\S]*?lastCommit: '',[\s\S]*?unpushed: 0,/,
+  );
+  // writeResponsiveSelection conflict returns diskText
+  assert.match(
+    indexSrc,
+    /conflict: \{[\s\S]*?file: relativeFile\(selection\.location\.file\),[\s\S]*?diskText: disk\.text,/,
+  );
+  // window.on('closed') destroys previewCompare alongside preview
+  assert.match(
+    indexSrc,
+    /window\.on\('closed'[\s\S]*?state\.preview\.destroy\(\);[\s\S]*?state\.previewCompare\.destroy\(\);/,
+  );
+  // preload forwards writeWranglerConfig on deployCloudflare
+  assert.match(
+    preloadSrc,
+    /deployCloudflare:[\s\S]*?writeWranglerConfig: options\?\.writeWranglerConfig/,
+  );
+  // local servers close keep-alive connections on shutdown
+  assert.match(mcpSrc, /server\.closeAllConnections\?\.\(\);/);
+  assert.match(qualitySrc, /server\.closeAllConnections\?\.\(\);/);
 });
 
 await Promise.all(pendingTests);
