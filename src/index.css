@@ -43,7 +43,6 @@
     --space-7: 24px; /* panel padding */
     --space-8: 32px; /* panel padding-loose */
     font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 14px;
     font-synthesis: none;
     text-rendering: optimizeLegibility;
   }
@@ -87,6 +86,7 @@
   body {
     background: var(--canvas);
     color: var(--text);
+    font-size: 14px;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }

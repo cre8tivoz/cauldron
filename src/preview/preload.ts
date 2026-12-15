@@ -171,6 +171,7 @@ function ensureOverlayStyle(): void {
 }
 
 let pillEl: HTMLDivElement | null = null;
+let pillBoxEl: HTMLDivElement | null = null;
 let dropLineEl: HTMLDivElement | null = null;
 let activeDrag: {
   pointerId: number;
@@ -280,6 +281,7 @@ function removePill(): void {
     pillEl.remove();
     pillEl = null;
   }
+  pillBoxEl = null;
 }
 
 function makePillButton(
@@ -462,7 +464,56 @@ function startCanvasSectionDrag(
   };
 }
 
+function computePillCoords(rect: DOMRect): { top: number; left: number } {
+  const top =
+    rect.top > 34
+      ? rect.top - 30
+      : Math.min(window.innerHeight - 34, rect.top + 6);
+  const left = Math.max(6, Math.min(window.innerWidth - 260, rect.left));
+  return { top: Math.round(top), left: Math.round(left) };
+}
+
+function refreshDragRects(): void {
+  if (!activeDrag) return;
+  activeDrag.rects = activeDrag.elements.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      top: rect.top,
+      height: rect.height,
+      left: rect.left,
+      width: rect.width,
+    };
+  });
+}
+
+function positionSelectionPill(): void {
+  if (activeDrag) {
+    refreshDragRects();
+  }
+  if (isCompareFrame || !picking || !selectedEl || !selectedEl.isConnected) {
+    if (!activeDrag) removePill();
+    return;
+  }
+  if (!pillEl || !pillEl.isConnected || !pillBoxEl) {
+    if (!activeDrag) renderSelectionPill();
+    return;
+  }
+  const rect = selectedEl.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    pillBoxEl.style.display = 'none';
+    return;
+  }
+  const { top, left } = computePillCoords(rect);
+  pillBoxEl.style.display = 'inline-flex';
+  pillBoxEl.style.top = `${top}px`;
+  pillBoxEl.style.left = `${left}px`;
+}
+
 function renderSelectionPill(): void {
+  if (activeDrag) {
+    positionSelectionPill();
+    return;
+  }
   removePill();
   if (isCompareFrame || !picking || !selectedEl || !selectedEl.isConnected) {
     return;
@@ -472,15 +523,11 @@ function renderSelectionPill(): void {
 
   const pill = document.createElement('div');
   pill.setAttribute('data-cauldron-ui', '1');
-  const top =
-    rect.top > 34
-      ? rect.top - 30
-      : Math.min(window.innerHeight - 34, rect.top + 6);
-  const left = Math.max(6, Math.min(window.innerWidth - 260, rect.left));
+  const { top, left } = computePillCoords(rect);
   pill.style.cssText = [
     'position: fixed',
-    `top: ${Math.round(top)}px`,
-    `left: ${Math.round(left)}px`,
+    `top: ${top}px`,
+    `left: ${left}px`,
     'display: inline-flex',
     'align-items: center',
     'gap: 4px',
@@ -507,6 +554,7 @@ function renderSelectionPill(): void {
     shadow.appendChild(content);
     document.body.appendChild(host);
     pillEl = host;
+    pillBoxEl = content;
   };
 
   if (editingEl === selectedEl) {
@@ -591,6 +639,9 @@ ipcRenderer.on('preview:mode', (_event, on: boolean) => {
     cancelCanvasDrag();
     removePill();
   } else {
+    if (selectedEl && selectedEl.isConnected) {
+      selectedEl.setAttribute('data-cauldron-selected', '1');
+    }
     renderSelectionPill();
   }
 });
@@ -644,10 +695,10 @@ window.addEventListener('DOMContentLoaded', () => {
   reportHeight();
   new ResizeObserver(reportHeight).observe(document.documentElement);
 
-  window.addEventListener('scroll', () => renderSelectionPill(), {
+  window.addEventListener('scroll', () => positionSelectionPill(), {
     passive: true,
   });
-  window.addEventListener('resize', () => renderSelectionPill(), {
+  window.addEventListener('resize', () => positionSelectionPill(), {
     passive: true,
   });
 

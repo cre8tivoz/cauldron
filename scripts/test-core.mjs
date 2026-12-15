@@ -13561,5 +13561,46 @@ test('#148 placeOnPage preserves inline content before </main>/</body> and skips
   }
 });
 
+test('#145 index.css keeps :root at default rem size and preview/preload.ts repositions pill and restores outline', () => {
+  const indexCss = fs.readFileSync(
+    path.join(repoRoot, 'src/index.css'),
+    'utf8',
+  );
+  const rootMatch = /:root\s*\{([^}]*)\}/.exec(indexCss);
+  assert.ok(rootMatch, ':root block present in src/index.css');
+  assert.doesNotMatch(
+    rootMatch[1],
+    /\bfont-size\s*:/,
+    ':root must not shrink Tailwind rem utilities with a custom font-size',
+  );
+  const bodyMatch = /\bbody\s*\{([^}]*)\}/.exec(indexCss);
+  assert.ok(bodyMatch, 'body block present in src/index.css');
+  assert.match(
+    bodyMatch[1],
+    /\bfont-size:\s*14px;/,
+    'body preserves 14px base text size for legacy styles',
+  );
+
+  const preloadSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/preview/preload.ts'),
+    'utf8',
+  );
+  assert.match(
+    preloadSrc,
+    /window\.addEventListener\('scroll',\s*\(\)\s*=>\s*positionSelectionPill\(\),/,
+    'scroll repositions pill in place instead of rebuilding Shadow DOM',
+  );
+  assert.match(
+    preloadSrc,
+    /window\.addEventListener\('resize',\s*\(\)\s*=>\s*positionSelectionPill\(\),/,
+    'resize repositions pill in place instead of rebuilding Shadow DOM',
+  );
+  assert.match(
+    preloadSrc,
+    /ipcRenderer\.on\('preview:mode'[\s\S]*?selectedEl\.setAttribute\('data-cauldron-selected', '1'\);[\s\S]*?renderSelectionPill\(\);/,
+    're-enabling picking restores data-cauldron-selected outline',
+  );
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
