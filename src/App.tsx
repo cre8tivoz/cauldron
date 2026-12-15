@@ -399,6 +399,12 @@ export function App() {
       })
       .catch((error: unknown) => {
         console.error('Could not load initial direction:', error);
+        if (mounted && directionReq === initialDirectionReq) {
+          const message = `Could not load initial direction: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          setProblem((current) => mergeProblemMessages(current, message));
+        }
       });
 
     void window.cauldron
@@ -431,6 +437,12 @@ export function App() {
       })
       .catch((error: unknown) => {
         console.error('Could not load initial state:', error);
+        if (mounted) {
+          const message = `Could not load initial state: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          setProblem((current) => mergeProblemMessages(current, message));
+        }
       });
 
     const offSite = window.cauldron.on('cauldron:site', (payload: never) => {
@@ -481,6 +493,16 @@ export function App() {
           })
           .catch((error: unknown) => {
             console.error('Could not refresh site direction:', error);
+            if (
+              mounted &&
+              directionReq === req &&
+              currentSiteRootRef.current === targetRoot
+            ) {
+              const message = `Could not refresh site direction: ${
+                error instanceof Error ? error.message : String(error)
+              }`;
+              setProblem((current) => mergeProblemMessages(current, message));
+            }
           });
       }
       setSelection(null);
@@ -667,6 +689,14 @@ export function App() {
       if (draftTimer.current) {
         clearTimeout(draftTimer.current);
         draftTimer.current = null;
+        draftSchedule.current = clearDraftSchedule();
+        if (draftValues.current.size > 0) {
+          void window.cauldron
+            .mergeDrafts([...draftValues.current.values()])
+            .catch((error: unknown) => {
+              console.error('Could not flush pending drafts:', error);
+            });
+        }
       }
       window.removeEventListener('error', onWindowError);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
