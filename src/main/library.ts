@@ -867,11 +867,18 @@ export function ensureTokensImport(
     .split(path.sep)
     .join('/');
   if (!relative.startsWith('.')) relative = `./${relative}`;
-  const tokensImport = `import '${relative}';\n`;
-  if (/^---\r?\n/.test(text)) {
-    return text.replace(/^---\r?\n/, (fence) => `${fence}${tokensImport}`);
+  return prependFrontmatterLine(text, `import '${relative}';\n`);
+}
+
+function prependFrontmatterLine(source: string, line: string): string {
+  const leadingFence = /^(\uFEFF?(?:[ \t]*\r?\n)*---\r?\n)/;
+  if (leadingFence.test(source)) {
+    return source.replace(leadingFence, (prefix) => `${prefix}${line}`);
   }
-  return `---\n${tokensImport}---\n${text}`;
+  if (source.startsWith('\uFEFF')) {
+    return `\uFEFF---\n${line}---\n${source.slice(1)}`;
+  }
+  return `---\n${line}---\n${source}`;
 }
 
 /**
@@ -992,9 +999,7 @@ export function addPiece(
   const importLine = placement.importLine;
 
   if (importLine) {
-    if (/^---\r?\n/.test(next))
-      next = next.replace(/^---\r?\n/, (fence) => `${fence}${importLine}`);
-    else next = `---\n${importLine}---\n${next}`;
+    next = prependFrontmatterLine(next, importLine);
   }
 
   // The piece is written in the site's direction, so the page has to load the tokens.

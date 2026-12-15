@@ -62,9 +62,13 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     catalogue.revision === catalogueRevision
       ? catalogue.sections
       : [];
-  const [replaceTag, setReplaceTag] = useState('');
-  const replaceSelector = sections.some((section) => section.tag === replaceTag)
-    ? replaceTag
+  const NO_REPLACE_TARGET = '__none__';
+  const [replaceIndex, setReplaceIndex] = useState('');
+  const selectedReplaceSection =
+    sections.find((section) => String(section.index) === replaceIndex) ?? null;
+  const replaceSelector = selectedReplaceSection?.tag ?? '';
+  const replaceSelectValue = selectedReplaceSection
+    ? String(selectedReplaceSection.index)
     : '';
   const [lastRun, setLastRun] = useState<string | null>(null);
   const [lastAddedPage, setLastAddedPage] = useState<string | null>(null);
@@ -175,8 +179,8 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         revision: catalogueRevision,
         sections: targets,
       });
-      setReplaceTag((tag) =>
-        targets.some((section) => section.tag === tag) ? tag : '',
+      setReplaceIndex((index) =>
+        targets.some((section) => String(section.index) === index) ? index : '',
       );
     };
     window.cauldron
@@ -256,7 +260,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             <label htmlFor="library-page" className="library-page-label">
               Page:
             </label>
-            <Select value={page} onValueChange={setPage}>
+            <Select
+              value={page}
+              onValueChange={setPage}
+              disabled={!pages.length}
+            >
               <SelectTrigger id="library-page" size="sm" className="w-auto">
                 <SelectValue />
               </SelectTrigger>
@@ -325,8 +333,10 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         <label className="replace-tag-label">
           <span>Section to replace:</span>
           <Select
-            value={replaceSelector}
-            onValueChange={(value) => setReplaceTag(value)}
+            value={replaceSelectValue}
+            onValueChange={(value) =>
+              setReplaceIndex(value === NO_REPLACE_TARGET ? '' : value)
+            }
             disabled={!sections.length}
           >
             <SelectTrigger
@@ -343,8 +353,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
               />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value={NO_REPLACE_TARGET}>
+                None (add as new)
+              </SelectItem>
               {sections.map((section) => (
-                <SelectItem key={section.index} value={section.tag}>
+                <SelectItem key={section.index} value={String(section.index)}>
                   {section.name}
                 </SelectItem>
               ))}
