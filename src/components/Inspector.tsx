@@ -94,10 +94,13 @@ export function Inspector({
 
   useEffect(() => {
     setText(selection?.text ?? '');
-    if (selection) {
+  }, [selection?.id, selection?.text]);
+
+  useEffect(() => {
+    if (selection?.id) {
       setTab('element');
     }
-  }, [selection?.id, selection?.text]);
+  }, [selection?.id]);
 
   const commitText = () => {
     if (selection && text !== selection.text) onApplyText(text);
@@ -260,7 +263,6 @@ export function Inspector({
                       onValueChange={(next) => {
                         if (next) onEditingLayerChange(next as EditingLayer);
                       }}
-                      rovingFocus={false}
                       aria-label="Editing layer"
                       className="inspector-layer-bar grid w-full gap-1"
                     >
@@ -387,10 +389,12 @@ export function Inspector({
                                             style={{
                                               backgroundColor: choice.swatch,
                                             }}
-                                            onPressedChange={() =>
+                                            onPressedChange={(pressed) =>
                                               onApplyStyle(
                                                 {
-                                                  [row.property]: choice.value,
+                                                  [row.property]: pressed
+                                                    ? choice.value
+                                                    : '',
                                                 },
                                                 editingLayer,
                                               )
@@ -419,10 +423,12 @@ export function Inspector({
                                             className="px-2 font-normal"
                                             pressed={active}
                                             title={choice.title}
-                                            onPressedChange={() =>
+                                            onPressedChange={(pressed) =>
                                               onApplyStyle(
                                                 {
-                                                  [row.property]: choice.value,
+                                                  [row.property]: pressed
+                                                    ? choice.value
+                                                    : '',
                                                 },
                                                 editingLayer,
                                               )
@@ -554,7 +560,17 @@ export function Inspector({
                       >
                         Add a setting
                       </label>
-                      <div className="flex gap-1.5">
+                      <form
+                        className="flex gap-1.5"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const trimmed = newAttribute.trim();
+                          if (trimmed === '') return;
+                          onApplyAttribute(trimmed, newValue);
+                          setNewAttribute('');
+                          setNewValue('');
+                        }}
+                      >
                         <input
                           id="new-attribute"
                           placeholder="name"
@@ -573,17 +589,12 @@ export function Inspector({
                         />
                         <Button
                           variant="outline"
-                          type="button"
+                          type="submit"
                           disabled={newAttribute.trim() === ''}
-                          onClick={() => {
-                            onApplyAttribute(newAttribute.trim(), newValue);
-                            setNewAttribute('');
-                            setNewValue('');
-                          }}
                         >
                           Add
                         </Button>
-                      </div>
+                      </form>
                     </div>
                   </div>
                 </section>

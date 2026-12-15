@@ -37,7 +37,33 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
   } | null>(null);
 
   useEffect(() => {
-    void window.cauldron.repoState().then(setState);
+    let cancelled = false;
+    setResult(null);
+    setDeployResult(null);
+    if (!site?.root) {
+      setState(null);
+      return;
+    }
+    setState(null);
+    window.cauldron
+      .repoState()
+      .then((next) => {
+        if (!cancelled) setState(next);
+      })
+      .catch((error: unknown) => {
+        console.error('Could not read repository state:', error);
+        if (!cancelled) {
+          setResult({
+            ok: false,
+            text: `Could not read repository state: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [site?.root]);
 
   const send = async (push: boolean) => {
@@ -341,6 +367,16 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
         <p className="hint" style={{ marginTop: 12 }}>
           Open a site first.
         </p>
+      ) : null}
+
+      {result && !state?.isRepo ? (
+        <div
+          className={`notice ${result.ok ? 'good' : 'bad'}`}
+          role={result.ok ? 'status' : 'alert'}
+          style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}
+        >
+          {result.text}
+        </div>
       ) : null}
 
       {state && !state.isRepo ? (

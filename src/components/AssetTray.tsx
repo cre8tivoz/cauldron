@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { Button } from './ui/button';
 import { Toggle } from './ui/toggle';
 
@@ -11,36 +11,16 @@ type Props = {
 
 export function AssetTray({
   site: _site,
-  direction,
+  direction: _direction,
   selection,
   onApplyAttribute,
 }: Props) {
-  const [photos, setPhotos] = useState<CauldronStockPhoto[]>([]);
-  const [loading, setLoading] = useState(false);
+  const photos: CauldronStockPhoto[] = [];
+  const loading = false;
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const fetchPhotos = async (searchQuery = '', dirId?: string) => {
-    setLoading(true);
-    try {
-      const results = await window.cauldron.stockPhotos(
-        searchQuery,
-        dirId || undefined,
-      );
-      setPhotos(results);
-    } catch {
-      // Fallback
-      setPhotos([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchPhotos('', direction?.id);
-  }, [direction?.id]);
 
   const handleFile = (file: File) => {
     const isImage = file.type

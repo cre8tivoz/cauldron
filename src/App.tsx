@@ -256,21 +256,6 @@ export function App() {
     setAgentRuns(fetchedRuns);
   }, []);
 
-  useEffect(() => {
-    if (stageMode !== 'preview') return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setStageMode('edit');
-    };
-    const offPreviewEscape = window.cauldron.on('cauldron:exit-preview', () =>
-      setStageMode('edit'),
-    );
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      offPreviewEscape();
-    };
-  }, [stageMode]);
-
   const undoRunById = useCallback(
     async (id: string) => {
       const result = await window.cauldron.undoRun(id);
@@ -365,6 +350,7 @@ export function App() {
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftSchedule = useRef<DraftSchedule>(clearDraftSchedule());
   const draftValues = useRef<Map<string, CauldronDraft>>(new Map());
+  const draftSiteRoot = useRef<string | null>(null);
   const recoveryDraftKeys = useRef<Set<string>>(new Set());
   // Edits typed in the window that have not reached recovery storage yet, so
   // publishing can refuse them (plan 5.1).
@@ -402,32 +388,63 @@ export function App() {
 
   // Load whatever the app already knows, then follow it.
   useEffect(() => {
-    void window.cauldron.direction().then(setDirection);
+    let mounted = true;
+    let directionReq = 0;
+    const initialDirectionReq = ++directionReq;
+    void window.cauldron
+      .direction()
+      .then((next) => {
+        if (mounted && directionReq === initialDirectionReq) {
+          setDirection(next);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Could not load initial direction:', error);
+        if (mounted && directionReq === initialDirectionReq) {
+          const message = `Could not load initial direction: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          setProblem((current) => mergeProblemMessages(current, message));
+        }
+      });
 
-    void window.cauldron.state().then((state) => {
-      setSite(state.site);
-      if (state.site) {
-        currentSiteRootRef.current = state.site.root;
-      }
-      if (state.direction !== undefined) {
-        setDirection(state.direction);
-      }
-      setPreview({ running: state.running, url: state.url });
-      setSelection(state.selection);
-      if (state.history) setHistoryState(state.history);
-      else if (state.selection) setHistoryState(state.selection.history);
-      recoveryDraftKeys.current = new Set(
-        state.drafts.map((draft) => draft.key),
-      );
-      setDrafts(state.drafts);
-      if (state.status.length > 0)
-        setStatus(state.status[state.status.length - 1]);
-      if (state.problem) {
-        setProblem((current) =>
-          mergeProblemMessages(current, state.problem ?? null),
+    void window.cauldron
+      .state()
+      .then((state) => {
+        if (!mounted) return;
+        setSite(state.site);
+        if (state.site) {
+          currentSiteRootRef.current = state.site.root;
+        }
+        if (state.direction !== undefined) {
+          directionReq += 1;
+          setDirection(state.direction);
+        }
+        setPreview({ running: state.running, url: state.url });
+        setSelection(state.selection);
+        if (state.history) setHistoryState(state.history);
+        else if (state.selection) setHistoryState(state.selection.history);
+        recoveryDraftKeys.current = new Set(
+          state.drafts.map((draft) => draft.key),
         );
-      }
-    });
+        setDrafts(state.drafts);
+        if (state.status.length > 0)
+          setStatus(state.status[state.status.length - 1]);
+        if (state.problem) {
+          setProblem((current) =>
+            mergeProblemMessages(current, state.problem ?? null),
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Could not load initial state:', error);
+        if (mounted) {
+          const message = `Could not load initial state: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          setProblem((current) => mergeProblemMessages(current, message));
+        }
+      });
 
     const offSite = window.cauldron.on('cauldron:site', (payload: never) => {
       const next = payload as {
@@ -447,6 +464,7 @@ export function App() {
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
         draftValues.current.clear();
+        draftSiteRoot.current = null;
         setUnsavedEdits(0);
         setContentUnsaved(false);
         setConfirmDiscardDrafts(false);
@@ -459,9 +477,35 @@ export function App() {
       setSite(next.site);
       setDrafts(incoming);
       if (next.direction !== undefined) {
+        directionReq += 1;
         setDirection(next.direction);
       } else {
-        void window.cauldron.direction().then(setDirection);
+        const targetRoot = next.site?.root ?? null;
+        const req = ++directionReq;
+        void window.cauldron
+          .direction()
+          .then((dir) => {
+            if (
+              mounted &&
+              directionReq === req &&
+              currentSiteRootRef.current === targetRoot
+            ) {
+              setDirection(dir);
+            }
+          })
+          .catch((error: unknown) => {
+            console.error('Could not refresh site direction:', error);
+            if (
+              mounted &&
+              directionReq === req &&
+              currentSiteRootRef.current === targetRoot
+            ) {
+              const message = `Could not refresh site direction: ${
+                error instanceof Error ? error.message : String(error)
+              }`;
+              setProblem((current) => mergeProblemMessages(current, message));
+            }
+          });
       }
       setSelection(null);
       if (next.recovered || isNewSite || !next.site) {
@@ -471,6 +515,7 @@ export function App() {
       if (isNewSite || !next.site) {
         setVersionHistoryOpen(false);
         setProjectMenuOpen(false);
+        setConfirmOpen(null);
         setConfirmLeaveView(null);
         setLibraryTargetPage(null);
         setContentUnsaved(false);
@@ -642,6 +687,21 @@ export function App() {
       offHistory();
       offAgentEvent();
       offAgentDone();
+      mounted = false;
+      if (draftTimer.current) {
+        clearTimeout(draftTimer.current);
+        draftTimer.current = null;
+        draftSchedule.current = clearDraftSchedule();
+        const originatingRoot = draftSiteRoot.current;
+        draftSiteRoot.current = null;
+        if (draftValues.current.size > 0 && originatingRoot) {
+          void window.cauldron
+            .mergeDrafts([...draftValues.current.values()], originatingRoot)
+            .catch((error: unknown) => {
+              console.error('Could not flush pending drafts:', error);
+            });
+        }
+      }
       window.removeEventListener('error', onWindowError);
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
     };
@@ -727,6 +787,22 @@ export function App() {
   // survives a quick look at a menu.
   const previewCovered = modalBlockingPreview || overlayOpen;
 
+  useEffect(() => {
+    if (stageMode !== 'preview') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || previewCovered) return;
+      if (event.key === 'Escape') setStageMode('edit');
+    };
+    const offPreviewEscape = window.cauldron.on('cauldron:exit-preview', () =>
+      setStageMode('edit'),
+    );
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      offPreviewEscape();
+    };
+  }, [stageMode, previewCovered]);
+
   // The preview is a separate view laid over the middle column, so it needs the exact rectangle.
   useEffect(() => {
     const stage = stageRef.current;
@@ -797,11 +873,14 @@ export function App() {
           if (draftTimer.current) clearTimeout(draftTimer.current);
           draftTimer.current = null;
           draftSchedule.current = clearDraftSchedule();
+          draftSiteRoot.current = null;
         }
         // Remove only this reverted key so other live or recovered drafts stay intact.
         void window.cauldron.removeDrafts([key]);
         return;
       }
+      const targetRoot = currentSiteRootRef.current;
+      draftSiteRoot.current = targetRoot;
       draftValues.current.set(key, {
         key,
         file: selection.file,
@@ -818,9 +897,15 @@ export function App() {
       if (next.dueAt === draftSchedule.current.dueAt) return;
       draftSchedule.current = next;
       draftTimer.current = setTimeout(() => {
+        const originatingRoot = draftSiteRoot.current ?? targetRoot;
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
-        void window.cauldron.mergeDrafts([...draftValues.current.values()]);
+        if (originatingRoot) {
+          void window.cauldron.mergeDrafts(
+            [...draftValues.current.values()],
+            originatingRoot,
+          );
+        }
       }, DRAFT_SAVE_DELAY_MS);
     },
     [selection],
@@ -946,6 +1031,7 @@ export function App() {
       draftTimer.current = null;
       draftSchedule.current = clearDraftSchedule();
       draftValues.current.clear();
+      draftSiteRoot.current = null;
       setUnsavedEdits(0);
       await window.cauldron.discardDrafts();
       setDrafts([]);
@@ -1011,6 +1097,7 @@ export function App() {
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = null;
       draftSchedule.current = clearDraftSchedule();
+      draftSiteRoot.current = null;
     }
   }, []);
 
@@ -1187,6 +1274,7 @@ export function App() {
     draftTimer.current = null;
     draftSchedule.current = clearDraftSchedule();
     draftValues.current.clear();
+    draftSiteRoot.current = null;
     recoveryDraftKeys.current.clear();
     setUnsavedEdits(0);
     setContentUnsaved(false);
