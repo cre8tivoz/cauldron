@@ -175,7 +175,8 @@ export function rebaseLocationForReplay(
   if (anchorEnd <= Math.min(prefix, commonLength - suffix)) {
     offset = tag.start;
   } else if (
-    tag.start >= before.length - Math.min(suffix, commonLength - prefix)
+    tag.start >=
+    before.length - Math.min(suffix, commonLength - prefix)
   ) {
     offset = tag.start + delta;
   } else {
@@ -315,9 +316,7 @@ export class History {
   }
 
   /** Returns the change(s) to invert, or a conflict when any file moved on since. */
-  undo():
-    | (ReplayResult & { diskText: string })
-    | { problem: string } {
+  undo(): (ReplayResult & { diskText: string }) | { problem: string } {
     const top = this.changes[this.cursor - 1];
     if (!top) return { problem: 'There is nothing to undo.' };
 

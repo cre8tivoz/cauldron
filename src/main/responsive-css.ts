@@ -859,7 +859,9 @@ export function applyResponsiveStyleTransaction<TEntry>(params: {
     params.onSelfWrite(selfWrite);
   }
 
-  const groupEntries: TEntry[] = res.writes.map((write) => params.buildWriteEntry(write));
+  const groupEntries: TEntry[] = res.writes.map((write) =>
+    params.buildWriteEntry(write),
+  );
 
   if (params.needsTag) {
     const rollback = (problem: string): string => {

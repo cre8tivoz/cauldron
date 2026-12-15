@@ -12513,7 +12513,12 @@ test('#147 Runs.undo rolls back earlier restored files when a later file write f
 test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails and index.ts groups multi-file history', async () => {
   const { RESPONSIVE_CSS_REL, writeResponsiveStyle } =
     await import('../src/main/responsive-css.ts');
-  for (const scenario of ['new', 'existing', 'removed-new', 'removed-existing']) {
+  for (const scenario of [
+    'new',
+    'existing',
+    'removed-new',
+    'removed-existing',
+  ]) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-resp-wire-'));
     const layout = path.join(root, 'src', 'layouts', 'Base.astro');
     const css = path.join(root, RESPONSIVE_CSS_REL);
@@ -12527,7 +12532,10 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
     const rename = fs.renameSync;
     try {
       fs.mkdirSync(path.dirname(layout), { recursive: true });
-      fs.writeFileSync(layout, '---\n---\n<html><body><slot /></body></html>\n');
+      fs.writeFileSync(
+        layout,
+        '---\n---\n<html><body><slot /></body></html>\n',
+      );
       if (existing) {
         fs.mkdirSync(path.dirname(css), { recursive: true });
         fs.writeFileSync(css, initial);
@@ -12681,7 +12689,8 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
     const location = { file, line: 1, column: 1, name: 'h1' };
     const heading = '<h1>Outside heading</h1>\n';
     const before = '---\n---\n<h1>Original</h1>\n';
-    const after = "---\nimport '../cauldron/responsive.css';\n---\n<h1>Original</h1>\n";
+    const after =
+      "---\nimport '../cauldron/responsive.css';\n---\n<h1>Original</h1>\n";
     fs.writeFileSync(file, heading + after);
     const history = new History();
     history.record({
