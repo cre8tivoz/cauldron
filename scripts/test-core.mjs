@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 // A tiny stand-in so main-process modules that import electron can be unit-tested.
@@ -97,7 +98,7 @@ const {
   prepareDependencies,
   startInstallMissingPackages,
 } = await import('../src/main/dependencies.ts');
-const { resolveAstroOutDir, resolveSiteBuildConfig, buildSiteAsync } =
+const { resolveAstroOutDir, resolveSiteBuildConfig, buildSiteAsync, checkSite } =
   await import('../src/main/quality.ts');
 const {
   repoStateAsync,
@@ -12260,6 +12261,112 @@ wait
   }
 });
 
+// The probe test temporarily replaces the shared Electron window factory.
+await Promise.all(pendingTests);
+
+test('cancelling a quality build waits for a resistant build descendant', async () => {
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-build-abort-'));
+  const controller = new AbortController();
+  const writes = path.join(root, 'writes');
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ scripts: { build: 'node build.cjs' } }),
+    );
+    fs.writeFileSync(
+      path.join(root, 'build.cjs'),
+      `const { spawn } = require('node:child_process');
+spawn(process.execPath, ['writer.cjs'], { stdio: 'ignore' });
+setInterval(() => {}, 1000);`,
+    );
+    fs.writeFileSync(
+      path.join(root, 'writer.cjs'),
+      `const { appendFileSync } = require('node:fs');
+process.on('SIGTERM', () => {});
+appendFileSync('writes', '.');
+const interval = setInterval(() => appendFileSync('writes', '.'), 25);
+setTimeout(() => clearInterval(interval), 8000);`,
+    );
+    const run = checkSite({
+      root,
+      direction: null,
+      pages: ['/'],
+      signal: controller.signal,
+    });
+    const rejected = assert.rejects(run, { name: 'AbortError' });
+    try {
+      for (let attempt = 0; attempt < 100 && !fs.existsSync(writes); attempt++) {
+        await delay(50);
+      }
+      assert.ok(fs.existsSync(writes), 'the build descendant started writing');
+    } finally {
+      controller.abort();
+      await rejected;
+    }
+    const count = fs.statSync(writes).size;
+    await delay(200);
+    assert.equal(
+      fs.statSync(writes).size,
+      count,
+      'no writes after the build settles',
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cancelling a quality probe skips the remaining widths and pages', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-probe-abort-'));
+  const controller = new AbortController();
+  const progress = [];
+  let destroyed = false;
+  const previousWindowFactory = globalThis.__cauldronBrowserWindowFactory;
+  globalThis.__cauldronBrowserWindowFactory = () => ({
+    webContents: {
+      setWindowOpenHandler() {},
+      session: {
+        setPermissionCheckHandler() {},
+        setPermissionRequestHandler() {},
+      },
+    },
+    setContentSize() {},
+    async loadURL() {
+      controller.abort();
+    },
+    isDestroyed: () => destroyed,
+    destroy: () => {
+      destroyed = true;
+    },
+  });
+  try {
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        scripts: { build: `node -e "require('node:fs').mkdirSync('dist')"` },
+      }),
+    );
+    await assert.rejects(
+      checkSite({
+        root,
+        direction: null,
+        pages: ['/', '/next'],
+        onProgress: (line) => progress.push(line),
+        signal: controller.signal,
+      }),
+      { name: 'AbortError' },
+    );
+    assert.equal(
+      progress.filter((line) => line.startsWith('Checking')).length,
+      1,
+    );
+    assert.ok(destroyed, 'the inspection window was cleaned up');
+  } finally {
+    globalThis.__cauldronBrowserWindowFactory = previousWindowFactory;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and server socket cleanup', () => {
   const indexSrc = fs.readFileSync(
     path.join(repoRoot, 'src/main/index.ts'),
@@ -12281,7 +12388,7 @@ test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and s
   // BYOK callKeyTool intercepts run_quality via mcpQualityRun, and finishAgentRun drains qualityInFlight
   assert.match(
     indexSrc,
-    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}\)/,
+    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}, signal\)/,
   );
   assert.match(
     indexSrc,

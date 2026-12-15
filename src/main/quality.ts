@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserWindow } from 'electron';
 import electron from 'electron';
 
@@ -367,56 +368,66 @@ export function buildSite(root: string): {
  * Runs the site's package-manager build script asynchronously so background
  * health verification and quality checks never freeze the Electron main process.
  */
-export function buildSiteAsync(root: string): Promise<{
+export async function buildSiteAsync(
+  root: string,
+  signal?: AbortSignal,
+): Promise<{
   ok: boolean;
   log: string;
   dist: string;
 }> {
+  signal?.throwIfAborted();
   const { dist, cmd, args, env } = prepareSiteBuild(root);
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const detached = process.platform !== 'win32';
     const child = spawn(cmd, args, {
       cwd: root,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
-      detached: process.platform !== 'win32',
+      detached,
     });
+    const pid = child.pid;
     let stdout = '';
     let stderr = '';
     let spawnError: Error | null = null;
-    let settled = false;
+    let closed = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
 
     const finish = (status: number | null) => {
-      if (settled) return;
-      settled = true;
       clearTimeout(timer);
-      resolve(formatBuildResult(dist, status, stdout, stderr, spawnError));
+      clearTimeout(killTimer);
+      signal?.removeEventListener('abort', cancel);
+      if (signal?.aborted) reject(signal.reason);
+      else resolve(formatBuildResult(dist, status, stdout, stderr, spawnError));
     };
 
-    const timer = setTimeout(() => {
-      spawnError = new Error('Site build timed out after 300 s.');
+    const signalGroup = (kind: NodeJS.Signals | 0) => {
+      if (!detached || !pid) return false;
       try {
-        if (process.platform !== 'win32' && child.pid) {
-          process.kill(-child.pid, 'SIGTERM');
-        } else {
-          child.kill('SIGTERM');
-        }
-      } catch {
-        child.kill('SIGTERM');
+        process.kill(-pid, kind);
+        return true;
+      } catch (error) {
+        return kind === 0 && (error as NodeJS.ErrnoException).code === 'EPERM';
       }
-      setTimeout(() => {
-        try {
-          if (process.platform !== 'win32' && child.pid) {
-            process.kill(-child.pid, 'SIGKILL');
-          } else if (child.exitCode === null) {
-            child.kill('SIGKILL');
-          }
-        } catch {
-          // Process already exited.
-        }
+    };
+
+    const terminate = () => {
+      clearTimeout(timer);
+      if (killTimer) return;
+      if (!signalGroup('SIGTERM')) child.kill('SIGTERM');
+      killTimer = setTimeout(() => {
+        killTimer = undefined;
+        if (!signalGroup('SIGKILL') && !closed) child.kill('SIGKILL');
         child.stdout?.destroy();
         child.stderr?.destroy();
-        finish(child.exitCode);
-      }, 2000).unref();
+        if (closed) finish(child.exitCode);
+      }, 2000);
+    };
+
+    const cancel = () => terminate();
+    const timer = setTimeout(() => {
+      spawnError = new Error('Site build timed out after 300 s.');
+      terminate();
     }, 300000);
     timer.unref();
 
@@ -429,11 +440,16 @@ export function buildSiteAsync(root: string): Promise<{
       stderr = (stderr + chunk).slice(-8000);
     });
     child.on('error', (error) => {
-      spawnError = error;
+      spawnError ??= error;
     });
     child.on('close', (code) => {
+      closed = true;
+      // A package manager can exit and close its pipes before its build
+      // descendants do. Keep the build in flight through group escalation.
+      if (killTimer && signalGroup(0)) return;
       finish(code);
     });
+    signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 
@@ -803,16 +819,20 @@ async function probe(
   window: BrowserWindow,
   url: string,
   width: number,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
+  signal?.throwIfAborted();
   window.setContentSize(width, 900);
   await window.loadURL(url);
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  await delay(350, undefined, { signal });
   try {
-    return (await window.webContents.executeJavaScript(PAGE_PROBE)) as Record<
-      string,
-      unknown
-    >;
+    const data = (await window.webContents.executeJavaScript(
+      PAGE_PROBE,
+    )) as Record<string, unknown>;
+    signal?.throwIfAborted();
+    return data;
   } catch {
+    signal?.throwIfAborted();
     return null;
   }
 }
@@ -824,14 +844,18 @@ export async function checkSite(options: {
   /** The files the last agent run changed, for judging its output alone. */
   changed?: ChangedText[];
   onProgress?: (message: string) => void;
+  signal?: AbortSignal;
 }): Promise<Report> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   const findings: Finding[] = [];
   const measured: Array<{ label: string; value: string }> = [];
   const add = (finding: Omit<Finding, 'kind'> & { kind?: Finding['kind'] }) =>
     findings.push({ kind: 'measured', ...finding });
 
   options.onProgress?.('Building the site…');
-  const built = await buildSiteAsync(options.root);
+  const built = await buildSiteAsync(options.root, signal);
+  signal?.throwIfAborted();
   if (!built.ok) {
     return {
       built: false,
@@ -851,11 +875,14 @@ export async function checkSite(options: {
   }
 
   const server = await serveDist(built.dist);
-  const window = inspectionWindow();
+  let window: BrowserWindow | undefined;
   const seoPages: SeoMeasuredPage[] = [];
 
   try {
+    signal?.throwIfAborted();
+    window = inspectionWindow();
     for (const page of options.pages) {
+      signal?.throwIfAborted();
       const url = new URL(page.replace(/^\/+/, ''), server.url).href;
       // The desktop pass fills this in; page-wide checks that cannot change with
       // the viewport (structure, links) use it after the widths are done.
@@ -863,8 +890,9 @@ export async function checkSite(options: {
       const verifiedInteractionKeys = new Set<string>();
 
       for (const width of WIDTHS) {
+        signal?.throwIfAborted();
         options.onProgress?.(`Checking ${page} at ${width}px…`);
-        const data = await probe(window, url, width);
+        const data = await probe(window, url, width, signal);
         if (!data) {
           add({
             id: `load-${page}-${width}`,
@@ -962,6 +990,7 @@ export async function checkSite(options: {
         } catch (error) {
           axeProblem = error instanceof Error ? error.message : String(error);
         }
+        signal?.throwIfAborted();
         if (axeProblem) {
           add({
             id: `axe-${page}-${width}`,
@@ -1039,6 +1068,7 @@ export async function checkSite(options: {
         }
       }
 
+      signal?.throwIfAborted();
       const data = desktop;
       if (!data) continue;
 
@@ -1144,10 +1174,13 @@ export async function checkSite(options: {
       const broken: string[] = [];
       for (const href of [...new Set(internal)].slice(0, 60)) {
         try {
-          const response = await fetch(new URL(href, server.url).href);
+          const response = await fetch(new URL(href, server.url).href, {
+            signal,
+          });
           if (response.status >= 400)
             broken.push(`${href} (${response.status})`);
         } catch {
+          signal?.throwIfAborted();
           broken.push(href);
         }
       }
@@ -1172,6 +1205,7 @@ export async function checkSite(options: {
       });
     }
 
+    signal?.throwIfAborted();
     findings.push(...summariseSeoChecks(seoPages));
 
     // The approved taste test that cannot be automated (4.1 #13) stays a
@@ -1219,12 +1253,14 @@ export async function checkSite(options: {
       }
       let matched = 0;
       for (const page of selectors.length === 0 ? [] : pages) {
+        signal?.throwIfAborted();
         const url = new URL(page.replace(/^\/+/, ''), server.url).href;
         for (const width of WIDTHS) {
+          signal?.throwIfAborted();
           options.onProgress?.(
             `Judging the agent's changes on ${page} at ${width}px…`,
           );
-          const loaded = await probe(window, url, width);
+          const loaded = await probe(window, url, width, signal);
           if (!loaded) {
             findings.push({
               id: `change-taste-${page}-${width}`,
@@ -1280,9 +1316,10 @@ export async function checkSite(options: {
     }
   } finally {
     server.close();
-    if (!window.isDestroyed()) window.destroy();
+    if (window && !window.isDestroyed()) window.destroy();
   }
 
+  signal?.throwIfAborted();
   return {
     built: true,
     builtAt: new Date().toISOString(),

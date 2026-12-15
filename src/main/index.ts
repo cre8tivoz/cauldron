@@ -753,6 +753,7 @@ async function keyModel(): Promise<KeyModel> {
 async function callKeyTool(
   name: string,
   args: Record<string, unknown>,
+  signal: AbortSignal,
 ): Promise<{ ok: boolean; text: string }> {
   if (name === 'read_selection')
     return { ok: true, text: JSON.stringify(selectionView(), null, 2) };
@@ -763,7 +764,7 @@ async function callKeyTool(
       ? args.pages.map((page) => String(page))
       : undefined;
     try {
-      const report = await mcpQualityRun({ pages });
+      const report = await mcpQualityRun({ pages }, signal);
       return { ok: true, text: JSON.stringify(report, null, 2) };
     } catch (error) {
       return {
@@ -810,7 +811,9 @@ async function drainQualityInFlight(): Promise<void> {
  *  browser that has no reason to exist on this machine. */
 async function mcpQualityRun(
   payload: { pages?: string[] } | undefined,
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  signal?.throwIfAborted();
   if (!state.site)
     return {
       built: false,
@@ -835,6 +838,7 @@ async function mcpQualityRun(
     root: state.site.root,
     direction: directionFor(state.site.root),
     pages,
+    signal,
   });
   qualityInFlight = run;
   try {

@@ -190,7 +190,11 @@ export function runKeyAgent(options: {
   providerLabel: string;
   prompt: string;
   tools: ToolDefinition[];
-  call: (name: string, args: Record<string, unknown>) => Promise<ToolResult>;
+  call: (
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ) => Promise<ToolResult>;
   onEvent: (event: AgentEvent) => void;
   maxSteps?: number;
   /** Earlier turns with this site, so follow-ups make sense (like --resume). */
@@ -212,9 +216,11 @@ export function runKeyAgent(options: {
       description: definition.description,
       inputSchema: jsonSchema(definition.inputSchema as never),
       execute: async (input: unknown) => {
+        controller.signal.throwIfAborted();
         const result = await options.call(
           definition.name,
           (input ?? {}) as Record<string, unknown>,
+          controller.signal,
         );
         return result.text;
       },
