@@ -24,7 +24,7 @@ The function does the fiddly parts for you: it prefixes every class and rule wit
 
 The result is copied into the person's site as an ordinary `.astro` file. It has no dependency on Cauldron and no build step of its own — that is [ADR 0007](../adr/0007-library-components-are-copied-into-the-site.md).
 
-Put your piece in the block for its category, keeping the existing order, with a short `//` comment only where the CSS does something surprising.
+Put your piece in the block for its category, keeping the existing order, with a short `//` comment only where the CSS does something surprising. Use `<h2>` (or `<h3>` for nested card items) rather than `<h1>` for non-hero pieces so pages keep a single primary heading. If you later change the markup or heading selector shape of an already-shipped inline piece, bump its entry in `STYLE_REVISION` in `src/main/library.ts` so new copies bring their own revisioned stylesheet alongside older copies.
 
 ## Shared parts: don't draw your own button
 
