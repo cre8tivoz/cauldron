@@ -172,6 +172,7 @@ function ensureOverlayStyle(): void {
 
 let pillEl: HTMLDivElement | null = null;
 let pillBoxEl: HTMLDivElement | null = null;
+let pillRenderPending = false;
 let dropLineEl: HTMLDivElement | null = null;
 let activeDrag: {
   pointerId: number;
@@ -425,6 +426,10 @@ function cancelCanvasDrag(): void {
   activeDrag = null;
   document.documentElement.removeAttribute('data-cauldron-dragging');
   removeDropLine();
+  if (pillRenderPending) {
+    pillRenderPending = false;
+    renderSelectionPill();
+  }
 }
 
 function startCanvasSectionDrag(
@@ -511,6 +516,8 @@ function positionSelectionPill(): void {
 
 function renderSelectionPill(): void {
   if (activeDrag) {
+    // Keep the capture target in place until drag cleanup.
+    pillRenderPending = true;
     positionSelectionPill();
     return;
   }
