@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { findClosingTag, parseTag } from './edit';
 import { createFileAtomic, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
@@ -27,6 +28,7 @@ export type LibraryPiece = {
   markup: string;
   code: string;
   plainAstro: boolean;
+  script?: string;
 };
 
 function piece(
@@ -622,24 +624,135 @@ export function piecePreview(
  * component (`</Base>`, `</Layout>`) used to get the new section after `</html>`,
  * outside the page body; now it becomes the layout's last child.
  */
+function skipJsExpression(text: string, openBrace: number): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = openBrace; i < text.length; i += 1) {
+    const ch = text[i];
+    const nextCh = text[i + 1];
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '/' && nextCh === '/') {
+      while (i < text.length && text[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && nextCh === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}' && --depth === 0) return i + 1;
+  }
+  return text.length;
+}
+
+/**
+ * Replaces frontmatter, HTML comments, and raw-text `<script>` / `<style>`
+ * blocks with spaces while preserving line breaks and length so regex match
+ * indices map 1:1 back to the original source. Skips `{...}` template
+ * expressions so quoted tag strings like `{'<script>'}` are never treated as
+ * raw-text elements.
+ */
+function maskAstroNonTemplate(text: string): string {
+  const chars = text.split('');
+  const blank = (start: number, end: number) => {
+    for (let i = start; i < end && i < chars.length; i += 1) {
+      if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' ';
+    }
+  };
+  const fmEnd = templateStart(text);
+  if (fmEnd > 0) blank(0, fmEnd);
+
+  let index = fmEnd;
+  while (index < text.length) {
+    const nextTagStart = text.indexOf('<', index);
+    if (nextTagStart === -1) break;
+    const braceStart = text.indexOf('{', index);
+    if (braceStart !== -1 && braceStart < nextTagStart) {
+      index = skipJsExpression(text, braceStart);
+      continue;
+    }
+    if (text.startsWith('<!--', nextTagStart)) {
+      const endComment = text.indexOf('-->', nextTagStart + 4);
+      const stop = endComment === -1 ? text.length : endComment + 3;
+      blank(nextTagStart, stop);
+      index = stop;
+      continue;
+    }
+    if (text[nextTagStart + 1] === '/') {
+      const endClose = text.indexOf('>', nextTagStart);
+      index = endClose === -1 ? text.length : endClose + 1;
+      continue;
+    }
+    const parsed = parseTag(text, nextTagStart);
+    if (!parsed) {
+      index = nextTagStart + 1;
+      continue;
+    }
+    const lower = parsed.name.toLowerCase();
+    if (lower === 'script' || lower === 'style') {
+      const stop = parsed.selfClosing
+        ? parsed.tagEnd
+        : (findClosingTag(text, parsed)?.end ?? text.length);
+      blank(parsed.start, stop);
+      index = stop;
+      continue;
+    }
+    index = parsed.tagEnd;
+  }
+  return chars.join('');
+}
+
+function insertBeforeClosingTag(
+  text: string,
+  closePos: number,
+  tag: string,
+): string {
+  const lineStart = text.lastIndexOf('\n', closePos - 1) + 1;
+  const originalPrefix = text.slice(lineStart, closePos);
+  if (/^[ \t]*$/.test(originalPrefix)) {
+    return (
+      text.slice(0, lineStart) +
+      `${originalPrefix}  ${tag}\n${originalPrefix}` +
+      text.slice(closePos)
+    );
+  }
+  return text.slice(0, closePos) + `\n  ${tag}\n` + text.slice(closePos);
+}
+
 function placeOnPage(text: string, componentName: string): string {
   const tag = `<${componentName} />`;
-  const inMain = /^([ \t]*)<\/main>/m.exec(text);
-  if (inMain)
-    return text.replace(
-      /^([ \t]*)<\/main>/m,
-      (_match, pad: string) => `${pad}  ${tag}\n${pad}</main>`,
-    );
-  const inBody = /^([ \t]*)<\/body>/m.exec(text);
-  if (inBody)
-    return text.replace(
-      /^([ \t]*)<\/body>/m,
-      (_match, pad: string) => `${pad}  ${tag}\n${pad}</body>`,
-    );
+  const masked = maskAstroNonTemplate(text);
+  const inMain = /<\/main>/.exec(masked);
+  if (inMain) return insertBeforeClosingTag(text, inMain.index, tag);
+  const inBody = /<\/body>/.exec(masked);
+  if (inBody) return insertBeforeClosingTag(text, inBody.index, tag);
   // A layout's closing tag sits at the start of its line; anything indented is
-  // a component inside the page and is left alone.
-  const layout = /^<\/[A-Z][A-Za-z0-9]*>[ \t]*$/m;
-  if (layout.test(text)) return text.replace(layout, `${tag}\n$&`);
+  // a component inside the page and is left alone. Match the last unindented
+  // closing PascalCase tag outside comments, frontmatter, scripts, and styles
+  // so an inner component or trailing comment does not capture placement.
+  const layout = /^<\/[A-Z][A-Za-z0-9]*>[ \t]*$/gm;
+  let lastLayout: RegExpExecArray | null = null;
+  let match: RegExpExecArray | null;
+  while ((match = layout.exec(masked)) !== null) {
+    const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+    if (lineStart === match.index) lastLayout = match;
+  }
+  if (lastLayout) {
+    return (
+      text.slice(0, lastLayout.index) +
+      `${tag}\n` +
+      text.slice(lastLayout.index)
+    );
+  }
   return `${text}\n${tag}\n`;
 }
 
@@ -908,6 +1021,7 @@ export function inlineLibraryPiece(pieceId: string): {
   /** Just the shared parts, for a page that already has an older copy's CSS. */
   sharedCss: string;
   markerClass: string;
+  script?: string;
 } | null {
   const found = [...LIBRARY, ...EXTENDED_LIBRARY].find(
     (item) => item.id === pieceId,
@@ -946,6 +1060,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
     markerClass: sectionClass,
+    script: found.script?.trim() || undefined,
   };
 }
 
@@ -953,11 +1068,168 @@ function escapeReplacementTag(tag: string): string {
   return tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export type LibraryReplacementMatch = {
+  0: string;
+  index: number;
+};
+
+function templateStart(text: string): number {
+  const opening = frontmatterOpening.exec(text);
+  if (!opening) return 0;
+  const afterOpening = text.slice(opening[0].length);
+  const closing =
+    /^(?:---[ \t]*(?:\r?\n|$)|[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$))/.exec(
+      afterOpening,
+    );
+  return closing ? opening[0].length + closing[0].length : 0;
+}
+
+/**
+ * Strips JS/TS line and block comments while keeping strings and template
+ * literal interpolations (`${Foo.name}`) intact so binding-usage checks never
+ * drop an import that is still referenced inside an interpolation.
+ */
+function stripJsComments(code: string): string {
+  let out = '';
+  let quote: string | null = null;
+  for (let i = 0; i < code.length; i += 1) {
+    const ch = code[i];
+    const nextCh = code[i + 1];
+    if (quote) {
+      if (ch === '\\') {
+        out += ch + (nextCh ?? '');
+        i += 1;
+      } else {
+        if (ch === quote) quote = null;
+        out += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      out += ch;
+    } else if (ch === '/' && nextCh === '/') {
+      while (i < code.length && code[i] !== '\n') i += 1;
+      if (i < code.length) out += '\n';
+    } else if (ch === '/' && nextCh === '*') {
+      const end = code.indexOf('*/', i + 2);
+      const stop = end === -1 ? code.length : end + 2;
+      out += code.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function hasTemplateExpressionIdentifier(
+  maskedTemplate: string,
+  identifierRe: RegExp,
+): boolean {
+  let braceDepth = 0;
+  let exprStart = -1;
+  let quote: string | null = null;
+  for (let i = 0; i < maskedTemplate.length; i += 1) {
+    const ch = maskedTemplate[i];
+    const nextCh = maskedTemplate[i + 1];
+    if (braceDepth === 0) {
+      if (ch === '{') {
+        braceDepth = 1;
+        exprStart = i + 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (ch === '\\') i += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '/' && nextCh === '/') {
+      while (i < maskedTemplate.length && maskedTemplate[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && nextCh === '*') {
+      const end = maskedTemplate.indexOf('*/', i + 2);
+      i = end === -1 ? maskedTemplate.length : end + 1;
+      continue;
+    }
+    if (ch === '{') {
+      braceDepth += 1;
+    } else if (ch === '}') {
+      braceDepth -= 1;
+      if (braceDepth === 0) {
+        const expr = maskedTemplate.slice(exprStart, i);
+        if (identifierRe.test(stripJsComments(expr))) return true;
+      }
+    }
+  }
+  // Unbalanced `{`: conservatively assume the binding may still be referenced.
+  return braceDepth > 0;
+}
+
 export function findLibraryReplacement(
   text: string,
   tag: string,
-): RegExpExecArray | null {
-  return new RegExp(`<${escapeReplacementTag(tag)}(\\s[^>]*)?/>`).exec(text);
+): LibraryReplacementMatch | null {
+  let index = templateStart(text);
+  while (index < text.length) {
+    const nextTagStart = text.indexOf('<', index);
+    if (nextTagStart === -1) return null;
+
+    if (text[nextTagStart + 1] === '/') {
+      const endClose = text.indexOf('>', nextTagStart);
+      index = endClose === -1 ? text.length : endClose + 1;
+      continue;
+    }
+    if (text.startsWith('<!--', nextTagStart)) {
+      const endComment = text.indexOf('-->', nextTagStart + 4);
+      index = endComment === -1 ? text.length : endComment + 3;
+      continue;
+    }
+
+    const parsed = parseTag(text, nextTagStart);
+    if (!parsed) {
+      index = nextTagStart + 1;
+      continue;
+    }
+
+    const lower = parsed.name.toLowerCase();
+    if ((lower === 'script' || lower === 'style') && parsed.name !== tag) {
+      if (parsed.selfClosing) {
+        index = parsed.tagEnd;
+      } else {
+        const closing = findClosingTag(text, parsed);
+        index = closing ? closing.end : parsed.tagEnd;
+      }
+      continue;
+    }
+
+    if (parsed.name === tag) {
+      if (parsed.selfClosing) {
+        return {
+          0: text.slice(parsed.start, parsed.tagEnd),
+          index: parsed.start,
+        };
+      }
+      const closing = findClosingTag(text, parsed);
+      if (closing) {
+        return {
+          0: text.slice(parsed.start, closing.end),
+          index: parsed.start,
+        };
+      }
+      index = parsed.tagEnd;
+      continue;
+    }
+
+    index = parsed.tagEnd;
+  }
+  return null;
 }
 
 /**
@@ -1025,19 +1297,39 @@ export function addPiece(
       next.slice(0, match.index) +
       `<${localName} />` +
       next.slice(match.index + match[0].length);
-    // Drop the import of the tag it replaced when nothing else uses it, so the
-    // page does not keep importing a component it no longer renders.
+    // Drop the import of the tag it replaced only when nothing else uses it
+    // (no remaining component tag, no live frontmatter binding reference, and
+    // no template expression reference). Keep conservatively when uncertain.
     if (
-      selector !== localName &&
-      !new RegExp(`<${selector}[\\s/>]`).test(next)
+      options.replaceSelector !== localName &&
+      !findLibraryReplacement(next, options.replaceSelector)
     ) {
-      next = next.replace(
-        new RegExp(
-          `^import\\s+${selector}\\s+from\\s+['"][^'"]+['"];\\r?\\n`,
+      const fmEnd = templateStart(next);
+      if (fmEnd > 0) {
+        const fmSection = next.slice(0, fmEnd);
+        const importRe = new RegExp(
+          `^[ \\t]*import\\s+${selector}\\s+from\\s+['"][^'"]+['"];?[ \\t]*\\r?\\n?`,
           'm',
-        ),
-        '',
-      );
+        );
+        if (importRe.test(fmSection)) {
+          const fmWithoutImport = fmSection.replace(importRe, '');
+          const identifierRe = new RegExp(`(?<![$\\w])${selector}(?![$\\w])`);
+          const opening = frontmatterOpening.exec(fmWithoutImport);
+          const fmBody = opening
+            ? fmWithoutImport
+                .slice(opening[0].length)
+                .replace(/\r?\n?---[ \t]*(?:\r?\n|$)$/, '')
+            : '';
+          const usedInFrontmatter = identifierRe.test(stripJsComments(fmBody));
+          const usedInTemplate = hasTemplateExpressionIdentifier(
+            maskAstroNonTemplate(next).slice(fmEnd),
+            identifierRe,
+          );
+          if (!usedInFrontmatter && !usedInTemplate) {
+            next = fmWithoutImport + next.slice(fmEnd);
+          }
+        }
+      }
     }
   } else {
     next = placeOnPage(next, localName);

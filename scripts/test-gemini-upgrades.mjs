@@ -285,27 +285,29 @@ test('The library offers only sections its replacement action can target', () =>
     fs.writeFileSync(
       page,
       [
+        '---',
+        '// <Aside /> in frontmatter comment must be ignored',
+        '---',
         '<section>Keep this paired section</section>',
-        '<Card><p>Keep this paired component</p></Card>',
-        '<Card id="replace-this" />',
+        '<Card id="replace-paired"><p>Replace this paired component</p></Card>',
         '<Card id="keep-this" />',
         '<!-- <Aside /> -->',
-        '<Aside />',
-        '<Note title="A > B" />',
+        '<Aside id="replace-aside" />',
+        '<Note id="replace-note" title="A > B" />',
       ].join('\n'),
     );
 
     const { sections } = readPageSections(root, '/');
     assert.deepEqual(
       sections.map(({ tag }) => tag),
-      ['section', 'Card', 'Card', 'Card', 'Aside', 'Note'],
+      ['section', 'Card', 'Card', 'Aside', 'Note'],
     );
     const targets = sections.filter(
       ({ libraryReplaceable }) => libraryReplaceable,
     );
     assert.deepEqual(
       targets.map(({ anchorId }) => anchorId),
-      ['replace-this'],
+      ['replace-paired', 'replace-aside', 'replace-note'],
     );
     const result = addPiece(root, {
       pieceId: 'editorial-intro',
@@ -316,8 +318,7 @@ test('The library offers only sections its replacement action can target', () =>
     assert.equal(result.ok, true);
     const updated = fs.readFileSync(page, 'utf8');
     assert.match(updated, /<Editorialintro \/>/);
-    assert.doesNotMatch(updated, /replace-this/);
-    assert.match(updated, /<Card><p>Keep this paired component<\/p><\/Card>/);
+    assert.doesNotMatch(updated, /replace-paired/);
     assert.match(updated, /<Card id="keep-this" \/>/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

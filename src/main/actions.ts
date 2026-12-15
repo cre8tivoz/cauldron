@@ -614,8 +614,8 @@ export function readPageSections(
 
   const text = fs.readFileSync(file, 'utf8');
   const blocks = findSectionBlocks(text).map(
-    ({ start, end, selfClosing, ...section }) => {
-      const match = selfClosing
+    ({ start, end, selfClosing: _selfClosing, ...section }) => {
+      const match = /^[A-Z]/.test(section.tag)
         ? findLibraryReplacement(text, section.tag)
         : null;
       return {
@@ -948,6 +948,7 @@ export function insertPageSection(
     styleCss: string;
     sharedCss: string;
     markerClass: string;
+    script?: string;
   } | null = null;
   if (pieceId) {
     const piece = inlineLibraryPiece(pieceId);
@@ -959,6 +960,7 @@ export function insertPageSection(
       styleCss: piece.styleCss,
       sharedCss: piece.sharedCss,
       markerClass: piece.markerClass,
+      script: piece.script,
     };
   }
   if (!code) {
@@ -975,6 +977,9 @@ export function insertPageSection(
   const hasSharedParts = pieceStyle
     ? text.includes(`.${pieceStyle.markerClass} .c-btn {`) ||
       text.includes(`.${pieceStyle.markerClass} :where(.c-btn) {`)
+    : false;
+  const hasScript = pieceStyle?.script
+    ? text.replace(/\r\n/g, '\n').includes(pieceStyle.script)
     : false;
   const blocks = findSectionBlocks(text);
 
@@ -1007,6 +1012,9 @@ export function insertPageSection(
       newText = `${newText.replace(/\s*$/, '')}\n\n<style>\n${pieceStyle.styleCss}\n</style>\n`;
     } else if (alreadyStyled && !hasSharedParts && pieceStyle.sharedCss) {
       newText = `${newText.replace(/\s*$/, '')}\n\n<style>\n${pieceStyle.sharedCss}\n</style>\n`;
+    }
+    if (!hasScript && pieceStyle.script) {
+      newText = `${newText.replace(/\s*$/, '')}\n\n<script>\n${pieceStyle.script}\n</script>\n`;
     }
   }
 
