@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import electron from 'electron';
-import { hashOf, isInside, writeFileAtomic } from './files';
+import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import type { ChangedPage, CssRuleChange, HighlightedPart } from './compare';
 
 /**
@@ -693,7 +693,20 @@ export class Runs {
     // never buffers large files in memory and can still roll back cleanly.
     let stagingDir: string | null = null;
     try {
-      stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-run-undo-'));
+      try {
+        stagingDir = fs.mkdtempSync(
+          path.join(os.tmpdir(), 'cauldron-run-undo-'),
+        );
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        console.error('Run undo staging directory creation failed:', error);
+        return {
+          ok: false,
+          problem: `Could not start undo staging (${detail}), so nothing was touched.`,
+          clashes: [],
+          uncertain: [],
+        };
+      }
       const stagedPaths = new Map<string, string | null>();
       for (let i = 0; i < run.files.length; i += 1) {
         const change = run.files[i];
@@ -810,6 +823,19 @@ export class Runs {
         return rollbackFailed;
       };
 
+      const clashResult = (file: string): UndoResult => {
+        const failed = rollbackApplied();
+        return {
+          ok: false,
+          problem:
+            failed.length === 0
+              ? `These files changed on disk while undoing, so earlier changes were rolled back: ${file}`
+              : `These files changed on disk while undoing (${file}), and rollback could not restore: ${failed.join(', ')}`,
+          clashes: [file],
+          uncertain: [],
+        };
+      };
+
       try {
         for (const change of run.files) {
           const full = path.join(root, change.file);
@@ -825,9 +851,48 @@ export class Runs {
               uncertain: [],
             };
           }
+
+          // Revalidate the live destination immediately before modifying it so
+          // external edits or recreated files that appeared during staging are
+          // never overwritten.
+          if (change.afterHash === null) {
+            if (fs.existsSync(full)) {
+              return clashResult(change.file);
+            }
+          } else {
+            if (!fs.existsSync(full)) {
+              return clashResult(change.file);
+            }
+            let liveHash: string;
+            try {
+              liveHash = hashFileSync(full);
+            } catch (readErr) {
+              const detail =
+                readErr instanceof Error ? readErr.message : String(readErr);
+              console.error(
+                `Run undo live revalidation failed for ${change.file}:`,
+                readErr,
+              );
+              const failed = rollbackApplied();
+              return {
+                ok: false,
+                problem:
+                  failed.length === 0
+                    ? `Could not verify ${change.file} before undoing (${detail}); earlier changes were rolled back.`
+                    : `Could not verify ${change.file} before undoing (${detail}); rollback could not restore: ${failed.join(', ')}`,
+                clashes: [],
+                uncertain: [],
+              };
+            }
+            if (liveHash !== change.afterHash) {
+              return clashResult(change.file);
+            }
+          }
+
           const before = backups.get(change.file) ?? null;
-          if (before === null) fs.rmSync(full, { force: true });
-          else {
+          if (before === null) {
+            fs.rmSync(full, { force: true });
+          } else {
             fs.mkdirSync(path.dirname(full), { recursive: true });
             if (!isInside(root, full)) {
               const failed = rollbackApplied();
@@ -841,7 +906,18 @@ export class Runs {
                 uncertain: [],
               };
             }
-            writeFileAtomic(full, before);
+            if (change.afterHash === null) {
+              try {
+                createFileAtomic(full, before);
+              } catch (createErr) {
+                if ((createErr as NodeJS.ErrnoException).code === 'EEXIST') {
+                  return clashResult(change.file);
+                }
+                throw createErr;
+              }
+            } else {
+              writeFileAtomic(full, before);
+            }
           }
           applied.push({
             file: change.file,

@@ -17,8 +17,8 @@ import { previewRouteFromUrl } from '../status-bar';
 import type { EditingLayer } from '../responsive-layer';
 import {
   allocateResponsiveId,
+  applyResponsiveStyleTransaction,
   readResponsiveStyles,
-  writeResponsiveStyle,
 } from './responsive-css';
 import {
   listPublicImages,
@@ -36,7 +36,7 @@ import {
 } from './site';
 import { Preview } from './preview';
 import { PreviewCompare } from './preview-compare';
-import { History, type Change } from './history';
+import { History, rebaseLineForReplay, type Change } from './history';
 import { Runs, type Run } from './runs';
 import {
   collectCssRuleChanges,
@@ -1624,8 +1624,9 @@ function writeSelection(
         state.history.record(historyEntry);
         pushHistory();
         pushSelection();
+        return { ok: true, selection: selectionView(), historyEntry };
       }
-      return { ok: true, selection: selectionView(), historyEntry };
+      return { ok: true, selection: null, historyEntry };
     }
     if (result.conflict) {
       return {
@@ -1662,8 +1663,9 @@ function writeSelection(
     pushHistory();
     pushSelection();
     status(`Saved ${relativeFile(selection.location.file)}`);
+    return { ok: true, selection: selectionView(), historyEntry };
   }
-  return { ok: true, selection: selectionView(), historyEntry };
+  return { ok: true, selection: null, historyEntry };
 }
 
 /** The selected element as the brief describes it (sendAgent and the harness agree). */
@@ -3335,77 +3337,39 @@ function writeResponsiveSelection(
 
   // Wire & write responsive CSS first so an unsupported layout refuses visibly
   // before mutating the element's source file.
-  const res = writeResponsiveStyle(site.root, responsiveId, layer, properties, {
-    targetFile: selection.location.file,
-  });
-  if (!res.ok) {
-    fail(res.problem);
-    return { ok: false, problem: res.problem };
-  }
-
   const prevLocation = { ...selection.location };
   const prevSnapshot = selection.snapshot;
 
-  const rollbackResponsiveWrites = (): string[] => {
-    const failedFiles: string[] = [];
-    for (let i = res.writes.length - 1; i >= 0; i -= 1) {
-      const write = res.writes[i];
-      const relPath = relativeFile(write.file);
-      if (!isInside(site.root, write.file)) {
-        console.error(
-          `Responsive rollback refused outside site root for ${write.file}`,
-        );
-        failedFiles.push(relPath);
-        continue;
-      }
-      try {
-        const onDisk = readFile(write.file);
-        if (onDisk.hash !== write.afterHash) {
-          console.error(
-            `Responsive rollback skipped ${write.file} because it changed on disk`,
-          );
-          failedFiles.push(relPath);
-          continue;
-        }
-        if (write.created) {
-          fs.rmSync(write.file, { force: true });
-        } else {
-          writeFileAtomic(write.file, write.before);
-        }
-      } catch (rollbackError) {
-        console.error(
-          `Responsive rollback failed for ${write.file}:`,
-          rollbackError,
-        );
-        failedFiles.push(relPath);
-      }
-    }
-    selection.location = prevLocation;
-    selection.snapshot = prevSnapshot;
-    return failedFiles;
-  };
-
-  // If the target file itself received an import (standalone layout-less page),
-  // keep the selection's line and snapshot aligned before adding data-cauldron-r.
-  const selfWrite = res.writes.find(
-    (write) => write.file === selection.location.file,
-  );
-  if (selfWrite) {
-    const lineDelta =
-      selfWrite.after.split('\n').length - selfWrite.before.split('\n').length;
-    selection.location = {
-      ...selection.location,
-      line: Math.max(1, selection.location.line + lineDelta),
-    };
-    const updatedSnapshot = snapshotElement(
-      selfWrite.after,
-      selection.location,
-    );
-    if (updatedSnapshot) selection.snapshot = updatedSnapshot;
-  }
-
-  const groupEntries: Array<Omit<Change, 'id' | 'at' | 'groupId'>> =
-    res.writes.map((write) => ({
+  const tx = applyResponsiveStyleTransaction<
+    Omit<Change, 'id' | 'at' | 'groupId'>
+  >({
+    siteRoot: site.root,
+    responsiveId,
+    breakpoint: layer,
+    properties,
+    targetFile: selection.location.file,
+    needsTag: !existingResponsiveId,
+    onSelfWrite: (selfWrite) => {
+      // If the target file itself received an import (standalone layout-less page),
+      // keep the selection's line and snapshot aligned before adding data-cauldron-r.
+      const lineDelta =
+        selfWrite.after.split('\n').length -
+        selfWrite.before.split('\n').length;
+      selection.location = {
+        ...selection.location,
+        line: Math.max(1, selection.location.line + lineDelta),
+      };
+      const updatedSnapshot = snapshotElement(
+        selfWrite.after,
+        selection.location,
+      );
+      if (updatedSnapshot) selection.snapshot = updatedSnapshot;
+    },
+    onRollback: () => {
+      selection.location = prevLocation;
+      selection.snapshot = prevSnapshot;
+    },
+    buildWriteEntry: (write) => ({
       file: write.file,
       location: selection.location,
       operation: { kind: 'style', properties },
@@ -3416,48 +3380,32 @@ function writeResponsiveSelection(
       label: `${layer} style on <${selection.location.name}>`,
       created: write.created,
       root: site.root,
-    }));
-
-  if (!existingResponsiveId) {
-    let tagged: ReturnType<typeof writeSelection>;
-    try {
-      tagged = writeSelection(
+    }),
+    writeTag: () =>
+      writeSelection(
         {
           kind: 'attribute',
           name: 'data-cauldron-r',
           value: responsiveId,
         },
         { ...options, recordHistory: false },
-      );
-    } catch (error) {
-      const failedRollback = rollbackResponsiveWrites();
-      const detail = error instanceof Error ? error.message : String(error);
-      const problem =
-        failedRollback.length === 0
-          ? `Could not save responsive tag (${detail}).`
-          : `Could not save responsive tag (${detail}). Rollback could not restore: ${failedRollback.join(', ')}.`;
-      console.error('writeResponsiveSelection tagging threw:', error);
-      fail(problem);
-      return { ok: false, problem };
-    }
-    if (!tagged.ok) {
-      const failedRollback = rollbackResponsiveWrites();
-      if (failedRollback.length > 0) {
-        const problem = `${tagged.problem} Rollback could not restore: ${failedRollback.join(', ')}.`;
-        fail(problem);
-        return { ...tagged, problem };
-      }
-      return tagged;
-    }
-    if (tagged.historyEntry) {
-      groupEntries.push({
-        ...tagged.historyEntry,
-        label: `${layer} style on <${selection.location.name}>`,
-      });
-    }
-  }
+      ),
+    onTagEntry: (entry) => ({
+      ...entry,
+      label: `${layer} style on <${selection.location.name}>`,
+    }),
+    recordGroup: (entries) => {
+      state.history.recordGroup(entries);
+    },
+  });
 
-  state.history.recordGroup(groupEntries);
+  if (!tx.ok) {
+    fail(tx.problem);
+    if (tx.tagFailure) {
+      return tx.tagFailure as ReturnType<typeof writeSelection>;
+    }
+    return { ok: false, problem: tx.problem };
+  }
 
   pushHistory();
   pushSelection();
@@ -3845,38 +3793,29 @@ function refreshSelectionFromDisk(
     return;
   }
   if (replayedChanges && direction) {
-    const matching = replayedChanges.filter(
-      (change) => change.file === selection.location.file,
+    const rebasedLine = rebaseLineForReplay(
+      selection.location.line,
+      replayedChanges,
+      selection.location.file,
+      direction,
     );
-    if (matching.length > 0) {
-      let lineDelta = 0;
-      for (const change of matching) {
-        const beforeLines = change.before.split('\n').length;
-        const afterLines = change.after.split('\n').length;
-        lineDelta +=
-          direction === 'undo'
-            ? beforeLines - afterLines
-            : afterLines - beforeLines;
-      }
-      if (lineDelta !== 0) {
-        const rebasedLine = selection.location.line + lineDelta;
-        if (rebasedLine < 1) {
-          state.selection = null;
-          pushSelection();
-          return;
-        }
-        const rebasedLocation = { ...selection.location, line: rebasedLine };
-        const rebasedSnapshot = snapshotElement(disk.text, rebasedLocation);
-        if (!rebasedSnapshot) {
-          state.selection = null;
-          pushSelection();
-          return;
-        }
-        selection.location = rebasedLocation;
-        selection.snapshot = rebasedSnapshot;
+    if (rebasedLine === null) {
+      state.selection = null;
+      pushSelection();
+      return;
+    }
+    if (rebasedLine !== selection.location.line) {
+      const rebasedLocation = { ...selection.location, line: rebasedLine };
+      const rebasedSnapshot = snapshotElement(disk.text, rebasedLocation);
+      if (!rebasedSnapshot) {
+        state.selection = null;
         pushSelection();
         return;
       }
+      selection.location = rebasedLocation;
+      selection.snapshot = rebasedSnapshot;
+      pushSelection();
+      return;
     }
   }
   const snapshot = snapshotElement(disk.text, selection.location);

@@ -771,3 +771,141 @@ export function writeResponsiveStyle(
     writes,
   };
 }
+
+/**
+ * Rolls back a list of responsive stylesheet/layout writes in reverse order,
+ * verifying site-root containment and that each file still matches what the
+ * responsive write produced so newer external saves are never overwritten.
+ */
+export function rollbackResponsiveWrites(
+  siteRoot: string,
+  writes: ResponsiveFileWrite[],
+): string[] {
+  const failedFiles: string[] = [];
+  for (let i = writes.length - 1; i >= 0; i -= 1) {
+    const write = writes[i];
+    const relPath = path.relative(siteRoot, write.file) || write.file;
+    if (!isInside(siteRoot, write.file)) {
+      console.error(
+        `Responsive rollback refused outside site root for ${write.file}`,
+      );
+      failedFiles.push(relPath);
+      continue;
+    }
+    try {
+      const current = fs.existsSync(write.file)
+        ? fs.readFileSync(write.file, 'utf8')
+        : null;
+      if (current === null || hashOf(current) !== write.afterHash) {
+        console.error(
+          `Responsive rollback skipped ${write.file} because it changed on disk`,
+        );
+        failedFiles.push(relPath);
+        continue;
+      }
+      if (write.created) {
+        fs.rmSync(write.file, { force: true });
+      } else {
+        writeFileAtomic(write.file, write.before);
+      }
+    } catch (rollbackError) {
+      console.error(
+        `Responsive rollback failed for ${write.file}:`,
+        rollbackError,
+      );
+      failedFiles.push(relPath);
+    }
+  }
+  return failedFiles;
+}
+
+export type ResponsiveTagStepResult<TEntry> =
+  | { ok: true; historyEntry?: TEntry }
+  | { ok: false; problem: string; [key: string]: unknown };
+
+/**
+ * Coordinates the multi-file responsive write transaction: writes the
+ * responsive stylesheet and layout import, runs the page-tag callback when
+ * needed, rolls back earlier writes on any tag failure or throw, and records
+ * the whole group atomically only on full success.
+ */
+export function applyResponsiveStyleTransaction<TEntry>(params: {
+  siteRoot: string;
+  responsiveId: string;
+  breakpoint: ResponsiveBreakpoint;
+  properties: Record<string, string>;
+  targetFile: string;
+  needsTag: boolean;
+  onSelfWrite?: (selfWrite: ResponsiveFileWrite) => void;
+  onRollback?: () => void;
+  buildWriteEntry: (write: ResponsiveFileWrite) => TEntry;
+  writeTag: () => ResponsiveTagStepResult<TEntry>;
+  onTagEntry?: (entry: TEntry) => TEntry;
+  recordGroup: (entries: TEntry[]) => void;
+}):
+  | { ok: true; writes: ResponsiveFileWrite[] }
+  | {
+      ok: false;
+      problem: string;
+      tagFailure?: ResponsiveTagStepResult<TEntry>;
+    } {
+  const res = writeResponsiveStyle(
+    params.siteRoot,
+    params.responsiveId,
+    params.breakpoint,
+    params.properties,
+    { targetFile: params.targetFile },
+  );
+  if (!res.ok) {
+    return { ok: false, problem: res.problem };
+  }
+
+  const selfWrite = res.writes.find((w) => w.file === params.targetFile);
+  if (selfWrite && params.onSelfWrite) {
+    params.onSelfWrite(selfWrite);
+  }
+
+  const groupEntries: TEntry[] = res.writes.map(params.buildWriteEntry);
+
+  if (params.needsTag) {
+    let tagged: ResponsiveTagStepResult<TEntry>;
+    try {
+      tagged = params.writeTag();
+    } catch (error) {
+      const failedRollback = rollbackResponsiveWrites(
+        params.siteRoot,
+        res.writes,
+      );
+      params.onRollback?.();
+      const detail = error instanceof Error ? error.message : String(error);
+      const problem =
+        failedRollback.length === 0
+          ? `Could not save responsive tag (${detail}).`
+          : `Could not save responsive tag (${detail}). Rollback could not restore: ${failedRollback.join(', ')}.`;
+      console.error('applyResponsiveStyleTransaction tagging threw:', error);
+      return { ok: false, problem };
+    }
+    if (!tagged.ok) {
+      const failedRollback = rollbackResponsiveWrites(
+        params.siteRoot,
+        res.writes,
+      );
+      params.onRollback?.();
+      const problem =
+        failedRollback.length > 0
+          ? `${tagged.problem} Rollback could not restore: ${failedRollback.join(', ')}.`
+          : tagged.problem;
+      return { ok: false, problem, tagFailure: { ...tagged, problem } };
+    }
+    if (tagged.historyEntry) {
+      groupEntries.push(
+        params.onTagEntry
+          ? params.onTagEntry(tagged.historyEntry)
+          : tagged.historyEntry,
+      );
+    }
+  }
+
+  params.recordGroup(groupEntries);
+  return { ok: true, writes: res.writes };
+}
