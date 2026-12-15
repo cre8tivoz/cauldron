@@ -13332,5 +13332,122 @@ test('#148 findLibraryReplacement skips frontmatter/comments, matches paired tag
   }
 });
 
+test('#148 placeOnPage excludes trailing comments and script/style blocks from layout selection', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'cauldron-148-place-comment-'),
+  );
+  try {
+    const pageFile = path.join(dir, 'src/pages/index.astro');
+    fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+    fs.writeFileSync(
+      pageFile,
+      [
+        '---',
+        'import Base from "../layouts/Base.astro";',
+        '---',
+        '<Base title="Home">',
+        '<Feature>',
+        '  <h2>Inner</h2>',
+        '</Feature>',
+        '</Base>',
+        '<!--',
+        '</Example>',
+        '-->',
+        '<script>',
+        'const tpl = `',
+        '</ScriptTag>',
+        '`;',
+        '</script>',
+        '',
+      ].join('\n'),
+    );
+    const res = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'add',
+    });
+    assert.equal(res.ok, true);
+    const text = fs.readFileSync(pageFile, 'utf8');
+    const featureClose = text.indexOf('</Feature>');
+    const placed = text.indexOf('<Softlightbutton />');
+    const baseClose = text.indexOf('</Base>');
+    assert.ok(
+      featureClose < placed && placed < baseClose,
+      'placed inside </Base>, not inside trailing comment or script block',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#148 addPiece keeps replaced component import when still referenced in frontmatter or template expressions', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'cauldron-148-keep-import-'),
+  );
+  try {
+    // 1. Frontmatter alias reference with semicolon-less import
+    const aliasPage = path.join(dir, 'src/pages/alias.astro');
+    fs.mkdirSync(path.dirname(aliasPage), { recursive: true });
+    fs.writeFileSync(
+      aliasPage,
+      [
+        '---',
+        'import OldHero from "../components/OldHero.astro"',
+        'const Component = OldHero;',
+        '---',
+        '<OldHero />',
+        '<Component />',
+        '',
+      ].join('\n'),
+    );
+    const aliasRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/alias/',
+      mode: 'replace',
+      replaceSelector: 'OldHero',
+    });
+    assert.equal(aliasRes.ok, true);
+    const aliasUpdated = fs.readFileSync(aliasPage, 'utf8');
+    assert.match(aliasUpdated, /<Softlightbutton \/>/);
+    assert.match(
+      aliasUpdated,
+      /import OldHero from "\.\.\/components\/OldHero\.astro"/,
+      'keeps import referenced by frontmatter alias',
+    );
+
+    // 2. Template expression reference with paired replacement
+    const exprPage = path.join(dir, 'src/pages/expr.astro');
+    fs.writeFileSync(
+      exprPage,
+      [
+        '---',
+        'import OldCard from "../components/OldCard.astro";',
+        '---',
+        '<OldCard><p>Old</p></OldCard>',
+        '<div data-has={Boolean(OldCard)}></div>',
+        '',
+      ].join('\n'),
+    );
+    const exprRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/expr/',
+      mode: 'replace',
+      replaceSelector: 'OldCard',
+    });
+    assert.equal(exprRes.ok, true);
+    const exprUpdated = fs.readFileSync(exprPage, 'utf8');
+    assert.match(exprUpdated, /<Softlightbutton \/>/);
+    assert.match(
+      exprUpdated,
+      /import OldCard from "\.\.\/components\/OldCard\.astro";/,
+      'keeps import referenced in template expression',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
