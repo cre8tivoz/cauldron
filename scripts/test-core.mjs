@@ -12851,6 +12851,139 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
   );
 });
 
+test('#171 LibraryPanel retains replaceTarget only on matching baseHash and cauldron:add-piece skips runs.finish on failure', async () => {
+  const panelSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    panelSrc,
+    /hash\s*&&\s*hash\s*===\s*target\.baseHash[\s\S]*?\?\s*target\s*:\s*null/,
+    'LibraryPanel retains replaceTarget only when reloaded hash matches target.baseHash',
+  );
+  assert.doesNotMatch(
+    panelSrc,
+    /\{\s*\.\.\.target,\s*baseHash:\s*hash\s*\}/,
+    'LibraryPanel must not overwrite target.baseHash on reload',
+  );
+
+  const mainSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  assert.match(
+    mainSrc,
+    /const result = addPiece\(site\.root, payload\);\s*if \(!result\.ok\)\s*\{\s*state\.runs\.fail\(run\.id, result\.problem\);\s*return result;\s*\}\s*const finished = state\.runs\.finish\(/,
+    'cauldron:add-piece skips runs.finish when addPiece fails before writing',
+  );
+
+  const { Runs } = await import('../src/main/runs.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-171-runs-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+    const page = path.join(dir, 'src/pages/index.astro');
+    fs.writeFileSync(page, '---\n---\n<main><h1>Initial</h1></main>\n');
+    const runs = new Runs();
+    const run = runs.start(dir, 'library', 'Add glow-action');
+    fs.writeFileSync(page, '---\n---\n<main><h1>External edit</h1></main>\n');
+    runs.fail(run.id, 'Stale baseHash');
+    assert.equal(run.status, 'failed');
+    assert.equal(
+      run.files.length,
+      0,
+      'failing a refused run without finish() does not attribute external edits',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#171 resolvePageFile, readPageSections, and addPiece share one resolver and reject ambiguous routes', async () => {
+  const { addPiece, resolvePageFile, resolvePageFileResult } =
+    await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-171-route-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src/pages/about'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src/components'), { recursive: true });
+    const flatFile = path.join(dir, 'src/pages/about.astro');
+    const dirFile = path.join(dir, 'src/pages/about/index.astro');
+    fs.writeFileSync(
+      flatFile,
+      '---\nimport Hero from "../components/Hero.astro";\n---\n<main><Hero /></main>\n',
+    );
+    fs.writeFileSync(
+      dirFile,
+      '---\nimport Banner from "../components/Banner.astro";\n---\n<main><Banner /></main>\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src/components/Hero.astro'),
+      '<section>Hero</section>\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src/components/Banner.astro'),
+      '<section>Banner</section>\n',
+    );
+
+    assert.equal(resolvePageFile(dir, '/about/'), null);
+    const ambiguous = resolvePageFileResult(dir, '/about/');
+    assert.equal(ambiguous.ok, false);
+    assert.match(ambiguous.problem, /Multiple page files match/);
+
+    const sectionsRes = readPageSections(dir, '/about/');
+    assert.equal(sectionsRes.ok, false);
+    assert.match(sectionsRes.problem ?? '', /Multiple page files match/);
+
+    const addRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/about/',
+      mode: 'add',
+    });
+    assert.equal(addRes.ok, false);
+    assert.match(addRes.problem ?? '', /Multiple page files match/);
+
+    fs.unlinkSync(flatFile);
+    assert.equal(resolvePageFile(dir, '/about/'), dirFile);
+    const okSections = readPageSections(dir, '/about/');
+    assert.equal(okSections.ok, true);
+    assert.equal(okSections.file, 'src/pages/about/index.astro');
+    const okAdd = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/about/',
+      mode: 'add',
+    });
+    assert.equal(okAdd.ok, true);
+    assert.equal(okAdd.page, 'src/pages/about/index.astro');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#148 frontmatterOpening preserves BOM, leading blank lines, and trailing spaces on ---', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-148-bom-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+    const page = path.join(dir, 'src/pages/index.astro');
+    fs.writeFileSync(
+      page,
+      '\uFEFF\n  \n---   \nconst title = "Hi";\n---\n<main><section><h1>{title}</h1></section></main>\n',
+    );
+    const bomAdd = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'add',
+    });
+    assert.equal(bomAdd.ok, true);
+    assert.match(
+      fs.readFileSync(page, 'utf8'),
+      /^\uFEFF\n  \n---   \nimport /,
+      'frontmatterOpening preserves BOM, leading blank lines, and trailing spaces on ---',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 
 test('cancelling a quality build waits for a resistant build descendant', async () => {

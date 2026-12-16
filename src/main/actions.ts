@@ -4,7 +4,10 @@ import {
   ensureTokensImport,
   findLibraryReplacement,
   inlineLibraryPiece,
+  resolvePageFile,
+  resolvePageFileResult,
 } from './library';
+export { resolvePageFile };
 import { toolsFor } from './mcp';
 import {
   cloneResponsiveIdsInMarkup,
@@ -286,16 +289,9 @@ export function listPages(root: string): Array<{ page: string; file: string }> {
 
 /** A plain outline of a page's headings, for the agent to reason about. */
 export function readPageOutline(root: string, page: string): ActionResult {
-  const relative = page.replace(/^\/+/, '');
-  const candidates = [
-    path.join(root, 'src/pages', `${relative}.astro`),
-    path.join(root, 'src/pages', relative, 'index.astro'),
-    path.join(root, 'src/pages', `${relative.replace(/\/$/, '')}.astro`),
-  ];
-  const file = candidates.find(
-    (candidate) => isInside(root, candidate) && fs.existsSync(candidate),
-  );
-  if (!file) return { ok: false, problem: `No page file for ${page}.` };
+  const resolved = resolvePageFileResult(root, page);
+  if (!resolved.ok) return { ok: false, problem: resolved.problem };
+  const file = resolved.file;
   const text = fs.readFileSync(file, 'utf8');
   const headings = [
     ...text.matchAll(/<(h[1-6])([^>]*)>([\s\S]*?)<\/\1>/gi),
@@ -349,20 +345,6 @@ const CONTAINER_TAGS = new Set([
   'slot',
   'head',
 ]);
-
-export function resolvePageFile(root: string, page: string): string | null {
-  const relative = page.replace(/^\/+/, '');
-  const candidates = [
-    path.join(root, 'src/pages', `${relative}.astro`),
-    path.join(root, 'src/pages', relative, 'index.astro'),
-    path.join(root, 'src/pages', `${relative.replace(/\/$/, '')}.astro`),
-  ];
-  return (
-    candidates.find(
-      (candidate) => isInside(root, candidate) && fs.existsSync(candidate),
-    ) ?? null
-  );
-}
 
 /** Validates and resolves the target path for a newly created page. */
 export function resolveNewPageTarget(
@@ -609,8 +591,9 @@ export function readPageSections(
   root: string,
   page: string,
 ): ActionResult & { sections?: PageSection[] } {
-  const file = resolvePageFile(root, page);
-  if (!file) return { ok: false, problem: `No page file for ${page}.` };
+  const resolved = resolvePageFileResult(root, page);
+  if (!resolved.ok) return { ok: false, problem: resolved.problem };
+  const file = resolved.file;
 
   const text = fs.readFileSync(file, 'utf8');
   const blocks = findSectionBlocks(text).map(
