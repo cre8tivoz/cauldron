@@ -13710,5 +13710,183 @@ test('#165 LibraryPanel captures pageSections hash and passes baseHash on replac
   );
 });
 
+test('#168 addPiece handles JSX apostrophes in expressions, ignores </main>/</body> in expressions, and skips regex literals in stripJsComments', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-168-edge-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src/components'), { recursive: true });
+
+    // 1. Embedded JSX/Astro markup with apostrophe inside {...} before trailing <script>
+    const jsxExprPage = path.join(dir, 'src/pages/jsx-expr.astro');
+    fs.writeFileSync(
+      jsxExprPage,
+      [
+        '---',
+        "import Base from '../layouts/Base.astro';",
+        '---',
+        '<Base>',
+        "  {true && <p>don't</p>}",
+        '  <script>',
+        '    // </Base> inside trailing script must stay masked',
+        '  </script>',
+        '</Base>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, { pieceId: 'glow-action', page: '/jsx-expr/', mode: 'add' })
+        .ok,
+      true,
+    );
+    const jsxExprText = fs.readFileSync(jsxExprPage, 'utf8');
+    assert.match(
+      jsxExprText,
+      /<\/script>\s*<Softlightbutton \/>\s*<\/Base>/,
+      'places component before </Base>, not misled by apostrophe in {true && <p>don\x27t</p>}',
+    );
+
+    // 2. Quoted </main> and </body> inside {...} expressions do not capture placeOnPage
+    const quotedTagsPage = path.join(dir, 'src/pages/quoted-tags.astro');
+    fs.writeFileSync(
+      quotedTagsPage,
+      [
+        '---',
+        "import Base from '../layouts/Base.astro';",
+        '---',
+        '<Base>',
+        "  <p>{'</main>'}</p>",
+        "  <p>{'</body>'}</p>",
+        '</Base>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/quoted-tags/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const quotedTagsText = fs.readFileSync(quotedTagsPage, 'utf8');
+    assert.match(
+      quotedTagsText,
+      /<p>\{'<\/body>'\}<\/p>\s*<Softlightbutton \/>\s*<\/Base>/,
+      'places component before </Base> rather than inside {\x27</main>\x27} or {\x27</body>\x27}',
+    );
+
+    // 3. Statement-position regex after `if (...)` inside expression does not hide </main>
+    const condRegexPage = path.join(dir, 'src/pages/cond-regex.astro');
+    fs.writeFileSync(
+      condRegexPage,
+      [
+        '<main>',
+        "  {(() => { if (true) /'/.test('x'); return null; })()}",
+        '</main>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/cond-regex/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const condRegexText = fs.readFileSync(condRegexPage, 'utf8');
+    assert.match(
+      condRegexText,
+      /<Softlightbutton \/>\s*<\/main>/,
+      'places component inside <main> even when expression has statement-position regex with apostrophe',
+    );
+
+    // 4. Separate regex fixtures (no trailing comment to mask a broken scanner)
+    const regexCases = [
+      {
+        slug: 'regex-slash-star',
+        lines: ['const reSlashStar = /[/*]/;', 'const Component = OldHero;'],
+        label: 'keeps import after /[/*]/ without trailing */',
+      },
+      {
+        slug: 'regex-double-slash',
+        lines: ['const reDoubleSlash = /\\/\\//; const Component = OldHero;'],
+        label: 'keeps import on same line after /\\/\\//',
+      },
+      {
+        slug: 'postfix-non-null-div',
+        lines: [
+          'const n: number | undefined = 6;',
+          "const ratio = n! / 2; /* ' */",
+          "const s = '/*';",
+          'const Component = OldHero;',
+        ],
+        label: 'keeps import when postfix ! / 2 is division, not regex',
+      },
+    ];
+    for (const c of regexCases) {
+      const f = path.join(dir, `src/pages/${c.slug}.astro`);
+      fs.writeFileSync(
+        f,
+        [
+          '---',
+          'import OldHero from "../components/OldHero.astro";',
+          ...c.lines,
+          '---',
+          '<OldHero />',
+          '<Component />',
+          '',
+        ].join('\n'),
+      );
+      assert.equal(
+        addPiece(dir, {
+          pieceId: 'glow-action',
+          page: `/${c.slug}/`,
+          mode: 'replace',
+          replaceSelector: 'OldHero',
+        }).ok,
+        true,
+      );
+      assert.match(
+        fs.readFileSync(f, 'utf8'),
+        /import OldHero from "\.\.\/components\/OldHero\.astro";/,
+        c.label,
+      );
+    }
+
+    // 5. Template interpolation with `return /[//]/` keeps import
+    const interpRegexPage = path.join(dir, 'src/pages/interp-regex.astro');
+    fs.writeFileSync(
+      interpRegexPage,
+      [
+        '---',
+        'import OldHero from "../components/OldHero.astro";',
+        'const label = `${(() => { return /[//]/.test("") ? OldHero.name : ""; })()}`;',
+        '---',
+        '<OldHero />',
+        '<p>{label}</p>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/interp-regex/',
+        mode: 'replace',
+        replaceSelector: 'OldHero',
+      }).ok,
+      true,
+    );
+    assert.match(
+      fs.readFileSync(interpRegexPage, 'utf8'),
+      /import OldHero from "\.\.\/components\/OldHero\.astro";/,
+      'keeps import when return /[//]/ appears inside template interpolation',
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;

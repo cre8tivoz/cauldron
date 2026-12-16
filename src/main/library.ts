@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { findClosingTag, parseTag } from './edit';
+import { findClosingTag, findExpressionBlockEnd, parseTag } from './edit';
 import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
@@ -624,44 +624,15 @@ export function piecePreview(
  * component (`</Base>`, `</Layout>`) used to get the new section after `</html>`,
  * outside the page body; now it becomes the layout's last child.
  */
-function skipJsExpression(text: string, openBrace: number): number {
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = openBrace; i < text.length; i += 1) {
-    const ch = text[i];
-    const nextCh = text[i + 1];
-    if (quote) {
-      if (ch === '\\') i += 1;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '/' && nextCh === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1;
-      continue;
-    }
-    if (ch === '/' && nextCh === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end === -1 ? text.length : end + 1;
-      continue;
-    }
-    if (ch === '{') depth += 1;
-    else if (ch === '}' && --depth === 0) return i + 1;
-  }
-  return text.length;
-}
-
 /**
  * Replaces frontmatter, HTML comments, and raw-text `<script>` / `<style>`
  * blocks with spaces while preserving line breaks and length so regex match
  * indices map 1:1 back to the original source. Skips `{...}` template
- * expressions so quoted tag strings like `{'<script>'}` are never treated as
- * raw-text elements.
+ * expressions (and optionally blanks them when `maskExpressions` is true) so
+ * quoted tag strings like `{'<script>'}` or `{'</main>'}` are never treated as
+ * template markup.
  */
-function maskAstroNonTemplate(text: string): string {
+function maskAstroNonTemplate(text: string, maskExpressions = false): string {
   const chars = text.split('');
   const blank = (start: number, end: number) => {
     for (let i = start; i < end && i < chars.length; i += 1) {
@@ -677,7 +648,14 @@ function maskAstroNonTemplate(text: string): string {
     if (nextTagStart === -1) break;
     const braceStart = text.indexOf('{', index);
     if (braceStart !== -1 && braceStart < nextTagStart) {
-      index = skipJsExpression(text, braceStart);
+      const exprEnd = findExpressionBlockEnd(text, braceStart);
+      if (exprEnd === -1) {
+        // Uncertain expression boundary: never blank to EOF and hide real closing tags.
+        index = braceStart + 1;
+        continue;
+      }
+      if (maskExpressions) blank(braceStart, exprEnd);
+      index = exprEnd;
       continue;
     }
     if (text.startsWith('<!--', nextTagStart)) {
@@ -730,7 +708,7 @@ function insertBeforeClosingTag(
 
 function placeOnPage(text: string, componentName: string): string {
   const tag = `<${componentName} />`;
-  const masked = maskAstroNonTemplate(text);
+  const masked = maskAstroNonTemplate(text, true);
   const inMain = /<\/main>/.exec(masked);
   if (inMain) return insertBeforeClosingTag(text, inMain.index, tag);
   const inBody = /<\/body>/.exec(masked);
@@ -1089,9 +1067,32 @@ function templateStart(text: string): number {
  * literal interpolations (`${Foo.name}`) intact so binding-usage checks never
  * drop an import that is still referenced inside an interpolation.
  */
+const STRIP_REGEX_PREFIX_KEYWORDS = new Set([
+  'return',
+  'case',
+  'throw',
+  'in',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+  'else',
+  'yield',
+  'await',
+]);
+
 function stripJsComments(code: string): string {
   let out = '';
   let quote: string | null = null;
+  let braceDepth = 0;
+  const templateBraceDepths: number[] = [];
+  const parenIsCondition: boolean[] = [];
+  let pendingCondition = false;
+  let canStartRegex = true;
+  let afterDot = false;
+  let word = '';
+  let wordAfterDot = false;
+  let wordCanStartRegex = true;
   for (let i = 0; i < code.length; i += 1) {
     const ch = code[i];
     const nextCh = code[i + 1];
@@ -1099,14 +1100,56 @@ function stripJsComments(code: string): string {
       if (ch === '\\') {
         out += ch + (nextCh ?? '');
         i += 1;
+      } else if (quote === '`' && ch === '$' && nextCh === '{') {
+        templateBraceDepths.push(braceDepth);
+        braceDepth += 1;
+        quote = null;
+        canStartRegex = true;
+        afterDot = false;
+        pendingCondition = false;
+        out += '${';
+        i += 1;
       } else {
-        if (ch === quote) quote = null;
+        if (ch === quote) {
+          quote = null;
+          canStartRegex = false;
+          afterDot = false;
+        }
         out += ch;
       }
       continue;
     }
+    if (/[\p{ID_Continue}$]/u.test(ch)) {
+      if (!word) {
+        wordAfterDot = afterDot;
+        wordCanStartRegex = canStartRegex;
+        afterDot = false;
+      }
+      word += ch;
+      out += ch;
+      continue;
+    }
+    if (word) {
+      if (wordAfterDot) {
+        canStartRegex = false;
+        pendingCondition = false;
+      } else if (word === 'of') {
+        canStartRegex = !wordCanStartRegex;
+        pendingCondition = false;
+      } else {
+        canStartRegex = STRIP_REGEX_PREFIX_KEYWORDS.has(word);
+        pendingCondition =
+          word === 'if' ||
+          word === 'while' ||
+          word === 'for' ||
+          word === 'with';
+      }
+      word = '';
+    }
     if (ch === '"' || ch === "'" || ch === '`') {
       quote = ch;
+      pendingCondition = false;
+      afterDot = false;
       out += ch;
     } else if (ch === '/' && nextCh === '/') {
       while (i < code.length && code[i] !== '\n') i += 1;
@@ -1116,8 +1159,84 @@ function stripJsComments(code: string): string {
       const stop = end === -1 ? code.length : end + 2;
       out += code.slice(i, stop).replace(/[^\n]/g, ' ');
       i = stop - 1;
+    } else if (ch === '/' && canStartRegex) {
+      let j = i + 1;
+      let inClass = false;
+      for (; j < code.length && code[j] !== '\n'; j += 1) {
+        if (code[j] === '\\') j += 1;
+        else if (code[j] === '[') inClass = true;
+        else if (code[j] === ']' && inClass) inClass = false;
+        else if (code[j] === '/' && !inClass) break;
+      }
+      const stop = Math.min(j + 1, code.length);
+      out += code.slice(i, stop);
+      i = stop - 1;
+      canStartRegex = false;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (
+      (ch === '+' && nextCh === '+') ||
+      (ch === '-' && nextCh === '-')
+    ) {
+      out += ch + nextCh;
+      i += 1;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '.' && nextCh === '.' && code[i + 2] === '.') {
+      out += '...';
+      i += 2;
+      canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '.') {
+      out += ch;
+      canStartRegex = false;
+      afterDot = true;
+      pendingCondition = false;
+    } else if (ch === '!') {
+      out += ch;
+      if (nextCh === '=') canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '(') {
+      out += ch;
+      parenIsCondition.push(pendingCondition);
+      pendingCondition = false;
+      canStartRegex = true;
+      afterDot = false;
+    } else if (ch === ')') {
+      out += ch;
+      pendingCondition = false;
+      canStartRegex = parenIsCondition.pop() ?? false;
+      afterDot = false;
+    } else if (ch === '{') {
+      out += ch;
+      braceDepth += 1;
+      canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '}') {
+      out += ch;
+      braceDepth -= 1;
+      pendingCondition = false;
+      afterDot = false;
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === braceDepth
+      ) {
+        templateBraceDepths.pop();
+        quote = '`';
+        canStartRegex = false;
+      } else {
+        canStartRegex = false;
+      }
     } else {
       out += ch;
+      if (!/\s/.test(ch)) {
+        canStartRegex = ch !== ']';
+        afterDot = false;
+        pendingCondition = false;
+      }
     }
   }
   return out;

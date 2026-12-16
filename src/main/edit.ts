@@ -317,7 +317,7 @@ function findClosingFragment(
   return -1;
 }
 
-function findExpressionBlockEnd(
+export function findExpressionBlockEnd(
   text: string,
   start: number,
   scanDepth = 0,
@@ -326,6 +326,8 @@ function findExpressionBlockEnd(
   let depth = 0;
   let quote: string | null = null;
   const templateBraceDepths: number[] = [];
+  const parenIsCondition: boolean[] = [];
+  let pendingCondition = false;
   let canStartRegex = true;
   let afterDot = false;
   let word = '';
@@ -367,12 +369,19 @@ function findExpressionBlockEnd(
     if (word) {
       if (wordAfterDot) {
         canStartRegex = false;
+        pendingCondition = false;
       } else if (word === 'of') {
         // `of` only precedes a regex/iterable in `for (x of ...)` after a
         // binding/expression, never at expression start like `of / 2`.
         canStartRegex = !wordCanStartRegex;
+        pendingCondition = false;
       } else {
         canStartRegex = REGEX_PREFIX_KEYWORDS.has(word);
+        pendingCondition =
+          word === 'if' ||
+          word === 'while' ||
+          word === 'for' ||
+          word === 'with';
       }
       word = '';
     }
@@ -498,9 +507,20 @@ function findExpressionBlockEnd(
     } else if (ch === '!') {
       // Preserve operand context for TS postfix non-null (`value! / 2`).
       if (text[i + 1] === '=') canStartRegex = true;
+      pendingCondition = false;
+      afterDot = false;
+    } else if (ch === '(') {
+      parenIsCondition.push(pendingCondition);
+      pendingCondition = false;
+      canStartRegex = true;
+      afterDot = false;
+    } else if (ch === ')') {
+      pendingCondition = false;
+      canStartRegex = parenIsCondition.pop() ?? false;
       afterDot = false;
     } else if (!/\s/.test(ch)) {
-      canStartRegex = ch !== ')' && ch !== ']';
+      pendingCondition = false;
+      canStartRegex = ch !== ']';
       afterDot = false;
     }
   }
