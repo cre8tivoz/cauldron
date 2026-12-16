@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findClosingTag, parseTag } from './edit';
-import { createFileAtomic, isInside, writeFileAtomic } from './files';
+import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
 import { sharedParts } from './library-primitives';
@@ -1243,6 +1243,7 @@ export function addPiece(
     page: string;
     mode: 'add' | 'replace';
     replaceSelector?: string;
+    baseHash?: string;
   },
 ): AddResult {
   const piece_ = [...LIBRARY, ...EXTENDED_LIBRARY].find(
@@ -1266,6 +1267,16 @@ export function addPiece(
     return { ok: false, problem: 'Choose the component tag to replace first.' };
   }
   const original = fs.readFileSync(pageFile, 'utf8');
+  if (
+    options.baseHash !== undefined &&
+    (!options.baseHash || hashOf(original) !== options.baseHash)
+  ) {
+    return {
+      ok: false,
+      problem:
+        'That page changed since the replacement section was selected. Refresh and try again.',
+    };
+  }
   let next = original;
   let componentImport = path
     .relative(path.dirname(pageFile), componentFile)

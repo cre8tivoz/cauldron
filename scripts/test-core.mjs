@@ -13602,5 +13602,113 @@ test('#145 index.css keeps :root at default rem size and preview/preload.ts repo
   );
 });
 
+test('#165 addPiece rejects stale or empty baseHash on replace without touching files, and succeeds with matching hash', async () => {
+  const { addPiece } = await import('../src/main/library.ts');
+  const { hashOf } = await import('../src/main/files.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-165-hash-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src/components'), { recursive: true });
+    const pageFile = path.join(dir, 'src/pages/index.astro');
+    const initial = [
+      '---',
+      "import Card from '../components/Card.astro';",
+      '---',
+      '<main>',
+      '  <Card />',
+      '</main>',
+      '',
+    ].join('\n');
+    fs.writeFileSync(pageFile, initial);
+    const staleHash = hashOf(initial);
+
+    // Concurrent external edit shifts the first <Card />
+    const shifted = [
+      '---',
+      "import Card from '../components/Card.astro';",
+      '---',
+      '<main>',
+      '  <Card title="New" />',
+      '  <Card />',
+      '</main>',
+      '',
+    ].join('\n');
+    fs.writeFileSync(pageFile, shifted);
+
+    const staleRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'replace',
+      replaceSelector: 'Card',
+      baseHash: staleHash,
+    });
+    assert.equal(staleRes.ok, false, 'stale baseHash must be rejected');
+    assert.match(staleRes.problem ?? '', /changed/i);
+    assert.equal(fs.readFileSync(pageFile, 'utf8'), shifted);
+    assert.equal(
+      fs.existsSync(path.join(dir, 'src/components/Softlightbutton.astro')),
+      false,
+      'stale replace must not create component file',
+    );
+
+    const emptyRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'replace',
+      replaceSelector: 'Card',
+      baseHash: '',
+    });
+    assert.equal(emptyRes.ok, false, 'empty baseHash must be rejected');
+    assert.equal(fs.readFileSync(pageFile, 'utf8'), shifted);
+
+    const freshRes = addPiece(dir, {
+      pieceId: 'glow-action',
+      page: '/',
+      mode: 'replace',
+      replaceSelector: 'Card',
+      baseHash: hashOf(shifted),
+    });
+    assert.equal(freshRes.ok, true, 'fresh baseHash must succeed');
+    assert.equal(
+      fs.existsSync(path.join(dir, 'src/components/Softlightbutton.astro')),
+      true,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#165 LibraryPanel captures pageSections hash and passes baseHash on replace', () => {
+  const panelSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
+    'utf8',
+  );
+  assert.match(
+    panelSrc,
+    /pageSections\(page\)[\s\S]*?result\.hash/,
+    'LibraryPanel stores hash from pageSections',
+  );
+  assert.match(
+    panelSrc,
+    /window\.cauldron\.addPiece\(\{[\s\S]*?baseHash:\s*mode === 'replace'/,
+    'LibraryPanel passes baseHash on replace mode',
+  );
+  assert.match(
+    panelSrc,
+    /if \(!result\.ok\)\s*\{[\s\S]*?if \(mode === 'replace'\)\s*\{[\s\S]*?refreshCatalogue/,
+    'LibraryPanel refreshes section catalogue when replace fails',
+  );
+
+  const mainSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/main/index.ts'),
+    'utf8',
+  );
+  assert.match(
+    mainSrc,
+    /handle\(\s*'cauldron:add-piece'[\s\S]*?payload\.mode === 'replace' && !payload\.baseHash/,
+    'cauldron:add-piece IPC requires baseHash for replace',
+  );
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;
