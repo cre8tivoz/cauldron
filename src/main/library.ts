@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { findClosingTag, parseTag } from './edit';
+import { findClosingTag, parseTag, skipExpressionBlock } from './edit';
 import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
@@ -624,44 +624,15 @@ export function piecePreview(
  * component (`</Base>`, `</Layout>`) used to get the new section after `</html>`,
  * outside the page body; now it becomes the layout's last child.
  */
-function skipJsExpression(text: string, openBrace: number): number {
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = openBrace; i < text.length; i += 1) {
-    const ch = text[i];
-    const nextCh = text[i + 1];
-    if (quote) {
-      if (ch === '\\') i += 1;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '/' && nextCh === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1;
-      continue;
-    }
-    if (ch === '/' && nextCh === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end === -1 ? text.length : end + 1;
-      continue;
-    }
-    if (ch === '{') depth += 1;
-    else if (ch === '}' && --depth === 0) return i + 1;
-  }
-  return text.length;
-}
-
 /**
  * Replaces frontmatter, HTML comments, and raw-text `<script>` / `<style>`
  * blocks with spaces while preserving line breaks and length so regex match
  * indices map 1:1 back to the original source. Skips `{...}` template
- * expressions so quoted tag strings like `{'<script>'}` are never treated as
- * raw-text elements.
+ * expressions (and optionally blanks them when `maskExpressions` is true) so
+ * quoted tag strings like `{'<script>'}` or `{'</main>'}` are never treated as
+ * template markup.
  */
-function maskAstroNonTemplate(text: string): string {
+function maskAstroNonTemplate(text: string, maskExpressions = false): string {
   const chars = text.split('');
   const blank = (start: number, end: number) => {
     for (let i = start; i < end && i < chars.length; i += 1) {
@@ -677,7 +648,9 @@ function maskAstroNonTemplate(text: string): string {
     if (nextTagStart === -1) break;
     const braceStart = text.indexOf('{', index);
     if (braceStart !== -1 && braceStart < nextTagStart) {
-      index = skipJsExpression(text, braceStart);
+      const exprEnd = skipExpressionBlock(text, braceStart);
+      if (maskExpressions) blank(braceStart, exprEnd);
+      index = exprEnd;
       continue;
     }
     if (text.startsWith('<!--', nextTagStart)) {
@@ -730,7 +703,7 @@ function insertBeforeClosingTag(
 
 function placeOnPage(text: string, componentName: string): string {
   const tag = `<${componentName} />`;
-  const masked = maskAstroNonTemplate(text);
+  const masked = maskAstroNonTemplate(text, true);
   const inMain = /<\/main>/.exec(masked);
   if (inMain) return insertBeforeClosingTag(text, inMain.index, tag);
   const inBody = /<\/body>/.exec(masked);
@@ -1092,6 +1065,13 @@ function templateStart(text: string): number {
 function stripJsComments(code: string): string {
   let out = '';
   let quote: string | null = null;
+  let braceDepth = 0;
+  const templateBraceDepths: number[] = [];
+  let last = '';
+  let beforeLast = '';
+  const regexCanStart = () =>
+    !((last === '+' || last === '-') && beforeLast === last) &&
+    (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last));
   for (let i = 0; i < code.length; i += 1) {
     const ch = code[i];
     const nextCh = code[i + 1];
@@ -1099,8 +1079,20 @@ function stripJsComments(code: string): string {
       if (ch === '\\') {
         out += ch + (nextCh ?? '');
         i += 1;
+      } else if (quote === '`' && ch === '$' && nextCh === '{') {
+        templateBraceDepths.push(braceDepth);
+        braceDepth += 1;
+        quote = null;
+        beforeLast = last;
+        last = '{';
+        out += '${';
+        i += 1;
       } else {
-        if (ch === quote) quote = null;
+        if (ch === quote) {
+          quote = null;
+          beforeLast = last;
+          last = ch;
+        }
         out += ch;
       }
       continue;
@@ -1108,6 +1100,25 @@ function stripJsComments(code: string): string {
     if (ch === '"' || ch === "'" || ch === '`') {
       quote = ch;
       out += ch;
+    } else if (
+      ch === '/' &&
+      nextCh !== '/' &&
+      nextCh !== '*' &&
+      regexCanStart()
+    ) {
+      let j = i + 1;
+      let inClass = false;
+      for (; j < code.length && code[j] !== '\n'; j += 1) {
+        if (code[j] === '\\') j += 1;
+        else if (code[j] === '[') inClass = true;
+        else if (code[j] === ']' && inClass) inClass = false;
+        else if (code[j] === '/' && !inClass) break;
+      }
+      const stop = Math.min(j + 1, code.length);
+      out += code.slice(i, stop);
+      i = stop - 1;
+      beforeLast = last;
+      last = '/';
     } else if (ch === '/' && nextCh === '/') {
       while (i < code.length && code[i] !== '\n') i += 1;
       if (i < code.length) out += '\n';
@@ -1117,7 +1128,25 @@ function stripJsComments(code: string): string {
       out += code.slice(i, stop).replace(/[^\n]/g, ' ');
       i = stop - 1;
     } else {
+      if (ch === '{') {
+        braceDepth += 1;
+      } else if (ch === '}') {
+        braceDepth -= 1;
+        if (
+          templateBraceDepths.length > 0 &&
+          templateBraceDepths[templateBraceDepths.length - 1] === braceDepth
+        ) {
+          templateBraceDepths.pop();
+          quote = '`';
+          out += ch;
+          continue;
+        }
+      }
       out += ch;
+      if (!/\s/.test(ch)) {
+        beforeLast = last;
+        last = ch;
+      }
     }
   }
   return out;
