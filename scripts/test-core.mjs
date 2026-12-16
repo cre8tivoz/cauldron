@@ -13776,20 +13776,95 @@ test('#168 addPiece handles JSX apostrophes in expressions, ignores </main>/</bo
       'places component before </Base> rather than inside {\x27</main>\x27} or {\x27</body>\x27}',
     );
 
-    // 3. Regex literals with /* or // in frontmatter do not swallow subsequent live bindings
-    const regexPage = path.join(dir, 'src/pages/regex-fm.astro');
+    // 3. Statement-position regex after `if (...)` inside expression does not hide </main>
+    const condRegexPage = path.join(dir, 'src/pages/cond-regex.astro');
     fs.writeFileSync(
-      regexPage,
+      condRegexPage,
+      [
+        '<main>',
+        "  {(() => { if (true) /'/.test('x'); return null; })()}",
+        '</main>',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      addPiece(dir, {
+        pieceId: 'glow-action',
+        page: '/cond-regex/',
+        mode: 'add',
+      }).ok,
+      true,
+    );
+    const condRegexText = fs.readFileSync(condRegexPage, 'utf8');
+    assert.match(
+      condRegexText,
+      /<Softlightbutton \/>\s*<\/main>/,
+      'places component inside <main> even when expression has statement-position regex with apostrophe',
+    );
+
+    // 4. Separate regex fixtures (no trailing comment to mask a broken scanner)
+    const regexCases = [
+      {
+        slug: 'regex-slash-star',
+        lines: ['const reSlashStar = /[/*]/;', 'const Component = OldHero;'],
+        label: 'keeps import after /[/*]/ without trailing */',
+      },
+      {
+        slug: 'regex-double-slash',
+        lines: ['const reDoubleSlash = /\\/\\//; const Component = OldHero;'],
+        label: 'keeps import on same line after /\\/\\//',
+      },
+      {
+        slug: 'postfix-non-null-div',
+        lines: [
+          'const n: number | undefined = 6;',
+          "const ratio = n! / 2; /* ' */",
+          "const s = '/*';",
+          'const Component = OldHero;',
+        ],
+        label: 'keeps import when postfix ! / 2 is division, not regex',
+      },
+    ];
+    for (const c of regexCases) {
+      const f = path.join(dir, `src/pages/${c.slug}.astro`);
+      fs.writeFileSync(
+        f,
+        [
+          '---',
+          'import OldHero from "../components/OldHero.astro";',
+          ...c.lines,
+          '---',
+          '<OldHero />',
+          '<Component />',
+          '',
+        ].join('\n'),
+      );
+      assert.equal(
+        addPiece(dir, {
+          pieceId: 'glow-action',
+          page: `/${c.slug}/`,
+          mode: 'replace',
+          replaceSelector: 'OldHero',
+        }).ok,
+        true,
+      );
+      assert.match(
+        fs.readFileSync(f, 'utf8'),
+        /import OldHero from "\.\.\/components\/OldHero\.astro";/,
+        c.label,
+      );
+    }
+
+    // 5. Template interpolation with `return /[//]/` keeps import
+    const interpRegexPage = path.join(dir, 'src/pages/interp-regex.astro');
+    fs.writeFileSync(
+      interpRegexPage,
       [
         '---',
         'import OldHero from "../components/OldHero.astro";',
-        'const reSlashStar = /[/*]/;',
-        'const reEscaped = /\\//;',
-        'const Component = OldHero;',
-        'const label = `${/* comment */ OldHero.name}`;',
+        'const label = `${(() => { return /[//]/.test("") ? OldHero.name : ""; })()}`;',
         '---',
         '<OldHero />',
-        '<Component />',
         '<p>{label}</p>',
         '',
       ].join('\n'),
@@ -13797,17 +13872,16 @@ test('#168 addPiece handles JSX apostrophes in expressions, ignores </main>/</bo
     assert.equal(
       addPiece(dir, {
         pieceId: 'glow-action',
-        page: '/regex-fm/',
+        page: '/interp-regex/',
         mode: 'replace',
         replaceSelector: 'OldHero',
       }).ok,
       true,
     );
-    const regexText = fs.readFileSync(regexPage, 'utf8');
     assert.match(
-      regexText,
+      fs.readFileSync(interpRegexPage, 'utf8'),
       /import OldHero from "\.\.\/components\/OldHero\.astro";/,
-      'keeps import referenced after regex literals containing /* and //',
+      'keeps import when return /[//]/ appears inside template interpolation',
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { findClosingTag, parseTag, skipExpressionBlock } from './edit';
+import { findClosingTag, findExpressionBlockEnd, parseTag } from './edit';
 import { createFileAtomic, hashOf, isInside, writeFileAtomic } from './files';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { DIRECTIONS, tokensCss, type DesignDirection } from './directions';
@@ -648,7 +648,12 @@ function maskAstroNonTemplate(text: string, maskExpressions = false): string {
     if (nextTagStart === -1) break;
     const braceStart = text.indexOf('{', index);
     if (braceStart !== -1 && braceStart < nextTagStart) {
-      const exprEnd = skipExpressionBlock(text, braceStart);
+      const exprEnd = findExpressionBlockEnd(text, braceStart);
+      if (exprEnd === -1) {
+        // Uncertain expression boundary: never blank to EOF and hide real closing tags.
+        index = braceStart + 1;
+        continue;
+      }
       if (maskExpressions) blank(braceStart, exprEnd);
       index = exprEnd;
       continue;
@@ -1062,16 +1067,32 @@ function templateStart(text: string): number {
  * literal interpolations (`${Foo.name}`) intact so binding-usage checks never
  * drop an import that is still referenced inside an interpolation.
  */
+const STRIP_REGEX_PREFIX_KEYWORDS = new Set([
+  'return',
+  'case',
+  'throw',
+  'in',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+  'else',
+  'yield',
+  'await',
+]);
+
 function stripJsComments(code: string): string {
   let out = '';
   let quote: string | null = null;
   let braceDepth = 0;
   const templateBraceDepths: number[] = [];
-  let last = '';
-  let beforeLast = '';
-  const regexCanStart = () =>
-    !((last === '+' || last === '-') && beforeLast === last) &&
-    (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last));
+  const parenIsCondition: boolean[] = [];
+  let pendingCondition = false;
+  let canStartRegex = true;
+  let afterDot = false;
+  let word = '';
+  let wordAfterDot = false;
+  let wordCanStartRegex = true;
   for (let i = 0; i < code.length; i += 1) {
     const ch = code[i];
     const nextCh = code[i + 1];
@@ -1083,29 +1104,62 @@ function stripJsComments(code: string): string {
         templateBraceDepths.push(braceDepth);
         braceDepth += 1;
         quote = null;
-        beforeLast = last;
-        last = '{';
+        canStartRegex = true;
+        afterDot = false;
+        pendingCondition = false;
         out += '${';
         i += 1;
       } else {
         if (ch === quote) {
           quote = null;
-          beforeLast = last;
-          last = ch;
+          canStartRegex = false;
+          afterDot = false;
         }
         out += ch;
       }
       continue;
     }
+    if (/[\p{ID_Continue}$]/u.test(ch)) {
+      if (!word) {
+        wordAfterDot = afterDot;
+        wordCanStartRegex = canStartRegex;
+        afterDot = false;
+      }
+      word += ch;
+      out += ch;
+      continue;
+    }
+    if (word) {
+      if (wordAfterDot) {
+        canStartRegex = false;
+        pendingCondition = false;
+      } else if (word === 'of') {
+        canStartRegex = !wordCanStartRegex;
+        pendingCondition = false;
+      } else {
+        canStartRegex = STRIP_REGEX_PREFIX_KEYWORDS.has(word);
+        pendingCondition =
+          word === 'if' ||
+          word === 'while' ||
+          word === 'for' ||
+          word === 'with';
+      }
+      word = '';
+    }
     if (ch === '"' || ch === "'" || ch === '`') {
       quote = ch;
+      pendingCondition = false;
+      afterDot = false;
       out += ch;
-    } else if (
-      ch === '/' &&
-      nextCh !== '/' &&
-      nextCh !== '*' &&
-      regexCanStart()
-    ) {
+    } else if (ch === '/' && nextCh === '/') {
+      while (i < code.length && code[i] !== '\n') i += 1;
+      if (i < code.length) out += '\n';
+    } else if (ch === '/' && nextCh === '*') {
+      const end = code.indexOf('*/', i + 2);
+      const stop = end === -1 ? code.length : end + 2;
+      out += code.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else if (ch === '/' && canStartRegex) {
       let j = i + 1;
       let inClass = false;
       for (; j < code.length && code[j] !== '\n'; j += 1) {
@@ -1117,35 +1171,71 @@ function stripJsComments(code: string): string {
       const stop = Math.min(j + 1, code.length);
       out += code.slice(i, stop);
       i = stop - 1;
-      beforeLast = last;
-      last = '/';
-    } else if (ch === '/' && nextCh === '/') {
-      while (i < code.length && code[i] !== '\n') i += 1;
-      if (i < code.length) out += '\n';
-    } else if (ch === '/' && nextCh === '*') {
-      const end = code.indexOf('*/', i + 2);
-      const stop = end === -1 ? code.length : end + 2;
-      out += code.slice(i, stop).replace(/[^\n]/g, ' ');
-      i = stop - 1;
-    } else {
-      if (ch === '{') {
-        braceDepth += 1;
-      } else if (ch === '}') {
-        braceDepth -= 1;
-        if (
-          templateBraceDepths.length > 0 &&
-          templateBraceDepths[templateBraceDepths.length - 1] === braceDepth
-        ) {
-          templateBraceDepths.pop();
-          quote = '`';
-          out += ch;
-          continue;
-        }
+      canStartRegex = false;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (
+      (ch === '+' && nextCh === '+') ||
+      (ch === '-' && nextCh === '-')
+    ) {
+      out += ch + nextCh;
+      i += 1;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '.' && nextCh === '.' && code[i + 2] === '.') {
+      out += '...';
+      i += 2;
+      canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '.') {
+      out += ch;
+      canStartRegex = false;
+      afterDot = true;
+      pendingCondition = false;
+    } else if (ch === '!') {
+      out += ch;
+      if (nextCh === '=') canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '(') {
+      out += ch;
+      parenIsCondition.push(pendingCondition);
+      pendingCondition = false;
+      canStartRegex = true;
+      afterDot = false;
+    } else if (ch === ')') {
+      out += ch;
+      pendingCondition = false;
+      canStartRegex = parenIsCondition.pop() ?? false;
+      afterDot = false;
+    } else if (ch === '{') {
+      out += ch;
+      braceDepth += 1;
+      canStartRegex = true;
+      afterDot = false;
+      pendingCondition = false;
+    } else if (ch === '}') {
+      out += ch;
+      braceDepth -= 1;
+      pendingCondition = false;
+      afterDot = false;
+      if (
+        templateBraceDepths.length > 0 &&
+        templateBraceDepths[templateBraceDepths.length - 1] === braceDepth
+      ) {
+        templateBraceDepths.pop();
+        quote = '`';
+        canStartRegex = false;
+      } else {
+        canStartRegex = false;
       }
+    } else {
       out += ch;
       if (!/\s/.test(ch)) {
-        beforeLast = last;
-        last = ch;
+        canStartRegex = ch !== ']';
+        afterDot = false;
+        pendingCondition = false;
       }
     }
   }
