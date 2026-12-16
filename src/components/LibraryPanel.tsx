@@ -203,12 +203,13 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         target.root === root &&
         target.page === page &&
         hash &&
+        hash === target.baseHash &&
         targets.some(
           (section) =>
             String(section.index) === target.index &&
             section.tag === target.tag,
         )
-          ? { ...target, baseHash: hash }
+          ? target
           : null,
       );
     };

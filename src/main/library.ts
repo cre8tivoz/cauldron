@@ -830,7 +830,7 @@ function liveCode(code: string): string {
   return out;
 }
 
-const frontmatterOpening = /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n/;
+const frontmatterOpening = /^\uFEFF?(?:[ \t]*\r?\n)*---[ \t]*\r?\n/;
 
 export function importBindings(text: string): ImportBinding[] {
   const opening = frontmatterOpening.exec(text);
@@ -1373,9 +1373,9 @@ export function addPiece(
   if (!piece_.codeAllowed)
     return { ok: false, problem: 'That piece is a link only, not code.' };
 
-  const pageFile = resolvePage(root, options.page);
-  if (!pageFile)
-    return { ok: false, problem: `No page file for ${options.page}.` };
+  const resolvedPage = resolvePageFileResult(root, options.page);
+  if (!resolvedPage.ok) return { ok: false, problem: resolvedPage.problem };
+  const pageFile = resolvedPage.file;
 
   const baseName = piece_.name.replace(/[^A-Za-z]/g, '') || 'Section';
   const target = resolveComponentTarget(root, baseName, piece_);
@@ -1499,15 +1499,45 @@ export function addPiece(
   };
 }
 
-function resolvePage(root: string, page: string): string | null {
+export function resolvePageFileResult(
+  root: string,
+  page: string,
+):
+  | { ok: true; file: string }
+  | { ok: false; problem: string; ambiguous?: boolean } {
   const clean = page.replace(/^\/+|\/+$/g, '');
-  const candidates = [
-    path.join(root, 'src/pages', `${clean}.astro`),
-    path.join(root, 'src/pages', clean, 'index.astro'),
-  ];
-  return (
-    candidates.find(
-      (candidate) => isInside(root, candidate) && fs.existsSync(candidate),
-    ) ?? null
-  );
+  const candidates =
+    clean === ''
+      ? [path.join(root, 'src/pages', 'index.astro')]
+      : [
+          path.join(root, 'src/pages', `${clean}.astro`),
+          path.join(root, 'src/pages', clean, 'index.astro'),
+        ];
+  const seen = new Set<string>();
+  const matches: string[] = [];
+  for (const candidate of candidates) {
+    const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    if (isInside(root, candidate) && fs.existsSync(candidate)) {
+      matches.push(candidate);
+    }
+  }
+  if (matches.length === 0) {
+    return { ok: false, problem: `No page file for ${page}.` };
+  }
+  if (matches.length > 1) {
+    const list = matches.map((m) => path.relative(root, m)).join(' and ');
+    return {
+      ok: false,
+      problem: `Multiple page files match ${page} (${list}). Keep only one.`,
+      ambiguous: true,
+    };
+  }
+  return { ok: true, file: matches[0] };
+}
+
+export function resolvePageFile(root: string, page: string): string | null {
+  const result = resolvePageFileResult(root, page);
+  return result.ok ? result.file : null;
 }

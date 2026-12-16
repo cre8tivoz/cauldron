@@ -2709,12 +2709,12 @@ function registerIpc(): void {
         `Add ${payload.pieceId}`,
       );
       const result = addPiece(site.root, payload);
-      const finished = state.runs.finish(site.root, run.id);
-      if (finished) state.runs.setHighlighted(run.id, []);
       if (!result.ok) {
         state.runs.fail(run.id, result.problem);
         return result;
       }
+      const finished = state.runs.finish(site.root, run.id);
+      if (finished) state.runs.setHighlighted(run.id, []);
       state.preview.reload();
       status(
         result.reusedExisting
