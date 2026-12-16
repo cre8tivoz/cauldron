@@ -52,22 +52,26 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     root: string;
     page: string;
     revision: number;
+    hash?: string;
     sections: CauldronPageSection[];
   } | null>(null);
   const root = site?.root;
-  const sections =
+  const activeCatalogue =
     catalogue &&
     catalogue.root === root &&
     catalogue.page === page &&
     catalogue.revision === catalogueRevision
-      ? catalogue.sections
-      : [];
+      ? catalogue
+      : null;
+  const sections = activeCatalogue?.sections ?? [];
+  const catalogueHash = activeCatalogue?.hash;
   const NO_REPLACE_TARGET = '__none__';
   const [replaceTarget, setReplaceTarget] = useState<{
     root: string;
     page: string;
     index: string;
     tag: string;
+    baseHash: string;
   } | null>(null);
   const activeReplaceTarget =
     replaceTarget && replaceTarget.root === root && replaceTarget.page === page
@@ -184,32 +188,36 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   useEffect(() => {
     if (!root || !page) return;
     let cancelled = false;
-    const update = (sections: CauldronPageSection[]) => {
+    const update = (sections: CauldronPageSection[], hash?: string) => {
       if (cancelled) return;
       const targets = sections.filter((section) => section.libraryReplaceable);
       setCatalogue({
         root,
         page,
         revision: catalogueRevision,
+        hash,
         sections: targets,
       });
       setReplaceTarget((target) =>
         target &&
         target.root === root &&
         target.page === page &&
+        hash &&
         targets.some(
           (section) =>
             String(section.index) === target.index &&
             section.tag === target.tag,
         )
-          ? target
+          ? { ...target, baseHash: hash }
           : null,
       );
     };
     window.cauldron
       .pageSections(page)
-      .then((result) => update(result.ok ? (result.sections ?? []) : []))
-      .catch(() => update([]));
+      .then((result) =>
+        update(result.ok ? (result.sections ?? []) : [], result.hash),
+      )
+      .catch(() => update([], undefined));
     return () => {
       cancelled = true;
     };
@@ -234,8 +242,16 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         page,
         mode,
         replaceSelector: mode === 'replace' ? replaceSelector : undefined,
+        baseHash:
+          mode === 'replace'
+            ? (activeReplaceTarget?.baseHash ?? '')
+            : undefined,
       });
       if (!result.ok) {
+        if (mode === 'replace') {
+          setReplaceTarget(null);
+          refreshCatalogue((revision) => revision + 1);
+        }
         setMessage(result.problem ?? 'That piece could not be added.');
         return;
       }
@@ -367,7 +383,15 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                 (section) => String(section.index) === value,
               );
               setReplaceTarget(
-                picked ? { root, page, index: value, tag: picked.tag } : null,
+                picked && catalogueHash
+                  ? {
+                      root,
+                      page,
+                      index: value,
+                      tag: picked.tag,
+                      baseHash: catalogueHash,
+                    }
+                  : null,
               );
             }}
             disabled={!sections.length}

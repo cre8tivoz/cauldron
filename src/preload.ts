@@ -282,6 +282,7 @@ const api = {
     page: string;
     mode: 'add' | 'replace';
     replaceSelector?: string;
+    baseHash?: string;
   }) =>
     invoke<{
       ok: boolean;

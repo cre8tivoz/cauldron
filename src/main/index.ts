@@ -2689,10 +2689,18 @@ function registerIpc(): void {
         page: string;
         mode: 'add' | 'replace';
         replaceSelector?: string;
+        baseHash?: string;
       },
     ) => {
       const site = requireSite();
       if ('problem' in site) return site;
+      if (payload.mode === 'replace' && !payload.baseHash) {
+        return {
+          ok: false,
+          problem:
+            'A page baseHash is required before replacing a section. Refresh and try again.',
+        };
+      }
 
       state.beforeLocs = [];
       const run = state.runs.start(
@@ -4051,6 +4059,7 @@ async function runE2eTests(): Promise<boolean> {
         page: string;
         mode: 'add' | 'replace';
         replaceSelector?: string;
+        baseHash?: string;
       }) => {
         if (!state.site) return { ok: false, problem: 'No site.' };
         const run = state.runs.start(

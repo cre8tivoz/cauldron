@@ -21,6 +21,7 @@ type Api = {
     page: string;
     mode: 'add' | 'replace';
     replaceSelector?: string;
+    baseHash?: string;
   }) => {
     ok: boolean;
     problem?: string;
