@@ -1459,6 +1459,136 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 `,
   ),
 
+  cataloguePiece(
+    'editorial-diptych',
+    'Editorial Diptych',
+    'Galleries',
+    'A two-up gallery strip pairing tall and wide prints with captions and series notes.',
+    `<div class="ed-wrap">
+  <div class="ed-header">
+    <span class="c-kicker">Archive selection</span>
+    <h2 class="ed-head">Two studies in form and pigment</h2>
+  </div>
+  <div class="ed-grid">
+    <figure class="ed-frame">
+      <div class="ed-media">
+        <img src="${lookbookImages.pavilion}" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" />
+      </div>
+      <figcaption class="ed-meta">
+        <h3 class="ed-title">Madurai Granite Study</h3>
+        <p class="ed-caption">South India, c. 1868 — silver albumen print from the reference archive.</p>
+        <a class="ed-link" href="/archive/madurai/">View plate</a>
+      </figcaption>
+    </figure>
+    <figure class="ed-frame">
+      <div class="ed-media">
+        <img src="${lookbookImages.clear}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" />
+      </div>
+      <figcaption class="ed-meta">
+        <h3 class="ed-title">South Wind, Clear Sky</h3>
+        <p class="ed-caption">Edo woodblock impression — banded cloud study in mineral pigment.</p>
+        <a class="ed-link" href="/archive/fuji/">View plate</a>
+      </figcaption>
+    </figure>
+  </div>
+</div>`,
+    `.cauldron-editorial-diptych {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-editorial-diptych .ed-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+}
+.cauldron-editorial-diptych .ed-header {
+  margin: 0 0 var(--cauldron-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+}
+.cauldron-editorial-diptych .ed-head {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.6rem, 3.2vw, var(--cauldron-size-7));
+  line-height: 1.12;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-editorial-diptych .ed-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: var(--cauldron-space-5);
+  align-items: start;
+}
+.cauldron-editorial-diptych .ed-frame {
+  margin: 0;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 14px);
+  overflow: hidden;
+}
+.cauldron-editorial-diptych .ed-media {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+.cauldron-editorial-diptych .ed-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+.cauldron-editorial-diptych .ed-frame:hover .ed-media img {
+  transform: scale(1.02);
+}
+.cauldron-editorial-diptych .ed-meta {
+  padding: var(--cauldron-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+}
+.cauldron-editorial-diptych .ed-title {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.25;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-editorial-diptych .ed-caption {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+  line-height: 1.5;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-editorial-diptych .ed-link {
+  align-self: flex-start;
+  margin-top: var(--cauldron-space-1);
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.cauldron-editorial-diptych .ed-link:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@media (max-width: 768px) {
+  .cauldron-editorial-diptych .ed-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-editorial-diptych .ed-media img {
+    transition: none;
+  }
+  .cauldron-editorial-diptych .ed-frame:hover .ed-media img {
+    transform: none;
+  }
+}`,
+  ),
+
   // ── Navigation ────────────────────────────────────────────────────────────
   cataloguePiece(
     'dock-nav',
@@ -1861,6 +1991,77 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 @media (prefers-reduced-motion: reduce) {
   .cauldron-glow-cta .gc-btn {
     animation: none;
+  }
+}`,
+  ),
+
+  cataloguePiece(
+    'split-cta-button',
+    'Split Action Bar',
+    'Buttons',
+    'A primary action paired with a secondary outlined link and a short reassurance line.',
+    `<div class="sa-wrap">
+  <span class="c-kicker">Direct booking</span>
+  <h2 class="sa-head">Reserve a table for this weekend.</h2>
+  <div class="sa-actions">
+    <a class="c-btn c-btn-primary c-btn-lg sa-primary" href="/book/">Reserve a table<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+    <a class="c-btn c-btn-secondary c-btn-lg sa-secondary" href="/menu/">Browse the menu</a>
+  </div>
+  <p class="sa-note">Open Wednesday to Sunday. Instant confirmation, no deposit.</p>
+</div>`,
+    `.cauldron-split-cta-button {
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  border-top: 1px solid var(--cauldron-c-line);
+  border-bottom: 1px solid var(--cauldron-c-line);
+}
+.cauldron-split-cta-button .sa-wrap {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cauldron-space-4);
+}
+.cauldron-split-cta-button .sa-head {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 4vw, var(--cauldron-size-7));
+  line-height: 1.1;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-split-cta-button .sa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cauldron-space-3);
+  align-items: center;
+}
+.cauldron-split-cta-button .sa-primary svg {
+  width: 1em;
+  height: 1em;
+  margin-left: 0.4em;
+  transition: transform 0.2s ease;
+}
+.cauldron-split-cta-button .sa-primary:hover svg {
+  transform: translateX(3px);
+}
+.cauldron-split-cta-button .sa-primary:focus-visible,
+.cauldron-split-cta-button .sa-secondary:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-split-cta-button .sa-note {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-split-cta-button .sa-primary svg {
+    transition: none;
+  }
+  .cauldron-split-cta-button .sa-primary:hover svg {
+    transform: none;
   }
 }`,
   ),
