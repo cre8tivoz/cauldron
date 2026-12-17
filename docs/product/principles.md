@@ -8,15 +8,15 @@ If a change cuts against something below, open an issue and argue it. Don't quie
 
 A site made in Cauldron is a folder of Astro files. It builds with `astro build` and exports a plain `dist/` folder. Cauldron is a tool for getting there, not a runtime the site needs afterwards.
 
-The strongest version of this rule is in the component library. `cataloguePiece()` in `src/main/library-pieces.ts` writes out a `.astro` file with its own markup and CSS. The file header says what it is: "Plain Astro, pure HTML/CSS. Edit freely in your site." A piece that genuinely needs interaction — the command palette, for example — gets a small script, and its content is still in the HTML without that script. That follows ADR 0008: React is kept out of generated sites because it would ship JavaScript nobody asked for.
+The strongest version of this rule is in the component library. `cataloguePiece()` in `src/main/library-pieces.ts` writes out a portable `.astro` file with its own markup, scoped CSS, and optional self-contained vanilla `<script>` for interactivity and tactile motion — keeping core content in the HTML without shipping unnecessary framework runtimes into every site.
 
-Design choices live in the site too. `writeDirection()` in `src/main/directions.ts` writes `cauldron/tokens.css`, `cauldron/DESIGN.md` and `cauldron/design.json` inside the site folder. Library pieces are copied into the site, not linked from a shared package (ADR 0007). A person can close Cauldron, open the folder in any editor, and carry on.
+Design choices live in the site too. `writeDirection()` in `src/main/directions.ts` writes `cauldron/tokens.css`, `cauldron/DESIGN.md` and `cauldron/design.json` inside the site folder. Library pieces are copied into the site, not linked from a shared package. A person can close Cauldron, open the folder in any editor, and carry on.
 
 So: no feature that makes a generated site depend on Cauldron at runtime. If an idea needs a wrapper around Astro, it is the wrong idea.
 
-## Taste is measured, not a vibe
+## Taste has guardrails, not handcuffs
 
-Cauldron's taste layer does not say "make it look nice". It measures.
+Cauldron's taste layer checks real usability fundamentals rather than forcing every site or component to look the same.
 
 The thresholds are in `src/main/contrast.ts`: body text needs 4.5:1, large text needs 3:1, button labels need 4.5:1, and a focus indicator needs 3:1 against what sits behind it. `textContrastRequired()` decides "large" at 24px, or 18.66px when bold. `judgeFocus()` reads the ring's actual colour against its surroundings; a ring that exists but can't be seen fails.
 

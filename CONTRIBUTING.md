@@ -93,18 +93,18 @@ The whole job — the piece contract, a worked example, how to prove it, and the
 
 Ground rules for a new piece:
 
-- **Keep it plain Astro.** It must work with JavaScript off unless the interaction _is_ the point — a slider or a menu, for example. Even then, the content should still be there without the script.
+- **Keep it portable Astro.** Markup, scoped CSS, and clean self-contained vanilla `<script>` interactivity (with reduced-motion support and content still present if JavaScript is off) — no framework runtime or Cauldron dependency required.
 - **Text hits 4.5:1 contrast** against the site's own tokens. Don't pick colours out of thin air: use the direction's tokens and check the pair.
 - **No one-sided coloured accent bars.** A thick coloured bar down one edge of a card, callout or nav item is out. Use an even border or a tinted background instead.
 - Use the site's spacing and type scales. Keep hover and focus-visible states visible. Don't nest cards in cards, and don't use emoji in place of icons.
 
 ### Editing a site by hand
 
-Open a site in Cauldron and edit the generated `.astro` files in any editor you like. They're normal files in your own folder, not locked away inside the app. [`docs/adr/0007`](docs/adr/0007-library-components-are-copied-into-the-site.md) explains why library components are copied into the site rather than linked from a shared package: the site stays yours and keeps working without Cauldron.
+Open a site in Cauldron and edit the generated `.astro` files in any editor you like. They're normal files in your own folder, not locked away inside the app. Library components are copied directly into your site rather than linked from a shared package, so the site stays yours and keeps working without Cauldron.
 
-### Words and decisions
+### Words
 
-`GLOSSARY.md` fixes the product words. **Site** versus **Project** is the one that trips people up — the home screen manages Projects, while the workspace edits a Site. `docs/adr/` explains why things are built the way they are; have a read before proposing something that cuts against an existing decision.
+`GLOSSARY.md` fixes the product words. **Site** versus **Project** is the one that trips people up — the home screen manages Projects, while the workspace edits a Site.
 
 Keep docs and UI text in plain Australian English: colour, licence, behaviour, organise. Warm and direct beats corporate fog every time.
 
@@ -129,7 +129,6 @@ Rough map of the repo, so you know where to point your editor:
 - `src/main/` — Electron main process: Astro dev server, preview host, agent actions, taste checks, quality and publishing.
 - `src/components/` — the React editor interface: Agent panel, Inspector, rail screens, canvas, SEO and Quality panels.
 - `scripts/` — unit suites, the packaged-app checks and smoke checks.
-- `docs/adr/` — the architecture decisions, worth reading before a big change.
 
 ### Checks
 
@@ -168,6 +167,6 @@ npm run test:library:ui  # real packaged app over CDP: the component browser
 - The maintainer reviews and merges; CI must be green.
 - By contributing you agree your work is **MIT**, same as the repo — see [`LICENSE`](LICENSE).
 
-For why things are built the way they are, see `docs/adr/`. For product words, see `GLOSSARY.md`. For behaviour, see [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+For product words, see `GLOSSARY.md`. For behaviour, see [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 Happy tinkering.

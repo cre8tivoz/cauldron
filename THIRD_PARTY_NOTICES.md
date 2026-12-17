@@ -1,8 +1,7 @@
 # Third-party notices
 
 Cauldron's code is MIT (see `LICENSE`). This file records every third-party work
-whose code, look or structure has been taken into this repository, as required by
-`docs/adr/0002` and `docs/adr/0003`.
+whose code, look or structure has been taken into this repository.
 
 Where something was only _read_ — studied to understand how a problem is solved —
 it is listed at the bottom as reference and carries no licence obligation. Naming a
@@ -18,8 +17,8 @@ studied project here is not a claim that any of its code is present.
   `src/main/library.ts` (and the pieces built on it), rewritten as plain Astro.
 - https://threeui.com
 
-Everything else in the component library is Cauldron's own work, written from
-scratch against the taste rules in `docs/adr/0005` and `docs/adr/0008`.
+Everything else in the component library is Cauldron's own work, written as
+portable Astro components for Cauldron.
 
 ### Starquix
 

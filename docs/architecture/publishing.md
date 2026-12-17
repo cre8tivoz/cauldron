@@ -4,7 +4,7 @@ Publishing in Cauldron is deliberately quiet.
 
 Nothing is committed or uploaded unless the person asks. Nothing is invented when a host does not answer.
 
-The code is in `src/main/publishing.ts`, `src/main/index.ts`, `src/components/PublishPanel.tsx` and `src/main/quality.ts`. `README.md` describes the same promise to users. There is no ADR dedicated to publishing.
+The code is in `src/main/publishing.ts`, `src/main/index.ts`, `src/components/PublishPanel.tsx` and `src/main/quality.ts`. `README.md` describes the same promise to users.
 
 ## What the app reads from Git
 

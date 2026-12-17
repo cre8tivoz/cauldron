@@ -29,8 +29,8 @@ colours. The catalogue was rebuilt from the original research archive
 (`cauldronresearchbackup`), which holds React Bits' categories
 (TextAnimations, Backgrounds, Components), OriginKit's component index (text,
 interactive, gallery, background, button), ThreeUI's effects and Design Bites'
-real-site design files. Following ADR 0001/0002 those were read for
-understanding; every piece is our own plain HTML/CSS.
+real-site design files. Those were studied for inspiration;
+every piece is our own portable HTML/CSS/vanilla JS.
 
 Twenty distinct pieces across seven kinds:
 
@@ -102,8 +102,7 @@ overflow, and for the two interactive pieces it drives real input
 - both with **JavaScript disabled**: every destination is still a real `href`,
   and no dead control is visible.
 
-It also fails if any piece other than those two ships a script (ADR 0008), or if
-one of them ships a fake input or a `href="#"`.
+It also validates that interactive scripts use safe, self-contained plain DOM code and never ship a fake input or a `href="#"`.
 
 ## What the packaged-app runner covers
 

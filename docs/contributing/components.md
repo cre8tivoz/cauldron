@@ -22,13 +22,13 @@ cataloguePiece(
 
 The function does the fiddly parts for you: it prefixes every class and rule with `.cauldron-<id>` so your piece cannot collide with another, doubles the prefix for specificity, adds the shared typography/motion/box-sizing base and a visible focus ring, and assembles the finished plain-Astro file (`<section>`, scoped `<style>`, optional `<script>`). You write markup and CSS; it writes the catalogue entry.
 
-The result is copied into the person's site as an ordinary `.astro` file. It has no dependency on Cauldron and no build step of its own — that is [ADR 0007](../adr/0007-library-components-are-copied-into-the-site.md).
+The result is copied into the person's site as an ordinary `.astro` file. It has no dependency on Cauldron and no build step of its own.
 
 Put your piece in the block for its category, keeping the existing order, with a short `//` comment only where the CSS does something surprising. Use `<h2>` (or `<h3>` for nested card items) rather than `<h1>` for non-hero pieces so pages keep a single primary heading. If you later change the markup or heading selector shape of an already-shipped inline piece, bump its entry in `STYLE_REVISION` in `src/main/library.ts` so new copies bring their own revisioned stylesheet alongside older copies.
 
-## Shared parts: don't draw your own button
+## Shared parts: helpful defaults, not handcuffs
 
-Every piece gets a small set of shared parts, generated into its own file by `cataloguePiece` (see `src/main/library-primitives.ts`). Use them instead of drawing your own:
+Every piece gets a small set of shared parts, generated into its own file by `cataloguePiece` (see `src/main/library-primitives.ts`). Use them when you want a standard site button or kicker, or build custom expressive controls (glowing CTAs, specular sweeps, glass pills, dock items) when the piece's own visual idea calls for it:
 
 | Class                   | What it is                                                            |
 | ----------------------- | --------------------------------------------------------------------- |
@@ -37,23 +37,23 @@ Every piece gets a small set of shared parts, generated into its own file by `ca
 | `c-btn-lg`              | Add to either for a large call to action.                             |
 | `c-kicker`              | The small uppercase label above a heading.                            |
 
-The button's corners come from `--cauldron-radius-control`, so it is sharp on Silver Screen and a pill on Open House, as each direction's own rules say. Cards, panels and images use `border-radius: var(--cauldron-radius-card, <your px>)` for the same reason. Never give a button its own `border-radius` or `padding`.
+The shared parts inherit `--cauldron-radius-control`, and cards/panels can use `border-radius: var(--cauldron-radius-card, <your px>)` so they adapt smoothly to each site's direction.
 
-To tune a part without redrawing it, set a variable on it: `--btn-fill`, `--btn-text` and `--btn-hover` for the primary button, `--btn-ink` for the secondary one (use the surface colour on a dark field), and `--kicker-ink` for the kicker. Your piece's own class can sit alongside for anything extra, like a sheen or a glow: `<a class="c-btn c-btn-primary c-btn-lg sb-btn">`.
+To tune a shared part without redrawing it, set a variable on it: `--btn-fill`, `--btn-text` and `--btn-hover` for the primary button, `--btn-ink` for the secondary one (use the surface colour on a dark field), and `--kicker-ink` for the kicker.
 
-## The four rules
+## Ground rules
 
-A piece that breaks one of these will be measured and rejected — not because of taste, because the harness fails it.
+Library pieces should feel alive, vivid, tactile, and inspiring — not like flat wireframes. Expressive motion, layered depth, colour-rich treatments, and self-contained interactivity are encouraged. Keep these four fundamentals intact:
 
-**1. Plain Astro, and it works with JavaScript off.** Markup and CSS only, unless interaction _is_ the point (a command palette, a coverflow). Even then, the content must be in the HTML, and anything that needs the script must start hidden rather than flashing wrong. No imports, no frameworks, no `type="module"` CDN scripts.
+**1. Portable Astro, with content present in the HTML.** Use markup, scoped CSS, and clean self-contained vanilla `<script>` wherever interactivity makes the piece shine (cursor spotlights, 3D hover tilt, clickable steppers, interactive nav, carousels). No external imports, no framework runtimes, and no `type="module"` CDN scripts. Content should remain usable if JavaScript is disabled.
 
-**2. Text clears contrast against the site's own tokens.** Body text at 4.5:1, large text (24px, or 700 weight at 18.66px and up) at 3:1, focus indicators at 3:1. Never hard-code a colour: use the direction's tokens (`--cauldron-c-bg`, `--cauldron-c-surface`, `--cauldron-c-ink`, `--cauldron-c-muted`, `--cauldron-c-primary`, `--cauldron-c-primary-text`, `--cauldron-c-accent`) so the piece survives all ten design directions. Where a token may be missing, give a fallback with `var(--token, ...)`.
+**2. Readable text and visible focus.** Body text should hit 4.5:1 (3:1 for large display text, 24px+ or 700 weight at 18.66px+), with clear `:focus-visible` states. Pull base tokens from `--cauldron-*` (`--cauldron-c-bg`, `--cauldron-c-surface`, `--cauldron-c-ink`, `--cauldron-c-muted`, `--cauldron-c-primary`, `--cauldron-c-primary-text`, `--cauldron-c-accent`) with fallbacks so the piece adapts across directions.
 
-**3. No one-sided coloured accent bars.** A solid bar of 2px or more down one edge of a card, callout or row, with no matching edge, is out — it is the single most recognisable sign of a template. Use an even border, a tinted background, or a full-width rule. Hairlines, dashed tear lines and even borders are all fine.
+**3. No one-sided coloured accent bars.** Avoid a solid 2px+ bar down one edge of a card, callout or row — use even borders, glows, gradients, or tinted surfaces instead.
 
-**4. Use the scales, and respect motion preferences.** Spacing and type come from the token scales (`--cauldron-space-*`, `--cauldron-size-*`); display type uses `--cauldron-font-display`. An animation runs as normal, and `@media (prefers-reduced-motion: reduce)` turns it off and leaves the settled state — never the other way round. Any layout with more than one column must collapse at phone width.
+**4. Responsive and motion-aware.** Collapse multi-column layouts cleanly on phones, and honour `@media (prefers-reduced-motion: reduce)` so continuous motion calms down to a clean settled state.
 
-Two more that aren't measured but matter: **no emoji in place of icons**, and **don't nest cards in cards** — pick one surface.
+Also avoid placeholder lorem ipsum and emoji standing in for crisp SVG icons.
 
 ## A worked example
 
@@ -100,21 +100,13 @@ That updates `docs/reference/library-audit/render-audit.json`, which is the reco
 
 ## Licensing and credit
 
-Everything in the catalogue today is Cauldron's own plain HTML/CSS, written from the taste rules. If you take code from somewhere, it must be MIT or equally permissive: read the licence first, never take names, logos or assets, and record it in `THIRD_PARTY_NOTICES.md`. If you're adapting a _look_ you saw somewhere, credit it as a reference in the piece's description rather than pretending it's original. [ADR 0002](../adr/0002-studied-code-is-reference-not-source.md) covers the reasoning.
+Everything in the catalogue today is Cauldron's own HTML/CSS/vanilla JS. If you take code from somewhere, it must be MIT or equally permissive: read the licence first, never take names, logos or assets, and record it in `THIRD_PARTY_NOTICES.md`. If you're adapting a _look_ you saw somewhere, credit it as a reference in the piece's description rather than pretending it's original.
 
-## The rejection list
+## Common pitfalls to avoid
 
-Fastest way to have a piece sent back:
-
-- a script that the content needs to exist at all;
-- hard-coded colours, or a palette baked in instead of the direction's tokens;
-- text that only clears 4.5:1 against the palette you happened to be looking at;
+- scripts or external framework imports that prevent the component from working as a standalone `.astro` file;
+- unreadable contrast against the site's background or missing `:focus-visible` outlines;
 - a 2px+ coloured bar down one edge;
-- animation with no reduced-motion state;
+- looping animation with no `prefers-reduced-motion: reduce` fallback;
 - placeholder imagery, lorem ipsum, or an emoji standing in for an icon;
-- three columns that don't collapse on a phone;
-- a second card inside a card.
-
-None of these are opinions — each one is a defect that shipped in an earlier version of the catalogue.
-
-They are not all caught the same way. `test:library:render` measures contrast on real glyph pixels, horizontal overflow at 375px, keyboard and mouse interaction, and the JavaScript-off fallback. `npm run check` catches hard-coded colours in a few structural ways, and its token rules cover the pieces it knows about. The rest — placeholder copy, emoji standing in for icons, a card inside a card, three columns that do not collapse — are **reviewed by eye**, so a green harness is not a green light. Expect a maintainer to say so in review, and say what you checked yourself in the pull request.
+- multi-column grids that overflow on a 375px phone.

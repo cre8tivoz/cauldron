@@ -2,7 +2,7 @@
 
 Cauldron is a free, open-source Mac desktop app for designing and building real Astro websites, with design taste built in. Electron, React and TypeScript. MIT.
 
-This file is the entry point for contributors and AI assistants: what the product is, the rules, and how work happens here. Decisions live in `docs/adr/`; this file covers how to work.
+This file is the entry point for contributors and AI assistants: what the product is, the rules, and how work happens here.
 
 ## Documents
 
@@ -14,7 +14,6 @@ This file is the entry point for contributors and AI assistants: what the produc
 | `CODE_OF_CONDUCT.md`     | The behaviour bar.                                    |
 | `SECURITY.md`            | How to report a vulnerability privately.              |
 | `GLOSSARY.md`            | The words used in the app and the docs.               |
-| `docs/adr/`              | Architecture decisions and why they were made.        |
 | `THIRD_PARTY_NOTICES.md` | Attribution for reused permissively licensed code.    |
 
 ## The job
@@ -31,8 +30,8 @@ The site stays ordinary Astro files in the person's own folder and must build wi
 2. **One official path.** Prefer the plain, documented way of doing something over workarounds, wrappers or clever patches.
 3. **Never install anything silently.** If something needs installing, say so and ask first.
 4. **Surface every failure.** Errors reach the person using the app as a visible message, and go to the console. A silent failure is a bug.
-5. **Plain Astro in the sites Cauldron makes.** React only where real interaction needs it; see `docs/adr/0008`.
-6. **Reuse permissively licensed code, with attribution.** MIT (or equally permissive) code may be taken into Cauldron when it fits, recorded in `THIRD_PARTY_NOTICES.md` (`docs/adr/0002`). Read the licence first. Never take code whose licence forbids it, and never take names, logos or assets. Prefer our own version only where it is genuinely better.
+5. **Portable Astro in the sites Cauldron makes.** Components copy into the site as ordinary, editable `.astro` files with no Cauldron runtime lock-in. Expressive CSS motion and clean, self-contained vanilla `<script>` interactivity (with reduced-motion and no-JS content fallbacks) are encouraged wherever they make a component feel alive; reserve framework islands like React for complex stateful UI.
+6. **Reuse permissively licensed code, with attribution.** MIT (or equally permissive) code may be taken into Cauldron when it fits, recorded in `THIRD_PARTY_NOTICES.md`. Read the licence first. Never take code whose licence forbids it, and never take names, logos or assets. Prefer our own version only where it is genuinely better.
 7. **Current versions only.** Before adding a package, check its latest release.
 8. **The website preview can never reach the editor.** A site, or a script in one, gets no editing powers.
 9. **Tell the truth in the app and in the documents.** No placeholder text presented as real state. No "verified" without saying what was actually run, on which revision. If something was not checked, say so.
@@ -45,7 +44,7 @@ These are decisions, not oversights. Want to argue one? Open an issue. Don't qui
 - **The app look.** Source Sans 3, system light and dark. Ink buttons, violet selection (`--primary` and `--accent` in `src/index.css`). Agent panel on the left, live preview in the centre, inspector on the right. Minimum window 1280 × 800. The websites it makes must still work at phone, tablet and desktop widths.
 - **The ten design directions.** Keep them all, including Componine, Niki Studio and Henry From Online.
 - **Unsigned Mac distribution.** Releases are an unsigned Apple Silicon build (`Cauldron-darwin-arm64-<version>.zip`) on GitHub Releases, with "Open Anyway" instructions in `README.md`. There is no Apple Developer certificate, so code signing and notarisation are not available. Don't plan them or open work for them.
-- **Mac-only for now.** Windows and Linux aren't supported yet; don't add half-finished platform code for them.
+- **Mac today, Windows planned (#123).** Don't scatter untested Windows/Linux conditionals from a Mac; Windows support will be built and verified properly on a Windows machine.
 - **The generated site is the product.** Anything that would make a site Cauldron makes depend on Cauldron at runtime is out, and the same goes for the app icon and startup splash — they're final.
 
 ## How work is tracked
@@ -88,6 +87,6 @@ Run `npm run check` before every commit (`npm run hooks:install` once per checko
 
 CI runs `check` (`26.13.0` from `.nvmrc`) and `check-node-lts` (`22.23.5`, oldest current LTS) on pull requests — covering type check, lint, unit tests, project lifecycle proof, and Linux `smoke` — and both must be green. The `mac-build` job packages and launches the Mac download only on `v*` release tags or manual dispatch from the Actions tab (Run workflow) — run it before cutting a release. Never upload Actions artifacts from that job: it would burn the free storage quota. **Cut a GitHub Release on every version bump** (tag `v<X.Y.Z>`, generate notes from merged PRs with headline items at the top, and attach the verified Mac zip; see `docs/contributing/releasing.md`). If you can't run local Mac verification (say, you're not on a Mac), say so plainly in your report.
 
-## Vocabulary and decisions
+## Vocabulary
 
-Vocabulary is fixed in `GLOSSARY.md`. Decisions are in `docs/adr/`; read them before proposing anything that contradicts one.
+Vocabulary is fixed in `GLOSSARY.md`.

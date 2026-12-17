@@ -26,8 +26,7 @@ docs/
 ├── architecture/    how it runs: processes, files, agents, publishing
 ├── product/         what it believes, and what's next
 ├── contributing/    front-end conventions, testing, releasing
-├── reference/       quality checks, component library evidence
-└── adr/             the decisions, and why they were made
+└── reference/       quality checks, component library evidence
 ```
 
 ### architecture/
@@ -55,10 +54,6 @@ docs/
 - [library-catalogue.md](reference/library-catalogue.md) — what ships in the browser today, by category, and where the gaps are.
 - [library-audit/](reference/library-audit/README.md) — how the component library is measured: contrast harness, contact sheets, and the evidence file.
 - [directions-audit/](reference/directions-audit/README.md) — the same for the ten design directions.
-
-### adr/
-
-Architecture Decision Records. Each one explains a choice that is expensive to reverse — read the relevant record before proposing something that contradicts it. Start at [ADR 0001](adr/0001-own-application-not-a-fork.md) if you want the shape of the project.
 
 ## What used to be here
 

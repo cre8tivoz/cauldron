@@ -43,7 +43,7 @@ Model ids must be a single token under 200 characters; keys must be non-empty, u
 
 ## The edit boundary
 
-[ADR 0006](../adr/0006-actions-run-inside-the-app.md) is the governing decision: shared actions run inside Cauldron, so a site can only be edited while Cauldron is open. `buildPrompt()` tells the agent to make every change through Cauldron's tools, and not to drive the app's interface or invent another way in.
+Shared actions run inside Cauldron, so an outside agent can only edit a site while Cauldron is open. `buildPrompt()` tells the agent to make every change through Cauldron's tools, and not to drive the app's interface or invent another way in.
 
 Those tools are offered over a local MCP server in `src/main/mcp.ts`:
 
@@ -71,4 +71,4 @@ Streamed output is normalised into events, and any of the following becomes an e
 
 ## What is deliberately not here
 
-There is no telemetry, analytics or tracking. There is no cloud relay: the MCP connection binds to loopback, your key chat talks straight to the provider you chose, and deploys use your own local credentials. And there is no background engine — nothing keeps working on a site while Cauldron is closed, because that is what ADR 0006 rules out.
+There is no telemetry, analytics or tracking. There is no cloud relay: the MCP connection binds to loopback, your key chat talks straight to the provider you chose, and deploys use your own local credentials. And there is no background engine — nothing keeps working on a site while Cauldron is closed.

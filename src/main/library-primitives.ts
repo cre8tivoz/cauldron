@@ -5,7 +5,7 @@
  *
  * They are generated into each piece's own `.astro` file, scoped to the piece
  * like the rest of its CSS, so a copied piece still has no dependency on
- * Cauldron (ADR 0007). Shape comes from the site's direction:
+ * Cauldron. Shape comes from the site's direction:
  * `--cauldron-radius-control` for buttons, with a plain radius-step fallback for
  * sites whose tokens predate it.
  *

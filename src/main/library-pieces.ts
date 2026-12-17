@@ -9,9 +9,8 @@ function cataloguePiece(
   description: string,
   markup: string,
   styles: string,
-  // Only for pieces whose promise is interaction (ADR 0008: script only where a
-  // component genuinely needs it). Plain DOM code, no imports; the markup must
-  // still work without it, so anything that needs the script starts hidden.
+  // Optional plain DOM script for interactive effects and controls (no external
+  // imports; core content stays present in the markup).
   script?: string,
 ): LibraryPiece {
   const doubled = `.cauldron-${id}.cauldron-${id}`;
@@ -82,8 +81,8 @@ ${script ? `\n<script>\n${script.trim()}\n</script>\n` : ''}`;
  * index, design-bites' real-site design worlds). Each piece is its own visual
  * idea — a text effect, a background, a card, a gallery, a navigation, a button
  * — not a recoloured clone of one template. All are original plain HTML/CSS
- * written for Cauldron (ADR 0001/0002: read for understanding, write our own
- * code). Token fallbacks keep every piece readable in any design direction.
+ * written for Cauldron (studied for understanding, rewritten cleanly). Token
+ * fallbacks keep every piece readable in any design direction.
  */
 export const EXTENDED_LIBRARY: LibraryPiece[] = [
   // ── Text effects ──────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 # Cauldron architecture: the running app
 
-Cauldron is an Electron + React + TypeScript Mac desktop app (version 0.152.0, MIT) for building real Astro sites. This document describes the shape of the running app: which context owns what, how a change travels from the interface to a file, and where a developer should make a change. `AGENTS.md` and `docs/adr/` hold the working rules and the decisions behind them; this document describes the code as it stands.
+Cauldron is an Electron + React + TypeScript Mac desktop app (version 0.152.0, MIT) for building real Astro sites. This document describes the shape of the running app: which context owns what, how a change travels from the interface to a file, and where a developer should make a change. `AGENTS.md` holds the working rules; this document describes the code as it stands.
 
 Read `docs/architecture/data-and-files.md` alongside it for the files themselves.
 
@@ -70,7 +70,7 @@ Builds go through the site's own package-manager script. `buildSiteAsync()` in `
 
 ## Actions: one way to change a site
 
-`src/main/actions.ts` defines `ActionRequest` and `runAction()`. This is the single set of actions used by the inspector, the agent panel and outside agents. The `cauldron:run-action` handler in `src/main/index.ts` routes renderer calls into `sharedAction()`, which calls `runAction()`, records the change in `History`, and refreshes the selection. Agent calls reach the same function through the local MCP server in `src/main/mcp.ts`: `toolsFor()` defines the tools, `toRequest()` turns tool arguments into an `ActionRequest`, and the server calls `runAction()` on the main thread. `actionCatalogue()` generates the agent's tool list from those same definitions. This is ADR 0006: the actions run inside the open app, so an outside agent needs Cauldron open.
+`src/main/actions.ts` defines `ActionRequest` and `runAction()`. This is the single set of actions used by the inspector, the agent panel and outside agents. The `cauldron:run-action` handler in `src/main/index.ts` routes renderer calls into `sharedAction()`, which calls `runAction()`, records the change in `History`, and refreshes the selection. Agent calls reach the same function through the local MCP server in `src/main/mcp.ts`: `toolsFor()` defines the tools, `toRequest()` turns tool arguments into an `ActionRequest`, and the server calls `runAction()` on the main thread. `actionCatalogue()` generates the agent's tool list from those same definitions. Because the actions run inside the open app, an outside agent edits through Cauldron while Cauldron is open.
 
 Edits go through actions rather than direct writes for three reasons:
 
@@ -84,7 +84,7 @@ The preview can ask for an edit, but it cannot perform one. The `inline-text` an
 
 ## Files are the truth
 
-There is no private working copy of the site. Reads go to disk and writes go back to disk through the actions layer. The preview is a view of the dev server's output; selection maps back to source through Astro's `data-astro-source-file` and `data-astro-source-loc` attributes, which `src/preview/preload.ts` copies under `data-cauldron-*` before Astro moves its own annotations. Design direction is saved in the site (`cauldron/tokens.css`, `cauldron/DESIGN.md`, `cauldron/design.json` from `writeDirection()` in `src/main/directions.ts`). Library pieces are copied into the site as editable files by `addPiece()` in `src/main/library.ts` (ADR 0007). A site built by Cauldron works without Cauldron.
+There is no private working copy of the site. Reads go to disk and writes go back to disk through the actions layer. The preview is a view of the dev server's output; selection maps back to source through Astro's `data-astro-source-file` and `data-astro-source-loc` attributes, which `src/preview/preload.ts` copies under `data-cauldron-*` before Astro moves its own annotations. Design direction is saved in the site (`cauldron/tokens.css`, `cauldron/DESIGN.md`, `cauldron/design.json` from `writeDirection()` in `src/main/directions.ts`). Library pieces are copied into the site as editable files by `addPiece()` in `src/main/library.ts`. A site built by Cauldron works without Cauldron.
 
 `History` and `Runs` keep before/after text, hashes and content-addressed backups, but those exist for undo. They are not a competing copy that gets synced back.
 
@@ -98,7 +98,7 @@ Every state change is pushed on an event channel. `cauldron:site` carries the si
 
 `checkSite()` takes a site root, the current direction, the pages to check and, for a run review, only the files that run changed, confining probe navigation to the built site origin. It calls `buildSiteAsync()` first; a failed build returns one `fail` finding with the tail of the log. The axe engine is bundled at build time from `axe-core/axe.min.js?raw`, because a packaged app has no `node_modules` to read from.
 
-`src/main/taste-check.ts` supplies the taste rules and `measureTaste()`: focus outcomes, visually hidden elements, emoji-as-icon detection, side stripes and interaction properties. `src/main/contrast.ts` does the colour maths: `contrastRatio()`, `judgeFocus()` and the approved thresholds `TEXT_CONTRAST` 4.5, `LARGE_TEXT_CONTRAST` 3, `BUTTON_CONTRAST` 4.5 and `FOCUS_CONTRAST` 3. `src/main/taste-change.ts` narrows the same checks to a run's changed CSS. Taste is a version-one pillar (ADR 0005); the thresholds are not to be relaxed to make a check pass.
+`src/main/taste-check.ts` supplies the taste rules and `measureTaste()`: focus outcomes, visually hidden elements, emoji-as-icon detection, side stripes and interaction properties. `src/main/contrast.ts` does the colour maths: `contrastRatio()`, `judgeFocus()` and the approved thresholds `TEXT_CONTRAST` 4.5, `LARGE_TEXT_CONTRAST` 3, `BUTTON_CONTRAST` 4.5 and `FOCUS_CONTRAST` 3. `src/main/taste-change.ts` narrows the same checks to a run's changed CSS. Taste thresholds are not to be relaxed just to make a check pass.
 
 ## Where to change what
 

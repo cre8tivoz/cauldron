@@ -1,6 +1,6 @@
 # Front-end conventions in Cauldron
 
-This is about Cauldron's own interface: the React chrome you see when the app opens. The sites Cauldron builds are different. They are plain Astro files with `--cauldron-*` tokens, and they live in the user's folder. For those, read `docs/adr/0008-library-components-are-plain-astro.md` and `CONTRIBUTING.md`.
+This is about Cauldron's own interface: the React chrome you see when the app opens. The sites Cauldron builds are different. They are portable Astro files with `--cauldron-*` tokens, and they live in the user's folder. For those, read `docs/contributing/components.md` and `CONTRIBUTING.md`.
 
 If you can write CSS, you can work here. Keep it small, keep it token-based, and run the guard tests.
 
@@ -107,7 +107,7 @@ These came out of real defects. `scripts/test-core.mjs` checks the source text, 
 
 ## Library pieces
 
-New pieces go in `src/main/library-pieces.ts` as plain Astro markup plus their own CSS, built from `--cauldron-*` site tokens. Keep `:focus-visible` states. No script unless the interaction is the point, and keep the content present without it. The guard suite checks every piece for no script, token use and focus styling. The reason is in ADR 0008: shipping framework JavaScript into every site is not worth it.
+New pieces go in `src/main/library-pieces.ts` as portable Astro markup plus their own scoped CSS (and optional self-contained vanilla `<script>` for interactive effects and controls), built from `--cauldron-*` site tokens. Keep `:focus-visible` states and `prefers-reduced-motion: reduce` support, and keep core content readable without JavaScript.
 
 ## Checks to run
 

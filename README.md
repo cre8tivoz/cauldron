@@ -99,7 +99,7 @@ npm run verify:mac  # run check + local Mac smoke verification
 | `src/main/`       | Electron main process: Astro dev server, preview host, MCP actions, agents, quality, publishing               |
 | `src/components/` | React editor interface (Agent panel, Inspector, Projects, Library, Design, Content, SEO, Quality, Publishing) |
 | `scripts/`        | Unit test suites (`test-core`, `test-agent`, `test-gemini-upgrades`) and smoke checks                         |
-| `docs/adr/`       | Architecture Decision Records explaining why Cauldron is built the way it is                                  |
+| `docs/`           | Architecture, product, and contributor notes                                                                  |
 
 Want to tinker or send a pull request? See [CONTRIBUTING.md](CONTRIBUTING.md).
 

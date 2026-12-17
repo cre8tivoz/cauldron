@@ -1,6 +1,6 @@
 # Roadmap
 
-Cauldron is a free, unsigned Mac app, currently at version 0.152.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here. If you want the reason behind a decision, read `docs/adr/` first.
+Cauldron is a free, unsigned Mac app, currently at version 0.152.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here.
 
 ## Now
 
@@ -22,7 +22,7 @@ The browser in `src/components/LibraryPanel.tsx` offers nine pills: **Featured**
 
 That is 33 pieces across the seven categories: the 28 catalogue pieces plus the five original starters (editorial intro, newsletter footer, soft-light button, heading reveal and woven cloth background), which now sit under their named pills too. The Featured view holds 8 of them; All holds all 33.
 
-What's in the way: every piece is written by hand as its own Astro file with scoped CSS, checked against the site's tokens and the taste rules. It must work with JavaScript off unless the interaction is the point, and even then the content must still be in the HTML. A new piece needs a live preview, a description, a licence line, and a check that text clears 4.5:1 on the direction's own colours. `CONTRIBUTING.md` sets out the ground rules, including the ban on one-sided coloured accent bars. Reused code needs a permissive licence and an entry in `THIRD_PARTY_NOTICES.md`; references are studied, not copied.
+What's in the way: pieces are written as portable `.astro` files with scoped CSS and optional self-contained vanilla `<script>` for interactivity and motion, checked against readable contrast and responsive layout fundamentals. Reused code needs a permissive licence and an entry in `THIRD_PARTY_NOTICES.md`; references are studied, not copied.
 
 ### The front-end UI
 
@@ -50,17 +50,9 @@ GitHub Issues on this repo is the tracker. Anyone can open an issue, comment and
 
 ## Next
 
-### Windows and Linux builds
+### Windows builds (#123)
 
-Cauldron is Mac-only today, and `AGENTS.md` says not to add half-finished platform code. This item means real release builds for Windows and Linux, with packaging and a packaged-app smoke check for each, not a few conditionals in the build script. CI already runs a Linux smoke check; that is a check, not a release. The Mac keychain holds AI keys now, so credential storage would need an answer on the other systems before the build could be called finished.
-
-### One-click Netlify
-
-One-click deploy already exists for Cloudflare Pages, Vercel and GitHub Pages, driven by the person's own local credentials (`src/main/publishing.ts`). Netlify would be a fourth option along the same lines: build the static site, call the Netlify CLI, pull the address out of its output, and say plainly what went wrong when it fails. In the way: that deployment path and its failure messages do not exist yet. A deploy that returns no address has to report that it may have gone through, not claim success.
-
-### Live Unsplash and Pexels stock search
-
-The asset tray already has a disabled search box and a "COMING SOON" panel with this exact label. `src/main/assets.ts` says the curated placeholder photos were removed because they could not be verified, and the list is empty. This item means a real, verified API search that can credit photographers accurately and copy images into the site's own `public/images/` folder. In the way: the API integration and the attribution data behind it. Drag-and-drop and local upload already work, so the app is usable without this.
+Cauldron is Mac-only today, and `AGENTS.md` says not to scatter half-finished platform conditionals from a Mac. This item means a real Windows release build, with packaging, credential storage, and a packaged-app smoke check verified directly on Windows.
 
 ## Not planned
 
