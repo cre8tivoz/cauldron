@@ -67,7 +67,7 @@ Writes through the connection are claimed for the active run, and `sharedAction(
 
 Streamed output is normalised into events, and any of the following becomes an error: a non-zero exit code, an `api_error`, a non-success subtype, an error part in the stream, or Claude's `is_error: true`. That last one matters — an expired login can arrive as exit code 0 with subtype `success` and `is_error: true`, and it still counts as a failure.
 
-`finish()` prefers a recorded error over a zero exit, and reports cancellation, timeout, spawn failure and non-zero exit as errors. A failed run is recorded as failed, the preview reloads, and the panel shows it as a failure; it is never presented as a success. `src/main/e2e.ts` proves these cases against the installed CLIs and against stand-in fixtures, including that a whole-run undo restores the files.
+`finish()` prefers a recorded error over a zero exit, and reports cancellation, timeout, spawn failure and non-zero exit as errors. A failed run is recorded as failed, the preview reloads, and the panel shows it as a failure; it is never presented as a success. `scripts/test-agent.mjs` and `scripts/test-core.mjs` prove these cases against stand-in fixtures, including that a whole-run undo restores the files.
 
 ## What is deliberately not here
 

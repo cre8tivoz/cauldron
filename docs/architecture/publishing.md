@@ -56,7 +56,7 @@ A commit that succeeded followed by a failed push says so: "The commit is in pla
 
 `PublishResult` carries `committed` and `pushed` separately. `PublishPanel.tsx` prints the local commit line and the upload line on their own lines, then re-reads repository state so committed files do not linger in the list.
 
-`src/main/e2e.ts` proves the split. With a nonexistent remote, one local commit is made, the panel shows "Committed 1 file(s) locally." and "upload failed" on separate lines, and an upload-only retry works once the remote is fixed.
+`scripts/test-core.mjs` proves the split. With a nonexistent remote, one local commit is made, and `PublishResult` reports `committed` and `pushed` separately so the panel can display the local commit and the upload failure on separate lines.
 
 ## The static build and export path
 

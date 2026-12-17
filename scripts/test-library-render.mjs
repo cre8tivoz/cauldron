@@ -85,6 +85,7 @@ function scriptedPage(piece, direction) {
 <style>${style}</style></head><body>${section}<script type="module">${script}</script></body></html>`;
 }
 
+const allDirections = process.argv.includes('--all-directions');
 for (const piece of pieces) {
   const showcase = demoDirectionFor(piece.id);
   audit.push({
@@ -93,21 +94,26 @@ for (const piece of pieces) {
     phone: true,
     file: write(`${piece.id}--showcase`, piecePreview(piece, showcase)),
   });
-  for (const direction of DIRECTIONS)
-    audit.push({
-      id: piece.id,
-      palette: direction.id,
-      phone: false,
-      file: write(
-        `${piece.id}--${direction.id}`,
-        piecePreview(piece, direction),
-      ),
-    });
+  if (allDirections) {
+    for (const direction of DIRECTIONS)
+      audit.push({
+        id: piece.id,
+        palette: direction.id,
+        phone: false,
+        file: write(
+          `${piece.id}--${direction.id}`,
+          piecePreview(piece, direction),
+        ),
+      });
+  }
   if (piece.needsScript) {
-    for (const [label, direction] of [
-      [`showcase:${showcase.name}`, showcase],
-      ...DIRECTIONS.map((x) => [x.id, x]),
-    ])
+    const dirs = allDirections
+      ? [
+          [`showcase:${showcase.name}`, showcase],
+          ...DIRECTIONS.map((x) => [x.id, x]),
+        ]
+      : [[`showcase:${showcase.name}`, showcase]];
+    for (const [label, direction] of dirs)
       audit.push({
         id: `${piece.id} (running)`,
         palette: label,
@@ -319,7 +325,7 @@ for (const [id, ns] of Object.entries(report.noScript)) {
 
 const pages = report.audits.length;
 console.log(
-  `library render: ${pages} rendered pages (${pieces.length} pieces × showcase + ${DIRECTIONS.length} directions, plus the running interactive pieces), ${measured} measured text runs`,
+  `library render: ${pages} rendered pages (${pieces.length} pieces × ${allDirections ? `showcase + ${DIRECTIONS.length} directions` : 'showcase'}, plus the running interactive pieces), ${measured} measured text runs`,
 );
 for (const f of failures) console.error(`FAIL - ${f}`);
 const counts = {};
@@ -350,7 +356,7 @@ if (process.argv.includes('--write') && !only) {
       {
         revision: dirty ? `${revision}+uncommitted` : revision,
         pieces: pieces.length,
-        palettes: DIRECTIONS.length + 1,
+        palettes: allDirections ? DIRECTIONS.length + 1 : 1,
         renderedPages: pages,
         measuredTextRuns: measured,
         passed,

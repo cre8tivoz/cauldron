@@ -19,17 +19,6 @@ rather than a palette.
   the business each direction was designed for.
 - `src/main/fonts.ts` — the stylesheet the cards need, derived from `DIRECTIONS`
   so a family the catalogue names cannot be left off the page.
-- `scripts/directions-board-entry.tsx` + `scripts/directions-board.mjs` — renders
-  the whole board to one static page from the real component, so the cards can be
-  captured without launching the app.
-
-## Regenerating
-
-```bash
-node scripts/directions-board.mjs            # → docs/directions-audit/board.html
-```
-
-`board.html` is generated and not committed (it inlines the photographs).
 
 ## Measured, from the packaged app
 

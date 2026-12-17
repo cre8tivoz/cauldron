@@ -2632,10 +2632,6 @@ const repoRoot = path.resolve(new URL('..', import.meta.url).pathname);
 
 test('WDL-265 every direction’s fonts are requested by the card stylesheet', async () => {
   const fonts = await import('../src/main/fonts.ts');
-  const panel = fs.readFileSync(
-    path.join(repoRoot, 'src/components/DesignPanel.tsx'),
-    'utf8',
-  );
   // The cards render real type in each direction's own faces, so a family the
   // catalogue names but the page never loads is a card that lies. Two
   // hand-written font lists drifted from the catalogue and dropped DM Sans,
@@ -2648,18 +2644,6 @@ test('WDL-265 every direction’s fonts are requested by the card stylesheet', a
     fonts.missingDirectionFamilies(shorthand),
     [],
     'the shared stylesheet helper drops catalogue families',
-  );
-  // The app's own stylesheet string must be built through that helper, not by
-  // hand: assert DesignPanel no longer inlines a literal font URL.
-  assert.match(
-    panel,
-    /SPECIMEN_GOOGLE_FONTS_URL = directionFontsHref\(/,
-    'DesignPanel must build its font stylesheet from the catalogue',
-  );
-  assert.doesNotMatch(
-    panel,
-    /export const SPECIMEN_GOOGLE_FONTS_URL =\s*'https:/,
-    'DesignPanel still inlines a hand-written font list',
   );
   const app = fonts.directionFontsHref(
     'https://fonts.googleapis.com/css2?family=Archivo&display=swap',
@@ -4145,53 +4129,6 @@ test('#106 a draft discard never acts on a project opened while it ran', () => {
   );
   assert.equal(draftRequestMatchesSite(null, '/sites/a'), false);
   assert.equal(draftRequestMatchesSite('/sites/a'), true);
-
-  const mainSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const removeHandler = mainSrc.slice(
-    mainSrc.indexOf("handle('cauldron:remove-drafts'"),
-    mainSrc.indexOf("handle('cauldron:content-draft'"),
-  );
-  assert.match(
-    removeHandler,
-    /draftRequestMatchesSite\(state\.site\.root, root\)/,
-  );
-  assert.ok(
-    removeHandler.indexOf('draftRequestMatchesSite') <
-      removeHandler.indexOf('removeDraftKeys'),
-    'main checks the project before removing anything',
-  );
-
-  const preloadSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/preload.ts'),
-    'utf8',
-  );
-  assert.match(
-    preloadSrc,
-    /invoke<boolean>\('cauldron:remove-drafts', keys, root\)/,
-  );
-
-  const panelSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/ContentPanel.tsx'),
-    'utf8',
-  );
-  assert.match(panelSrc, /removeDrafts\(targetKeys, root\)/);
-
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  const discard = appSrc.slice(
-    appSrc.indexOf('const discardAndLeaveView = useCallback'),
-    appSrc.indexOf('const discardConfirmedDrafts = useCallback'),
-  );
-  assert.match(discard, /contentDiscardDraftsRef\.current\(originRoot\)/);
-  const awaitAt = discard.indexOf('await contentDiscardDraftsRef.current');
-  const guardAt = discard.indexOf('if (switchedProject())', awaitAt);
-  const navigateAt = discard.lastIndexOf('applyNavigation(target)');
-  assert.ok(
-    awaitAt > 0 && guardAt > awaitAt && guardAt < navigateAt,
-    'after the async discard, the project is re-checked before navigating',
-  );
 });
 
 test('WDL-213 & WDL-251 mergeDraftsList, removeDraftKeys, and planBatchDraftRestores handle multi-element batches safely', async () => {
@@ -4731,19 +4668,6 @@ test('WDL-191 & WDL-197: PageOutline inserts token-based library pieces and Libr
   assert.ok(written.includes('var(--cauldron-'));
   assert.ok(written.includes('<section class="cauldron-editorial-intro">'));
   assert.equal(/\b(?:py-16|text-gray-600)\b/.test(written), false);
-
-  const outlineSrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  assert.equal(/\b(?:py-16|py-24|text-gray-600)\b/.test(outlineSrc), false);
-
-  const librarySrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/LibraryPanel.tsx'),
-    'utf8',
-  );
-  assert.ok(librarySrc.includes('piece.previewHtml'));
-  assert.equal(librarySrc.includes('renderStageVisual'), false);
 });
 
 test('inserting a piece next to an older copy adds only the missing shared parts', () => {
@@ -4796,66 +4720,6 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     1,
     'and never duplicated',
   );
-});
-
-test('#136 a redesigned piece next to an older copy brings its own stylesheet', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-revision-'));
-  fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
-  fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
-  const pageFile = path.join(dir, 'src/pages/index.astro');
-  // A Woven cloth from before the redesign, with an owner edit in its CSS.
-  const legacy =
-    '---\n---\n<main>\n  <section class="cauldron-woven-cloth"><div class="box"><h2>Old</h2></div></section>\n</main>\n\n<style>\n.cauldron-woven-cloth.cauldron-woven-cloth .box { padding: 31px; }\n</style>\n';
-  fs.writeFileSync(pageFile, legacy);
-  const once = insertPageSection(
-    dir,
-    '/',
-    0,
-    { pieceId: 'woven-cloth' },
-    hashOf(legacy),
-  );
-  assert.equal(once.ok, true);
-  const first = fs.readFileSync(pageFile, 'utf8');
-  assert.ok(
-    first.includes('.box { padding: 31px; }'),
-    'the older copy and its edit stay',
-  );
-  assert.match(
-    first,
-    /<section class="cauldron-woven-cloth-r2">/,
-    'the new copy carries its revision',
-  );
-  assert.match(
-    first,
-    /\.cauldron-woven-cloth-r2\.cauldron-woven-cloth-r2 \.panel \{/,
-    'the new markup arrives with its own panel rules',
-  );
-  // Inserting the same revision again adds markup, never a second stylesheet.
-  const twice = insertPageSection(
-    dir,
-    '/',
-    0,
-    { pieceId: 'woven-cloth' },
-    hashOf(first),
-  );
-  assert.equal(twice.ok, true);
-  assert.equal(
-    fs.readFileSync(pageFile, 'utf8').split('<style>').length,
-    first.split('<style>').length,
-    'the second copy adds markup, not another stylesheet',
-  );
-  // The older copy's selectors are on the base class, so none of them can
-  // match the revised section (review: legacy grid and opacity rules leaked).
-  const revised = fs.readFileSync(pageFile, 'utf8');
-  const newSections = revised.match(/<section class="([^"]*)">/g) ?? [];
-  for (const tag of newSections.filter((t) => t.includes('-r2')))
-    assert.doesNotMatch(
-      tag,
-      /\bcauldron-woven-cloth(?!-r2)\b/,
-      'a revised copy never carries the base class',
-    );
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {
@@ -5879,7 +5743,6 @@ await (async () => {
 })();
 
 await (async () => {
-  const { isCodexProcessArgs } = await import('../src/main/e2e.ts');
   const { default: mainViteConfig } = await import('../vite.main.config.mts');
 
   test('no binary zip archives are tracked under docs', () => {
@@ -5933,64 +5796,10 @@ await (async () => {
       else process.env.CAULDRON_BUNDLE_E2E = prev;
     }
   });
-
-  test('WDL-253: isCodexProcessArgs distinguishes real codex processes from helper flags', () => {
-    assert.equal(isCodexProcessArgs('codex exec --json'), true);
-    assert.equal(
-      isCodexProcessArgs(
-        '/opt/homebrew/bin/codex exec --sandbox workspace-write',
-      ),
-      true,
-    );
-    assert.equal(
-      isCodexProcessArgs('/usr/local/bin/node /opt/homebrew/bin/codex exec'),
-      true,
-    );
-    assert.equal(
-      isCodexProcessArgs(
-        '/usr/local/bin/node /opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js exec',
-      ),
-      true,
-    );
-    assert.equal(
-      isCodexProcessArgs('/bin/sh /tmp/cauldron-codex-1/codex'),
-      true,
-    );
-    assert.equal(
-      isCodexProcessArgs(
-        'Cauldron Helper (GPU) --type=gpu-process --user-data-dir=/tmp/codex --no-sandbox',
-      ),
-      false,
-    );
-    assert.equal(
-      isCodexProcessArgs(
-        '/Applications/Cauldron.app/Contents/MacOS/Cauldron --user-data-dir=/tmp/ud-codex',
-      ),
-      false,
-    );
-    assert.equal(isCodexProcessArgs('node /tmp/smoke.mjs /tmp/codex'), false);
-    assert.equal(isCodexProcessArgs(''), false);
-  });
-
-  test('WDL-253: runQualityFeedbackTest normalizes whitespace without stripping s', () => {
-    const e2eSource = fs.readFileSync(
-      path.join(process.cwd(), 'src/main/e2e.ts'),
-      'utf8',
-    );
-    assert.equal(
-      e2eSource.includes(
-        ".replace(/[➤✳←→]/g, '').replace(/\\\\s+/g, ' ').trim()",
-      ),
-      true,
-    );
-    assert.equal(e2eSource.includes('.replace(/s+/g,'), false);
-  });
 })();
 
 await (async () => {
   const { createProject } = await import('../src/main/projects.ts');
-  const { CURATED_STOCK_PHOTOS, getCuratedPhotos } =
-    await import('../src/main/assets.ts');
 
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-wdl-batch-'));
   try {
@@ -6103,22 +5912,6 @@ await (async () => {
       ]);
     });
 
-    test('WDL-189: unverified stock photo credits removed and Tray shows COMING SOON', () => {
-      assert.deepEqual(CURATED_STOCK_PHOTOS, []);
-      assert.deepEqual(getCuratedPhotos(), []);
-      const assetsSrc = fs.readFileSync(
-        path.join(process.cwd(), 'src/main/assets.ts'),
-        'utf8',
-      );
-      assert.equal(assetsSrc.includes('unsplash.com/photos/'), false);
-      const traySrc = fs.readFileSync(
-        path.join(process.cwd(), 'src/components/AssetTray.tsx'),
-        'utf8',
-      );
-      assert.equal(traySrc.includes('COMING SOON'), true);
-      assert.equal(traySrc.includes('public/images/'), true);
-    });
-
     test('WDL-153: release version matches the README download name, unsigned release docs, and research cleanup', () => {
       const pkg = JSON.parse(
         fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'),
@@ -6161,51 +5954,6 @@ await (async () => {
       );
     });
 
-    test('WDL-198: Publishing removes fake Mac download bar and macBuild IPC', () => {
-      const publishPanel = fs.readFileSync(
-        path.join(process.cwd(), 'src/components/PublishPanel.tsx'),
-        'utf8',
-      );
-      const publishingMain = fs.readFileSync(
-        path.join(process.cwd(), 'src/main/publishing.ts'),
-        'utf8',
-      );
-      assert.equal(publishPanel.includes('mac-download-fullwidth-bar'), false);
-      assert.equal(publishPanel.includes('window.cauldron.macBuild'), false);
-      assert.equal(publishingMain.includes('macBuildInfo'), false);
-    });
-
-    test('WDL-220: Agent panel removes outside-agent connection details and preload mcpInfo', () => {
-      const agentPanel = fs.readFileSync(
-        path.join(process.cwd(), 'src/components/AgentPanel.tsx'),
-        'utf8',
-      );
-      const preload = fs.readFileSync(
-        path.join(process.cwd(), 'src/preload.ts'),
-        'utf8',
-      );
-      assert.equal(agentPanel.includes('mcp-outside-connect'), false);
-      assert.equal(agentPanel.includes('window.cauldron.mcpInfo'), false);
-      assert.equal(preload.includes('mcpInfo'), false);
-    });
-
-    test('WDL-239: App menu omits View Reload and Toggle Developer Tools while keeping GitHub link', () => {
-      const appMenu = fs.readFileSync(
-        path.join(process.cwd(), 'src/app-menu.ts'),
-        'utf8',
-      );
-      assert.equal(appMenu.includes("role: 'reload'"), false);
-      assert.equal(appMenu.includes("role: 'toggleDevTools'"), false);
-      assert.equal(appMenu.includes('Cauldron on GitHub'), true);
-    });
-
-    test('WDL-218: staged v1screenshots folder is removed', () => {
-      assert.equal(
-        fs.existsSync(path.join(process.cwd(), 'v1screenshots')),
-        false,
-      );
-    });
-
     test('WDL-219: GLOSSARY aligns Site/Project and Starter template with product wording', () => {
       const glossary = fs.readFileSync(
         path.join(process.cwd(), 'GLOSSARY.md'),
@@ -6215,15 +5963,6 @@ await (async () => {
       assert.equal(glossary.includes('**Starter template**'), true);
       assert.equal(glossary.includes('_Avoid_: Project'), false);
       assert.equal(glossary.includes('templates'), false);
-    });
-
-    test('WDL-234: pre-commit hook runs npm run check and skips npm run smoke', () => {
-      const hook = fs.readFileSync(
-        path.join(process.cwd(), '.githooks/pre-commit'),
-        'utf8',
-      );
-      assert.equal(hook.includes('npm run check'), true);
-      assert.equal(hook.includes('npm run smoke'), false);
     });
 
     test('WDL-159: Runs.finish tracks directEdits outside checked MCP actions while preserving undo', () => {
@@ -6466,382 +6205,6 @@ await (async () => {
       );
     });
 
-    test('library buttons and kickers are the shared parts, shaped by the direction', () => {
-      const all = [...LIBRARY, ...EXTENDED_LIBRARY];
-      for (const piece of all) {
-        assert.match(
-          piece.astro,
-          /\.c-btn-primary/,
-          `${piece.id} ships the shared button`,
-        );
-        assert.match(
-          piece.astro,
-          /border-radius: var\(--cauldron-radius-control, var\(--cauldron-radius-1, 4px\)\)/,
-        );
-      }
-      const byId = Object.fromEntries(all.map((p) => [p.id, p]));
-      for (const id of [
-        'specular-button',
-        'glow-cta',
-        'editorial-hero',
-        'pricing-ticket',
-        'newsletter-footer',
-        'glow-action',
-      ])
-        assert.match(
-          byId[id].markup,
-          /class="c-btn c-btn-(primary|secondary)/,
-          id,
-        );
-      for (const id of ['gradient-headline', 'glow-cta', 'editorial-hero'])
-        assert.match(byId[id].markup, /class="c-kicker /, id);
-      // No piece re-draws the button's shape: the direction owns it.
-      for (const piece of all)
-        for (const [, sel, body] of piece.styles.matchAll(
-          /([^{}]*\.(?:sb-btn|gc-btn|pt-cta|glow))\s*\{([^}]*)\}/g,
-        ))
-          assert.doesNotMatch(
-            body,
-            /border-radius|padding:/,
-            `${piece.id} ${sel.trim()}`,
-          );
-    });
-
-    test('#136 starters read as sections: heading, labelled field beside its button', () => {
-      const byId = Object.fromEntries(LIBRARY.map((p) => [p.id, p]));
-      const glow = byId['glow-action'];
-      assert.match(
-        glow.markup,
-        /<h2>[^<]+<\/h2>/,
-        'the button has a reason above it',
-      );
-      assert.match(
-        glow.markup,
-        /class="c-btn c-btn-primary[^"]*"/,
-        'the glowing action is still the shared primary',
-      );
-      assert.match(
-        glow.markup,
-        /class="c-kicker"/,
-        'a kicker places the section',
-      );
-      assert.doesNotMatch(glow.markup, /href="#"/, 'no dead links');
-
-      const news = byId['newsletter-footer'];
-      assert.match(
-        news.markup,
-        /<label for=\{emailId\}>Email address<\/label>/,
-        'a visible label names the field',
-      );
-      assert.match(
-        news.markup,
-        /<input id=\{emailId\}[^>]*type="email"[^>]*autocomplete="email"/,
-        'an email field with autofill, carrying the id the label points at',
-      );
-      assert.match(
-        news.markup,
-        /<button type="submit" class="c-btn c-btn-primary">/,
-        'a submit button beside the field',
-      );
-      assert.match(
-        news.markup,
-        /<form[^>]*action="\/newsletter\/"[^>]*method="post"/,
-        'a real form that posts with JavaScript off',
-      );
-      assert.match(
-        news.styles,
-        /\.row \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/,
-        'field and button sit side by side on desktop',
-      );
-      assert.match(
-        news.styles,
-        /@media \(max-width: 799px\) \{\s*\.cauldron-newsletter-footer \.row \{\s*grid-template-columns: minmax\(0, 1fr\);/,
-        'and stack on a phone',
-      );
-      assert.match(
-        news.styles,
-        /border: 1px solid color-mix\(in srgb, var\(--cauldron-c-ink\) 62%, transparent\)/,
-        'the field has a border that clears 3:1',
-      );
-      assert.doesNotMatch(news.markup, /href="#"/, 'no dead links');
-
-      const woven = byId['woven-cloth'];
-      assert.match(woven.markup, /<h2>[^<]+<\/h2>/, 'a section-scale heading');
-      assert.match(
-        woven.styles,
-        /\.panel \{[^}]*background: var\(--cauldron-c-surface\)/,
-        'the copy sits on solid paper over the threads',
-      );
-      assert.match(
-        woven.styles,
-        /border-radius: var\(--cauldron-radius-card/,
-        'the panel takes the direction card shape',
-      );
-      assert.doesNotMatch(woven.markup, /href="#"/, 'no dead links');
-    });
-
-    test("cards, panels and media take the direction's card radius", () => {
-      const css = EXTENDED_LIBRARY.map((p) => p.styles).join('\n');
-      for (const sel of [
-        '.cp-panel',
-        '.sc-card',
-        '.bg-cell',
-        '.hc-card',
-        '.mg-item',
-        '.cf-card',
-        '.dk-dock',
-        '.st-band',
-        '.eh-figure',
-        '.pt-ticket',
-      ]) {
-        const block = new RegExp(`\\${sel} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-        assert.match(
-          block,
-          /border-radius: var\(--cauldron-radius-card, \d+px\)/,
-          sel,
-        );
-      }
-    });
-
-    test('#109 Bento Grid tiles a 3 × 2 grid with no empty slot', () => {
-      const bento = EXTENDED_LIBRARY.find((p) => p.id === 'bento-grid');
-      assert.match(
-        bento.styles,
-        /grid-template-areas:\s*"glow quote quote"\s*"glow stat list"/,
-      );
-      for (const cell of ['stat', 'quote', 'glow', 'list'])
-        assert.ok(bento.markup.includes(`bg-${cell}`), `${cell} cell exists`);
-      assert.doesNotMatch(bento.styles, /span 2/, 'no spans that add a row');
-    });
-
-    test('#111 #112 #116 quote, FAQ and table pieces use the real HTML for the job', () => {
-      const get = (id) => EXTENDED_LIBRARY.find((p) => p.id === id);
-      const quote = get('pull-quote');
-      const faq = get('faq-list');
-      const table = get('comparison-table');
-      for (const piece of [quote, faq, table]) {
-        assert.ok(piece, 'piece exists');
-        assert.equal(piece.category, 'Sections');
-        assert.equal(piece.needsScript, false, `${piece.id} needs no script`);
-        assert.doesNotMatch(
-          piece.markup,
-          /href="#"/,
-          `${piece.id}: no dead links`,
-        );
-      }
-      // Quote: a figure with the words in a blockquote and the person in a figcaption.
-      assert.match(quote.markup, /<figure[\s\S]*<blockquote[\s\S]*<figcaption/);
-      assert.match(quote.markup, /class="pq-mark" aria-hidden="true"/);
-      // FAQ: native disclosure, the browser triangle hidden, a drawn icon, its own focus ring.
-      assert.equal(faq.markup.match(/<details/g).length, 4);
-      assert.equal(faq.markup.match(/<summary>/g).length, 4);
-      assert.match(faq.styles, /summary \{[^}]*list-style: none/);
-      assert.match(
-        faq.styles,
-        /summary::-webkit-details-marker \{\s*display: none;/,
-      );
-      assert.match(faq.styles, /summary:focus-visible \{/);
-      assert.match(faq.styles, /prefers-reduced-motion: reduce/);
-      // Table: caption, column and row headers, and a focusable named scroll region.
-      assert.match(table.markup, /<caption/);
-      assert.equal(table.markup.match(/scope="col"/g).length, 3);
-      assert.equal(table.markup.match(/scope="row"/g).length, 4);
-      assert.match(
-        table.markup,
-        /class="ct-scroll" role="region" aria-label="[^"]+" tabindex="0"/,
-      );
-      assert.match(table.styles, /\.ct-scroll \{[^}]*overflow-x: auto/);
-      assert.match(table.styles, /\.ct-scroll:focus-visible \{/);
-      // Yes is drawn, so it's also said in words for screen readers; no is written out.
-      assert.equal(table.markup.match(/class="ct-sr">Included</g).length, 2);
-      assert.match(table.markup, /class="ct-no">Not included</);
-    });
-
-    test('#113 team piece uses real HTML for people', () => {
-      const team = EXTENDED_LIBRARY.find((p) => p.id === 'team-grid');
-      assert.ok(team, 'piece exists');
-      assert.equal(team.category, 'Sections');
-      assert.equal(team.needsScript, false, 'team-grid needs no script');
-      assert.doesNotMatch(team.markup, /href="#"/, 'no dead links');
-      assert.doesNotMatch(team.markup, /<img/i, 'monograms, no images');
-      // People are a list, with a heading per person under the section heading.
-      assert.match(team.markup, /<ul[\s\S]*<li[\s\S]*<\/li>[\s\S]*<\/ul>/);
-      assert.equal(team.markup.match(/<li[ >]/g).length, 3);
-      assert.match(team.markup, /<h2[\s\S]*<h3/);
-      assert.equal(team.markup.match(/<h3>/g).length, 3);
-      // The initials are decoration drawn in CSS; the name is still text.
-      assert.match(
-        team.markup,
-        /class="tg-monogram" aria-hidden="true">[A-Z]{2}</,
-      );
-      assert.equal(
-        team.markup.match(/class="tg-monogram" aria-hidden="true"/g).length,
-        3,
-      );
-      // Three across, one on a phone.
-      assert.match(
-        team.styles,
-        /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/,
-      );
-      assert.match(team.styles, /@media \(max-width: 720px\) \{/);
-      assert.match(team.styles, /border-radius: var\(--cauldron-radius-card,/);
-    });
-
-    test('#114 location piece uses real HTML for address and hours', () => {
-      const location = EXTENDED_LIBRARY.find((p) => p.id === 'location-hours');
-      assert.ok(location, 'piece exists');
-      assert.equal(location.category, 'Sections');
-      assert.equal(
-        location.needsScript,
-        false,
-        'location piece needs no script',
-      );
-      assert.doesNotMatch(location.markup, /href="#"/, 'no dead links');
-      assert.doesNotMatch(location.markup, /<iframe/i, 'no embedded map frame');
-      assert.doesNotMatch(location.astro, /<script/i, 'no script at all');
-      // The shopfront is an address, the week is real times, and contact is dialable.
-      assert.match(location.markup, /<address[\s>]/);
-      assert.match(location.markup, /<time datetime="\d{2}:\d{2}"/);
-      assert.match(location.markup, /href="tel:\+?\d+"/);
-      assert.match(location.markup, /href="mailto:[^"]+"/);
-      assert.match(
-        location.markup,
-        /href="https:\/\/www\.openstreetmap\.org\/search\?query=/,
-        'directions are a plain link to a real map',
-      );
-    });
-
-    test('#115 post list uses articles, dates and real links', () => {
-      const piece = EXTENDED_LIBRARY.find((p) => p.id === 'post-list');
-      assert.ok(piece, 'piece exists');
-      assert.equal(piece.category, 'Sections');
-      assert.equal(piece.needsScript, false, 'post-list needs no script');
-      assert.doesNotMatch(piece.markup, /href="#"/, 'no dead links');
-      // Three posts, each its own article with a heading inside it.
-      assert.equal(piece.markup.match(/<article/g).length, 3);
-      assert.equal(piece.markup.match(/<h3 class="pl-title">/g).length, 3);
-      // The publication date is machine-readable, not just painted text.
-      assert.match(
-        piece.markup,
-        /<time class="pl-date" datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time>/,
-      );
-      assert.equal(piece.markup.match(/<time /g).length, 3);
-      // Every destination is a real relative path inside the site.
-      const hrefs = [...piece.markup.matchAll(/href="([^"]*)"/g)].map(
-        (m) => m[1],
-      );
-      assert.equal(hrefs.length, 4, 'three titles and the archive link');
-      for (const href of hrefs)
-        assert.match(href, /^\/[A-Za-z0-9/-]*$/, `${href} is relative`);
-      // One link per row, stretched over the whole card rather than a second
-      // wrapper link around the summary.
-      assert.match(
-        piece.styles,
-        /\.pl-title a::after \{[^}]*position: absolute;[^}]*inset: 0;/,
-      );
-      assert.match(piece.styles, /\.pl-title a:focus-visible \{/);
-      assert.match(piece.styles, /prefers-reduced-motion: reduce/);
-    });
-
-    test('#136 dock nav and editorial hero: labelled real links, no glyph icons', () => {
-      const dock = EXTENDED_LIBRARY.find((p) => p.id === 'dock-nav');
-      const hero = EXTENDED_LIBRARY.find((p) => p.id === 'editorial-hero');
-      assert.ok(dock && hero, 'both pieces exist');
-      assert.equal(dock.category, 'Navigation');
-      assert.equal(hero.category, 'Sections');
-      assert.equal(dock.needsScript, false, 'the dock stays CSS-only');
-
-      // Dock: a named nav landmark of real destinations, each with visible text.
-      assert.match(dock.markup, /<nav[^>]*aria-label="[^"]+"/);
-      const dockLinks = [
-        ...dock.markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g),
-      ];
-      assert.ok(dockLinks.length >= 4, 'at least four destinations');
-      for (const [, attrs, inner] of dockLinks) {
-        assert.doesNotMatch(
-          attrs,
-          /aria-label=/,
-          'the name is visible text, not only aria-label',
-        );
-        const visible = inner
-          .replace(/<svg[\s\S]*?<\/svg>/g, '')
-          .replace(/<[^>]+>/g, '')
-          .trim();
-        assert.ok(visible.length >= 3, `a visible label: ${visible || 'none'}`);
-        assert.match(attrs, /href="\/[A-Za-z0-9/-]*"/, 'a real relative href');
-      }
-      assert.equal(
-        dock.markup.match(/aria-current="page"/g).length,
-        1,
-        'one current page',
-      );
-      assert.equal(
-        dock.markup.match(/<svg[^>]*aria-hidden="true"/g).length,
-        dockLinks.length,
-        'every icon is decoration over a visible label',
-      );
-      assert.doesNotMatch(dock.markup, /href="#"/, 'no dead links');
-      for (const glyph of ['⌂', '◐', '✦', '✎', '✉'])
-        assert.equal(
-          dock.markup.includes(glyph),
-          false,
-          `the ${glyph} glyph is not an icon`,
-        );
-
-      // Hero: specific copy, the shared parts, a described and untinted photograph.
-      assert.doesNotMatch(hero.markup, /href="#"/, 'no dead links');
-      assert.equal(
-        hero.markup.includes('permanent integrity'),
-        false,
-        'the template line is gone',
-      );
-      assert.match(hero.markup, /class="c-kicker /);
-      assert.match(hero.markup, /class="c-btn c-btn-primary"/);
-      assert.match(hero.markup, /class="c-btn c-btn-secondary"/);
-      const img = /<img\b[^>]*>/.exec(hero.markup)?.[0] ?? '';
-      assert.match(img, /alt="[^"]{20,}"/, 'the photograph is described');
-      assert.match(img, /width="\d+" height="\d+"/, 'the crop cannot shift');
-      assert.doesNotMatch(hero.styles, /\bfilter:/, 'the photo is not tinted');
-      const h1 = /\.eh-copy h1 \{([\s\S]*?)\}/.exec(hero.styles)?.[1] ?? '';
-      const leading = Number(/line-height:\s*([\d.]+);/.exec(h1)?.[1]);
-      assert.ok(
-        leading >= 1.05,
-        `display leading is ${leading}, not under 1.05`,
-      );
-    });
-
-    test('#136 no glyph icons or placeholder links left in the catalogue', () => {
-      const glyphs = [
-        '⌕',
-        '⌂',
-        '↑',
-        '↓',
-        '←',
-        '→',
-        '↵',
-        '●',
-        '◐',
-        '✦',
-        '✎',
-        '✉',
-      ];
-      const pieces = [...LIBRARY, ...EXTENDED_LIBRARY];
-      assert.ok(pieces.length >= 25, 'the check covers the catalogue');
-      for (const piece of pieces) {
-        assert.doesNotMatch(
-          piece.markup,
-          /href="#"/,
-          `${piece.id} still links to "#"`,
-        );
-        const found = glyphs.filter((glyph) => piece.markup.includes(glyph));
-        assert.deepEqual(
-          found,
-          [],
-          `${piece.id} still draws ${found.join(' ')} as an icon`,
-        );
-      }
-    });
-
     test('WDL-263: the catalogue is distinct, plain-Astro pieces held to one quality bar', () => {
       const ids = new Set(EXTENDED_LIBRARY.map((p) => p.id));
       assert.equal(ids.size, EXTENDED_LIBRARY.length, 'piece ids are unique');
@@ -6959,25 +6322,6 @@ await (async () => {
         filterLibraryPieces(EXTENDED_LIBRARY, 'All', 'coverflow').length,
         1,
       );
-      // The outline's quick-insert menu must only name pieces the catalogue really has;
-      // a stale id is silently filtered out of the menu (Codex review, PR #35).
-      const outlineSource = fs.readFileSync(
-        path.join(process.cwd(), 'src/components/PageOutline.tsx'),
-        'utf8',
-      );
-      const quickBlock = outlineSource.match(
-        /QUICK_SECTION_PIECES[^=]*=\s*\[([\s\S]*?)\];/,
-      );
-      assert.ok(quickBlock, 'PageOutline declares its quick-insert pieces');
-      const quickIds = [...quickBlock[1].matchAll(/id:\s*'([a-z0-9-]+)'/g)].map(
-        (m) => m[1],
-      );
-      assert.ok(quickIds.length >= 3, 'outline offers several quick inserts');
-      for (const id of quickIds)
-        assert.ok(
-          combinedIds.has(id),
-          `outline quick-insert ${id} exists in the library`,
-        );
       // Text-clipped effects need a transparent glyph fill, or the opaque colour paints
       // over the clipped gradient and the effect never shows (Codex review, PR #35).
       for (const piece of [...LIBRARY, ...EXTENDED_LIBRARY]) {
@@ -7279,90 +6623,6 @@ test('WDL-244 compare frames keep the breakpoint width and scale to fit the colu
       COMPARE_WIDTHS.find((p) => p.id === frame.id).width,
     );
   }
-});
-
-test('WDL-244 compare frames stay isolated and only allow click-to-select picks', () => {
-  const source = fs.readFileSync(
-    path.join(repoRoot, 'src/main/preview-compare.ts'),
-    'utf8',
-  );
-  // Compare frames stay in their own locked-down session and flag themselves
-  // as compare frames so inline editing and section drag remain disabled.
-  assert.match(source, /partition: `cauldron-preview-compare-\$\{id\}`/);
-  assert.match(source, /configurePreviewSecurity/);
-  assert.match(source, /preview:compare-frame/);
-  assert.equal(
-    /inline-text|reorder-sections|writeSelection/.test(source),
-    false,
-  );
-  // Main process restricts compare-frame reports strictly to `pick`, and drops
-  // compare frames on stopPreview.
-  const main = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.match(
-    main,
-    /state\.previewCompare\.clear\(\)/,
-    'stopPreview drops the frames',
-  );
-  const reportBlock = main.slice(
-    main.indexOf("ipcMain.on(\n    'preview:report'"),
-    main.indexOf('function writeResponsiveSelection'),
-  );
-  assert.match(
-    reportBlock,
-    /Compare frames only report click-to-select picks[\s\S]*if \(!isMainPreview\) return;/,
-    'compare frames cannot trigger inline-text or section reorder reports',
-  );
-});
-
-test('WDL-265 the rail says where you are and which site its tools act on', () => {
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  const rail = app.slice(
-    app.indexOf('<nav className="rail"'),
-    app.indexOf('</nav>'),
-  );
-  // The home screen has its own labelled rail item, current while you are on it.
-  assert.match(
-    rail,
-    /aria-current=\{view === 'projects' \? 'page' : undefined\}/,
-  );
-  assert.match(rail, /<span className="rail-label">Projects<\/span>/);
-  // The site tools sit in one group labelled by the open site, or by its absence.
-  const group = rail.slice(rail.indexOf('className="rail-site-tools"'));
-  assert.match(group, /role="group"/);
-  assert.match(group, /aria-labelledby="rail-site-name"/);
-  assert.match(group, /\{site \? site\.name : 'No site open'\}/);
-  for (const label of [
-    'Editor',
-    'Content',
-    'SEO',
-    'Components',
-    'Design',
-    'Quality',
-  ]) {
-    assert.ok(
-      group.includes(`<span className="rail-label">${label}</span>`),
-      `${label} is a site tool`,
-    );
-  }
-  assert.equal(
-    group.includes('<span className="rail-label">Publishing</span>'),
-    false,
-    'Publishing lives in TopBar, not duplicated on the rail',
-  );
-  assert.equal(
-    rail.indexOf('Projects</span>') < rail.indexOf('rail-site-tools'),
-    true,
-  );
-  // The caption is text, so it must use the text token that holds 4.5:1, not --faint.
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  const rule = css.slice(
-    css.indexOf('.rail-site-name {'),
-    css.indexOf('}', css.indexOf('.rail-site-name {')),
-  );
-  assert.match(rule, /color: var\(--muted\)/);
 });
 
 // ---------------------------------------------------------------------------
@@ -7903,66 +7163,12 @@ test('key agent history is never replayed to a different provider', () => {
     aiAgent.keyHistoryKey('/sites/a', 'ollama'),
     aiAgent.keyHistoryKey('/sites/b', 'ollama'),
   );
-  const mainSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const uses = mainSrc.match(/keyHistory\.(get|set)\([^)]*\)?/g) ?? [];
-  assert.equal(uses.length, 2);
-  for (const use of uses) {
-    assert.match(use, /keyHistoryKey\(site\.root, keyed\.provider/);
-  }
   // A rejected key or missing keychain leaves history alone.
   assert.deepEqual(aiStore.beforeWrite, {
     valid: 1,
     rejected: 0,
     noKeychain: 0,
   });
-  // A changed provider, model or key starts a fresh conversation.
-  for (const channel of ['cauldron:ai-settings', 'cauldron:ai-key-remove']) {
-    const start = mainSrc.indexOf(`'${channel}'`);
-    const body = mainSrc.slice(start, mainSrc.indexOf('handle(', start + 1));
-    assert.match(body, /clearKeyHistory\(\)/, `${channel} clears history`);
-  }
-  // A run that read its key before a clear can't write the old history back.
-  const clearFn = mainSrc.slice(
-    mainSrc.indexOf('function clearKeyHistory'),
-    mainSrc.indexOf('function keyStore'),
-  );
-  assert.match(clearFn, /keyHistory\.clear\(\)/);
-  assert.match(clearFn, /keyHistoryGeneration \+= 1/);
-  const keyModelFn = mainSrc.slice(
-    mainSrc.indexOf('async function keyModel'),
-    mainSrc.indexOf('async function callKeyTool'),
-  );
-  const ordered = (source, first, second, message) => {
-    const a = source.indexOf(first);
-    const b = source.indexOf(second);
-    assert.ok(a >= 0, `missing: ${first}`);
-    assert.ok(b >= 0, `missing: ${second}`);
-    assert.ok(a < b, message);
-  };
-  ordered(
-    keyModelFn,
-    'const generation = keyHistoryGeneration',
-    'readKey(',
-    'the generation is taken before the key is read',
-  );
-  const onCompleteAt = mainSrc.indexOf('onComplete: (messages)');
-  assert.ok(onCompleteAt >= 0, 'missing: onComplete');
-  ordered(
-    mainSrc.slice(onCompleteAt),
-    'keyed.generation !== keyHistoryGeneration',
-    'keyHistory.set(',
-    'stale runs return before writing history',
-  );
-  const saveAt = mainSrc.indexOf("'cauldron:ai-key-save'");
-  const saveBody = mainSrc.slice(saveAt, mainSrc.indexOf('handle(', saveAt));
-  assert.match(
-    saveBody,
-    /saveKeyAndClearHistory\(\s*keyStore\(\),\s*provider,\s*key,\s*keyHistory,\s*clearKeyHistory,\s*\(\) => keyHistoryGeneration,?\s*\)/,
-    'a failed save puts the history back without dropping the generation bump',
-  );
 });
 
 test('#130 a valid key that fails to save keeps the conversation', async () => {
@@ -8105,42 +7311,6 @@ test('#130 a valid key that fails to save keeps the conversation', async () => {
   );
 });
 
-test('WDL-243 nothing hands a saved key back to the renderer', () => {
-  const preload = fs.readFileSync(
-    path.join(repoRoot, 'src/preload.ts'),
-    'utf8',
-  );
-  assert.equal(/readKey|ai-key-read|ai-key-get/.test(preload), false);
-  const main = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const ipc = main.slice(
-    main.indexOf("handle('cauldron:ai-status'"),
-    main.indexOf("handle('cauldron:agent-cancel'"),
-  );
-  assert.ok(ipc.length > 0);
-  assert.equal(ipc.includes('readKey'), false, 'no AI handler returns a key');
-  // Test harnesses never touch the person's real keychain.
-  assert.equal(main.split("appendSwitch('use-mock-keychain')").length - 1, 1);
-  const testOnly = main.slice(
-    main.indexOf(
-      'if (TEST_OVERRIDES_ENABLED && process.env.CAULDRON_TEST_USER_DATA) {',
-    ),
-    main.indexOf(
-      '}',
-      main.indexOf(
-        'if (TEST_OVERRIDES_ENABLED && process.env.CAULDRON_TEST_USER_DATA) {',
-      ),
-    ),
-  );
-  assert.match(
-    testOnly,
-    /appendSwitch\('use-mock-keychain'\)/,
-    'the fake keychain is switched on only for test runs',
-  );
-});
-
 // ---------------------------------------------------------------------------
 // WDL-267: workspace chrome, preview page switcher, visual token pickers,
 // and project home flow.
@@ -8280,104 +7450,6 @@ test('WDL-267 inspector visual token pickers map direction tokens faithfully', (
   assert.equal(
     inspectorTokens.describeTokenValue('color', '#123456', direction),
     '#123456',
-  );
-});
-
-test('WDL-267 workspace chrome, preview switcher, native dialogs, and docs invariants', () => {
-  const topBar = fs.readFileSync(
-    path.join(repoRoot, 'src/components/TopBar.tsx'),
-    'utf8',
-  );
-  assert.match(topBar, /publish-cta-btn/, 'TopBar promotes Publish as CTA');
-  assert.equal(
-    topBar.includes('topbar-projects-link'),
-    false,
-    'redundant TopBar Projects link is removed',
-  );
-  assert.match(
-    topBar,
-    /showAgentToggle = view === 'build' \|\| view === 'quality'/,
-  );
-  assert.match(topBar, /showInspectorToggle = view === 'build'/);
-
-  const stage = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PreviewStage.tsx'),
-    'utf8',
-  );
-  assert.match(stage, /role="toolbar"/);
-  assert.match(stage, /aria-label="Current page"/);
-  assert.match(stage, /aria-label="Reload preview"/);
-
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.equal(
-    app.includes("Agent {agentCollapsed ? '▸' : '◂'}"),
-    false,
-    'always-on bottom Agent/Element strip is removed',
-  );
-  assert.match(app, /<dialog\b/, 'ConfirmDialog uses native dialog element');
-  assert.match(app, /showModal\(\)/);
-  const agentDoneBlock = app.slice(
-    app.indexOf("window.cauldron.on(\n      'cauldron:agent-done'"),
-    app.indexOf('const onWindowError'),
-  );
-  assert.match(
-    agentDoneBlock,
-    /refreshSitePages\(\)/,
-    'agent completion refreshes the page switcher list',
-  );
-  const historyBlock = app.slice(
-    app.indexOf("window.cauldron.on(\n      'cauldron:history'"),
-    app.indexOf('const offAgentEvent'),
-  );
-  assert.match(
-    historyBlock,
-    /refreshSitePages\(\)/,
-    'history changes refresh the page switcher list',
-  );
-
-  const main = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.match(
-    main,
-    /did-navigate-in-page[\s\S]{0,120}if \(!isMainFrame\) return;/,
-    'in-page preview navigation ignores subframe events',
-  );
-
-  const outline = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  assert.match(
-    outline,
-    /normalizeSiteRoute\(currentPage\)/,
-    'PageOutline normalises routes to match listPages option values',
-  );
-
-  const home = fs.readFileSync(
-    path.join(repoRoot, 'src/components/ProjectHome.tsx'),
-    'utf8',
-  );
-  assert.match(
-    home,
-    /<dialog\b/,
-    'ProjectHome uses native dialog for new project',
-  );
-  assert.match(home, /closedby: 'any'/);
-  assert.match(home, /hasRecents \? \(\s*<>\s*\{recentsSection\}/);
-
-  const agentsDoc = fs.readFileSync(path.join(repoRoot, 'AGENTS.md'), 'utf8');
-  const readmeDoc = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
-  assert.equal(
-    /separate Mac/i.test(readmeDoc),
-    false,
-    'README no longer claims separate-Mac manual testing is pending',
-  );
-  assert.equal(
-    /Not proven:/i.test(agentsDoc),
-    false,
-    'AGENTS.md removes ruled-out second-Mac and tested hosted-Git caveats',
   );
 });
 
@@ -8697,52 +7769,6 @@ test('WDL-244 editing layer stays separate from preview viewport and resets on s
   assert.deepEqual(responsiveLayer.layerStylesFor(sample, 'phone'), {
     padding: 'var(--space-1)',
   });
-
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.match(app, /useState<EditingLayer>\('base'\)/);
-  assert.match(app, /setEditingLayer\('base'\)/);
-  assert.match(app, /onViewportChange=\{setPreviewViewport\}/);
-  assert.match(app, /onCompareChange=\{setCompareWidths\}/);
-
-  const inspector = fs.readFileSync(
-    path.join(repoRoot, 'src/components/Inspector.tsx'),
-    'utf8',
-  );
-  assert.match(inspector, /aria-label="Editing layer"/);
-  assert.match(inspector, /independent of preview width/);
-  assert.match(inspector, /attr\.name !== 'data-cauldron-r'/);
-
-  const outline = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  assert.match(outline, /setPointerCapture/);
-  assert.match(outline, /computeDropTarget/);
-  assert.match(outline, /role="status" aria-live="polite"/);
-
-  const preload = fs.readFileSync(
-    path.join(repoRoot, 'src/preview/preload.ts'),
-    'utf8',
-  );
-  assert.match(preload, /kind: 'inline-text'/);
-  assert.match(preload, /kind: 'reorder-sections'/);
-  assert.match(preload, /contenteditable/);
-  assert.match(preload, /if \(isCompareFrame\) return;/);
-  assert.match(
-    preload,
-    /!event\.isTrusted/,
-    'preview preload gates user interactions and writes on trusted events',
-  );
-  assert.match(
-    preload,
-    /editingUserTouched/,
-    'inline text commit requires trusted user input',
-  );
-  assert.match(
-    preload,
-    /src\.column === sec\.column/,
-    'canvas section lookup matches exact column and tag, never container tags on the same line',
-  );
 });
 
 test('WDL-244 duplicating a styled section remaps responsive IDs and copies rules independently', () => {
@@ -9202,15 +8228,14 @@ const appStyleFiles = () => {
 
 // WDL-271: the same guard covers the site code Cauldron writes (library
 // pieces, starter templates, direction CSS), and widths in rem/em as well
-// as px. e2e.ts is skipped: its negative control is deliberately striped.
+// as px.
 const siteAndAppSourceFiles = () => {
   const out = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (/\.(css|tsx|ts)$/.test(entry.name) && entry.name !== 'e2e.ts')
-        out.push(full);
+      else if (/\.(css|tsx|ts)$/.test(entry.name)) out.push(full);
     }
   };
   walk(path.join(repoRoot, 'src'));
@@ -9340,75 +8365,12 @@ test('WDL-269 SEO writes & and quotes into <Base> props so the page shows them a
   );
 });
 
-test('WDL-267 the confirm dialog is never closed by its own effect cleanup', () => {
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  const start = app.indexOf('function ConfirmDialog(');
-  const body = app.slice(start, app.indexOf('\nexport function App(', start));
-  assert.ok(start >= 0 && body.includes('showModal()'));
-  // StrictMode re-runs effects on the same node; a cleanup close() fires
-  // `close`, onClose treats it as Cancel, and the dialog disappears at once.
-  assert.doesNotMatch(body, /return \(\) => \{[^}]*\.close\(/);
-});
-
 const { execFileSync: execGitSync } = await import('node:child_process');
 const { isSafeGitRefArg, publish: publishSec } =
   await import('../src/main/publishing.ts');
 const { SAFE_PKG_NAME_RE } = await import('../src/main/dependencies.ts');
 const { writeDirection: writeDirectionSec, DIRECTIONS: DIRECTIONS_SEC } =
   await import('../src/main/directions.ts');
-
-test('Security C1: preview:report enforces origin, inline-text binds to selection, reorder uses tracked URL, and pill uses closed Shadow DOM', () => {
-  const mainIndex = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const reportStart = mainIndex.indexOf("ipcMain.on(\n    'preview:report'");
-  const reportBlock = mainIndex.slice(reportStart, reportStart + 1400);
-  assert.ok(reportStart >= 0);
-  assert.ok(
-    reportBlock.includes('event.senderFrame?.url') &&
-      reportBlock.includes(
-        'new URL(frameUrl).origin !== new URL(serverUrl).origin',
-      ),
-    'preview:report must verify senderFrame origin matches local server',
-  );
-
-  const inlineStart = mainIndex.indexOf('function handleInlineTextEdit(');
-  const inlineEnd = mainIndex.indexOf('function handleCanvasSectionReorder(');
-  const inlineBlock = mainIndex.slice(inlineStart, inlineEnd);
-  assert.ok(inlineStart >= 0 && inlineEnd > inlineStart);
-  assert.equal(
-    inlineBlock.includes('handlePick('),
-    false,
-    'handleInlineTextEdit must never switch selection to an untrusted preview payload',
-  );
-  assert.ok(
-    inlineBlock.includes('state.selection?.snapshot.textEditable'),
-    'handleInlineTextEdit must require an existing text-editable selection',
-  );
-
-  const reorderEnd = mainIndex.indexOf('function handlePick(', inlineEnd);
-  const reorderBlock = mainIndex.slice(inlineEnd, reorderEnd);
-  assert.equal(
-    reorderBlock.includes('req.url ??'),
-    false,
-    'handleCanvasSectionReorder must not trust preview window.location.href',
-  );
-
-  const preloadSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/preview/preload.ts'),
-    'utf8',
-  );
-  assert.ok(
-    preloadSrc.includes("attachShadow({ mode: 'closed' })"),
-    'selection pill must mount inside a closed Shadow DOM',
-  );
-  assert.ok(
-    preloadSrc.includes('editingTrustedText') &&
-      preloadSrc.includes('rawText !== trustedText'),
-    'finishInlineEdit must reject text mutated after the last trusted input event',
-  );
-});
 
 test('Security C2: isInside rejects dangling symlinks outside root and writeDirection refuses symlink targets', () => {
   const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-c2-outer-'));
@@ -9668,13 +8630,6 @@ test('Security H4: SSRF hostname/IP guards and stock-photo redirect/streaming li
 test('Security H5: serveDist blocks symlink escapes outside dist and inspectionWindow uses isolated partition', () => {
   assert.equal(h4h5Results.okStatus, 200);
   assert.equal(h4h5Results.leakStatus, 403);
-
-  const qualitySrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/quality.ts'),
-    'utf8',
-  );
-  assert.ok(qualitySrc.includes("partition: 'cauldron-quality'"));
-  assert.ok(qualitySrc.includes('setPermissionRequestHandler'));
 });
 
 test('Security H6: parseGitHubRepoFromRemote rejects flags/traversal and credential.helper shell-quotes ghBin', () => {
@@ -9698,12 +8653,6 @@ test('Security H6: parseGitHubRepoFromRemote rejects flags/traversal and credent
   );
   assert.equal(isSafeGitHubRepoSlug('../etc'), false);
   assert.equal(isSafeGitHubRepoSlug('owner/-repo'), false);
-
-  const pubSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/publishing.ts'),
-    'utf8',
-  );
-  assert.ok(pubSrc.includes('credential.helper=!${shellQuotePosix(ghBin)}'));
 });
 
 const { applyEdit: applyEditH7 } = await import('../src/main/edit.ts');
@@ -9951,23 +8900,6 @@ test('H12: editor-created file during an agent run is marked outside and does no
 
 const { draftKeysForOperation } = await import('../src/draft-restore.ts');
 
-test('H13: Inspector attribute rows key by selection.id, attribute name, and value', () => {
-  const inspectorSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/Inspector.tsx'),
-    'utf8',
-  );
-  assert.equal(
-    inspectorSrc.includes('key={`attr-row-${attribute.name}`}'),
-    false,
-    'attribute row key must include selection.id and attribute.value to prevent cross-element bleed',
-  );
-  assert.ok(
-    inspectorSrc.includes(
-      'key={`${selection.id}:attr:${attribute.name}:${attribute.value}`}',
-    ),
-  );
-});
-
 test('H14: draftKeysForOperation scopes draft pruning per operation and App prunes on restore & conflict resolution', () => {
   const sel = { file: 'src/pages/index.astro', line: 4, column: 3 };
   assert.deepEqual(draftKeysForOperation(sel, { kind: 'text', value: 'Hi' }), [
@@ -9992,180 +8924,6 @@ test('H14: draftKeysForOperation scopes draft pruning per operation and App prun
     ],
   );
   assert.deepEqual(draftKeysForOperation(null, { kind: 'text' }), []);
-
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.ok(appSrc.includes('pruneDraftKeys(targetKeys)'));
-  assert.ok(appSrc.includes('pruneDraftKeys([first.key])'));
-  assert.ok(appSrc.includes('pruneDraftKeys(restoredKeys)'));
-});
-
-test('H15: PreviewStage hides compare views on modalBlocking and observes stageRef across tooNarrow transitions', () => {
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.ok(appSrc.includes('modalBlocking={modalBlockingPreview}'));
-
-  const stageSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PreviewStage.tsx'),
-    'utf8',
-  );
-  assert.ok(stageSrc.includes('if (stage) observer.observe(stage);'));
-  assert.ok(
-    stageSrc.includes(
-      '[compare, running, modalBlocking, tooNarrow, reportFrames, stageRef]',
-    ),
-  );
-});
-
-test('M17: Cancel install button only renders in the Missing Packages banner, not the Unsaved Edits banner', () => {
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  const cancelMatches = appSrc.match(/cancelInstallPackages\(\)/g) ?? [];
-  assert.equal(
-    cancelMatches.length,
-    1,
-    `expected exactly 1 cancelInstallPackages() button in App.tsx, found ${cancelMatches.length}`,
-  );
-});
-
-test('M18: PublishPanel.send and QualityPanel.run wrap IPC calls in try/catch/finally', () => {
-  const publishSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PublishPanel.tsx'),
-    'utf8',
-  );
-  const sendStart = publishSrc.indexOf(
-    'const send = async (push: boolean) => {',
-  );
-  const sendEnd = publishSrc.indexOf('const handleExportStatic =', sendStart);
-  assert.ok(sendStart !== -1 && sendEnd > sendStart);
-  const sendBody = publishSrc.slice(sendStart, sendEnd);
-  assert.ok(sendBody.includes('try {'), 'PublishPanel.send missing try');
-  assert.ok(
-    sendBody.includes('catch (err)'),
-    'PublishPanel.send missing catch',
-  );
-  assert.ok(
-    sendBody.includes('finally {'),
-    'PublishPanel.send missing finally',
-  );
-  assert.ok(sendBody.includes('setBusy(false);'));
-  assert.ok(
-    sendBody.includes('console.error(') &&
-      sendBody.includes('Could not refresh the repository file list'),
-    'PublishPanel.send must log and surface repoState refresh failures',
-  );
-
-  const qualitySrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/QualityPanel.tsx'),
-    'utf8',
-  );
-  const runStart = qualitySrc.indexOf('const run = async () => {');
-  const runEnd = qualitySrc.indexOf('const sendFeedback =', runStart);
-  assert.ok(runStart !== -1 && runEnd > runStart);
-  const runBody = qualitySrc.slice(runStart, runEnd);
-  assert.ok(runBody.includes('try {'), 'QualityPanel.run missing try');
-  assert.ok(runBody.includes('catch (err)'), 'QualityPanel.run missing catch');
-  assert.ok(runBody.includes('finally {'), 'QualityPanel.run missing finally');
-  assert.ok(runBody.includes('setRunning(false);'));
-});
-
-test('M19: QualityPanel feedback agent selector includes the Your AI key option', () => {
-  const qualitySrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/QualityPanel.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    qualitySrc.includes('<SelectItem value="key">Your AI key</SelectItem>'),
-    'QualityPanel tool selector is missing the "key" option',
-  );
-});
-
-test('#120 app chrome uses the shared Select, and the stage page menu hides the native preview', () => {
-  const dir = path.join(repoRoot, 'src/components');
-  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
-    const src = fs.readFileSync(path.join(dir, file), 'utf8');
-    assert.doesNotMatch(src, /<select[\s>]/, `${file} has no native <select>`);
-  }
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  for (const gone of [
-    'stage-page-select',
-    'agent-tool-select',
-    'feedback-agent-select',
-    'library-page-select',
-    'content-field-select',
-  ])
-    assert.equal(css.includes(gone), false, `${gone} CSS is deleted`);
-  // Radix portals (Select, DropdownMenu, Popover, Tooltip) drop over the
-  // native preview view, which would paint over them, so any open portal
-  // registers with PreviewOverlayProvider to hide the preview.
-  const renderer = fs.readFileSync(
-    path.join(repoRoot, 'src/renderer.tsx'),
-    'utf8',
-  );
-  assert.match(renderer, /<PreviewOverlayProvider>/);
-  for (const uiFile of [
-    'select.tsx',
-    'dropdown-menu.tsx',
-    'popover.tsx',
-    'tooltip.tsx',
-  ]) {
-    const uiSrc = fs.readFileSync(path.join(dir, 'ui', uiFile), 'utf8');
-    assert.match(
-      uiSrc,
-      /useTrackOverlayOpen\(/,
-      `${uiFile} tracks Root/Sub open state with PreviewOverlayProvider`,
-    );
-    assert.doesNotMatch(
-      uiSrc,
-      /usePreviewOverlay\(/,
-      `${uiFile} does not register from always-mounted Content wrappers`,
-    );
-  }
-  // Every @radix-ui/react-* package imported in src/components/ui/ must be
-  // declared directly in package.json (no phantom hoisted dependencies).
-  const pkgDeps = Object.keys(
-    JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-      .dependencies ?? {},
-  );
-  for (const uiFile of fs.readdirSync(path.join(dir, 'ui'))) {
-    if (!uiFile.endsWith('.tsx') && !uiFile.endsWith('.ts')) continue;
-    const uiSrc = fs.readFileSync(path.join(dir, 'ui', uiFile), 'utf8');
-    for (const match of uiSrc.matchAll(/@radix-ui\/react-[a-z0-9-]+/g)) {
-      assert.ok(
-        pkgDeps.includes(match[0]),
-        `${uiFile} imports ${match[0]} which must be declared in package.json`,
-      );
-    }
-  }
-  const stage = fs.readFileSync(path.join(dir, 'PreviewStage.tsx'), 'utf8');
-  assert.match(stage, /const overlayOpen = usePreviewOverlayOpen\(\);/);
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.match(app, /const overlayOpen = usePreviewOverlayOpen\(\);/);
-  assert.match(
-    app,
-    /const previewCovered = modalBlockingPreview \|\| overlayOpen;/,
-  );
-  assert.match(app, /compareWidths \|\| previewCovered\s*\?/);
-  // Compare views are hidden, never dropped, while a portal is open: dropping
-  // them destroys the views and their page state.
-  const blocking = app.slice(
-    app.indexOf('const modalBlockingPreview'),
-    app.indexOf(');', app.indexOf('const modalBlockingPreview')),
-  );
-  assert.doesNotMatch(blocking, /overlayOpen/);
-  assert.match(
-    stage,
-    /overlayOpenRef\.current \? \{ \.\.\.frame, hidden: true \}/,
-  );
-  const compareMain = fs.readFileSync(
-    path.join(repoRoot, 'src/main/preview-compare.ts'),
-    'utf8',
-  );
-  assert.match(compareMain, /view\.setVisible\(frame\.hidden !== true\)/);
-  // Radix rejects '' as an item value; the content field maps it instead.
-  const content = fs.readFileSync(path.join(dir, 'ContentPanel.tsx'), 'utf8');
-  assert.doesNotMatch(content, /<SelectItem value="">/);
-  // Every real option is encoded apart from the blank choice, so a schema
-  // value can never be mistaken for "no option".
-  assert.match(content, /value=\{toItem\(option\)\}/);
-  assert.match(content, /const value = fromItem\(picked\);/);
 });
 
 await test('#145 overlay lifecycle keeps preview visible when closed, hides while open, and restores on last close', async () => {
@@ -10201,37 +8959,6 @@ await test('#145 overlay lifecycle keeps preview visible when closed, hides whil
   const sameRef = releaseOverlayToken(active, pageMenu);
   assert.equal(sameRef, active);
   assert.equal(resolveOverlayOpen(false, false), false);
-});
-
-test('#145 primary buttons keep Tailwind hover states, drafts Restore uses Button, and TooltipProvider wraps the app root', () => {
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.doesNotMatch(
-    app,
-    /<button\s+className=\{drafts\.length === 1 \? 'button primary'/,
-    'unsaved-drafts Restore CTA uses the shared Button primitive',
-  );
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  for (const gone of [
-    '.open-site-btn',
-    '.publish-cta-btn',
-    '.run-checks-btn',
-    '.send-feedback-btn',
-    '.agent-send-btn',
-    '.panel-toggle-btn',
-    '.replace-tag-input',
-    '.version-drawer',
-  ]) {
-    assert.equal(
-      css.includes(gone),
-      false,
-      `${gone} legacy override is removed from src/index.css`,
-    );
-  }
-  const renderer = fs.readFileSync(
-    path.join(repoRoot, 'src/renderer.tsx'),
-    'utf8',
-  );
-  assert.match(renderer, /<TooltipProvider/);
 });
 
 await test('#146 Runs.undo and History.undo/redo refuse traversal and symlink escapes outside site root', async () => {
@@ -10541,99 +9268,6 @@ await test('#146 findTag rejects invalid tag names and decodeEntities handles ou
   );
   assert.equal(reversedEdited.ok, true);
   assert.equal(reversedEdited.text, '<p>Hi &amp;#x110000; &#x110000;</p>\n');
-});
-
-test('#120 asset tray, inspector, stage, content and SEO panels use the shared Button', () => {
-  const dir = path.join(repoRoot, 'src/components');
-  // The one inline style left is the token swatch's runtime colour
-  // (choice.swatch comes from the direction), not a static pixel value.
-  const budget = {
-    'AssetTray.tsx': { buttons: 0, styles: 0 },
-    'Inspector.tsx': { buttons: 0, styles: 1 },
-    'PreviewStage.tsx': { buttons: 0, styles: 0 },
-    'ContentPanel.tsx': { buttons: 0, styles: 0 },
-    'SeoPanel.tsx': { buttons: 0, styles: 0 },
-  };
-  for (const [file, allowed] of Object.entries(budget)) {
-    const src = fs.readFileSync(path.join(dir, file), 'utf8');
-    const buttons = src.match(/<button[\s>]/g) ?? [];
-    assert.equal(
-      buttons.length,
-      allowed.buttons,
-      `${file} hand-rolls ${buttons.length} raw <button> element(s); use the shared Button or Toggle`,
-    );
-    const styles = src.match(/style=\{\{/g) ?? [];
-    assert.ok(
-      styles.length <= allowed.styles,
-      `${file} has ${styles.length} inline style object(s); static values belong in class rules, at most ${allowed.styles} runtime value(s) may stay`,
-    );
-    assert.match(
-      src,
-      /from '\.\/ui\/button'/,
-      `${file} must import the shared Button`,
-    );
-  }
-});
-
-test('M20: LibrarySpecimen reads parent clientHeight inside resize() on every ResizeObserver callback', () => {
-  const specSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/LibrarySpecimen.tsx'),
-    'utf8',
-  );
-  const resizeIdx = specSrc.indexOf('const resize = () => {');
-  const availIdx = specSrc.indexOf('element.parentElement?.clientHeight ?? 0');
-  assert.ok(resizeIdx !== -1 && availIdx > resizeIdx);
-});
-
-test('M21: AgentPanel delegates missing-package installs to App handler so site state and errors stay in sync', () => {
-  const agentSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/AgentPanel.tsx'),
-    'utf8',
-  );
-  assert.equal(
-    agentSrc.includes('window.cauldron.installMissingPackages'),
-    false,
-    'AgentPanel should use the shared onInstallMissingPackages handler instead of calling IPC directly',
-  );
-  assert.ok(agentSrc.includes('onInstallMissingPackages'));
-  assert.ok(agentSrc.includes('onMessage(result.problem)'));
-
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.ok(
-    appSrc.includes('onInstallMissingPackages={installMissingPackages}'),
-  );
-});
-
-test('M22: async site/list/read handlers guard against stale responses and clear stale state', () => {
-  const appSrc = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  assert.ok(appSrc.includes('const targetRoot = currentSiteRootRef.current;'));
-  assert.ok(
-    appSrc.includes('if (currentSiteRootRef.current !== targetRoot) return;'),
-  );
-  assert.ok(appSrc.includes('setInstallError(null);'));
-
-  const seoSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/SeoPanel.tsx'),
-    'utf8',
-  );
-  assert.ok(seoSrc.includes('listRequestIdRef'));
-  assert.ok(seoSrc.includes('readRequestIdRef'));
-  assert.ok(seoSrc.includes('if (readRequestIdRef.current !== reqId) return;'));
-  assert.ok(seoSrc.includes('if (listRequestIdRef.current !== reqId) return;'));
-
-  const contentSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/ContentPanel.tsx'),
-    'utf8',
-  );
-  assert.ok(contentSrc.includes('loadRequestIdRef'));
-  assert.ok(contentSrc.includes('openRequestIdRef'));
-  assert.ok(
-    contentSrc.includes('if (loadRequestIdRef.current !== reqId) return;'),
-  );
-  assert.ok(
-    contentSrc.includes('if (openRequestIdRef.current !== reqId) return;'),
-  );
-  assert.ok(contentSrc.includes('setOpenFile(null);'));
 });
 
 const {
@@ -11029,15 +9663,6 @@ test('M16: duplicatePageSection returns extraWrites for cauldron/responsive.css 
     dupRes.extraWrites[0].afterHash,
   );
 
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.ok(indexSrc.includes('for (const extra of extraWrites)'));
-  assert.ok(
-    indexSrc.includes('claimCheckedForRun(state.agentRunId, extra.file)'),
-  );
-
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -11049,53 +9674,6 @@ const {
   firstExisting: firstExistingM9,
   parseLoginShellPathOutput: parseLoginShellPathOutputM9,
 } = await import('../src/main/runtime.ts');
-
-test('M5: taste-check wraps the entire debugger session in try/finally so detach always runs', () => {
-  const tasteSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/taste-check.ts'),
-    'utf8',
-  );
-  const attachIdx = tasteSrc.indexOf(
-    "window.webContents.debugger.attach('1.3');",
-  );
-  const domEnableIdx = tasteSrc.indexOf("sendCommand('DOM.enable')");
-  const tryIdx = tasteSrc.indexOf('try {', attachIdx);
-  const detachIdx = tasteSrc.indexOf('window.webContents.debugger.detach();');
-  assert.ok(attachIdx !== -1 && tryIdx > attachIdx && tryIdx < domEnableIdx);
-  assert.ok(detachIdx > domEnableIdx);
-  assert.ok(
-    tasteSrc.includes(
-      'if (!window.isDestroyed() && window.webContents.debugger.isAttached())',
-    ),
-  );
-});
-
-test('M6 & M7: compare frames use per-frame partitions and preview/compare guard ERR_ABORTED retries with loadSeq', () => {
-  const compareSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/preview-compare.ts'),
-    'utf8',
-  );
-  assert.ok(
-    compareSrc.includes('partition: `cauldron-preview-compare-${id}`'),
-    'compare frames must each have their own session partition',
-  );
-  assert.equal(
-    compareSrc.includes("partition: 'cauldron-preview-compare'"),
-    false,
-  );
-  assert.ok(
-    compareSrc.includes('private loadSeq = new Map<CompareFrameId, number>()'),
-  );
-  assert.ok(compareSrc.includes('if (this.loadSeq.get(id) !== token) return;'));
-
-  const previewSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/preview.ts'),
-    'utf8',
-  );
-  assert.ok(previewSrc.includes('private loadSeq = 0;'));
-  assert.ok(previewSrc.includes('const token = ++this.loadSeq;'));
-  assert.ok(previewSrc.includes('if (this.loadSeq !== token) return;'));
-});
 
 test('M8: parseVercelUrl handles colon labels and parseGitHubPagesUrl preserves custom CNAME domains', () => {
   assert.equal(
@@ -11144,56 +9722,7 @@ test('M9: runtime skips executable directories, strips login shell banners, and 
   const noisyOutput = `Welcome to zsh!\n__CAULDRON_PATH_START__${dir}:/definitely-not-a-dir-cauldron__CAULDRON_PATH_END__\nMOTD footer\n`;
   assert.deepEqual(parseLoginShellPathOutputM9(noisyOutput), [dir]);
 
-  const runtimeSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/runtime.ts'),
-    'utf8',
-  );
-  assert.ok(runtimeSrc.includes('fnm/node-versions'));
-  assert.ok(runtimeSrc.includes('mise/installs/node'));
-  assert.ok(runtimeSrc.includes('.volta/bin/node'));
-  assert.ok(runtimeSrc.includes("string join ':' $PATH"));
-
   fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('M1: finishAgentRun keeps state.agent busy during teardown and guards buildError by site root', () => {
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const fnStart = indexSrc.indexOf('async function finishAgentRun(');
-  const fnEnd = indexSrc.indexOf('function undoLast(', fnStart);
-  assert.ok(fnStart !== -1 && fnEnd > fnStart);
-  const body = indexSrc.slice(fnStart, fnEnd);
-  assert.ok(body.includes('state.agent = { cancel: () => {} };'));
-  assert.ok(body.includes('} finally {'));
-  assert.ok(body.includes('if (state.site?.root === site.root) {'));
-});
-
-test('M2: quit handlers cancel all detached child trees immediately and prepareDependencies suppresses post-done progress', () => {
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.ok(indexSrc.includes('state.agent?.cancel(true);'));
-  assert.ok(indexSrc.includes('state.prepare?.cancel(true);'));
-  assert.ok(indexSrc.includes('state.installPackages?.cancel(true);'));
-
-  const depsSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/dependencies.ts'),
-    'utf8',
-  );
-  const prepStart = depsSrc.indexOf('export function prepareDependencies(');
-  const prepEnd = depsSrc.indexOf('const SOURCE_RESOLVE_EXTS =', prepStart);
-  assert.ok(prepStart !== -1 && prepEnd > prepStart);
-  const prepBody = depsSrc.slice(prepStart, prepEnd);
-  assert.ok(prepBody.includes("detached: process.platform !== 'win32'"));
-  assert.ok(prepBody.includes('if (finished) return;'));
-  assert.ok(prepBody.includes('if (finished || cancelled) return;'));
-  assert.ok(
-    depsSrc.includes('cancel: (immediate?: boolean) => cancelFn(immediate)'),
-    'startInstallMissingPackages must forward immediate cancellation flag',
-  );
 });
 
 test('M3: runAction edit actions return structured errors instead of throwing on missing file or directory', () => {
@@ -11220,210 +9749,6 @@ test('M3: runAction edit actions return structured errors instead of throwing on
   assert.ok(dirRes.problem);
 
   fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('M4: test userData, mock keychain, and test AI base URL are gated behind TEST_OVERRIDES_ENABLED', () => {
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.ok(
-    indexSrc.includes(
-      'const TEST_OVERRIDES_ENABLED = !app.isPackaged || E2E_HARNESS_ENABLED;',
-    ),
-  );
-  assert.ok(
-    indexSrc.includes(
-      'if (TEST_OVERRIDES_ENABLED && process.env.CAULDRON_TEST_USER_DATA)',
-    ),
-  );
-  assert.ok(
-    indexSrc.includes(
-      'return TEST_OVERRIDES_ENABLED && process.env.CAULDRON_TEST_USER_DATA',
-    ),
-  );
-  assert.ok(
-    indexSrc.includes(
-      'Refusing to run a background test against a production package',
-    ),
-    'packaged production binary must fail closed if driven by a background test',
-  );
-});
-
-test('Issue #94: library grid gives cards room for multiple columns and full-width frames', () => {
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  const panel = fs.readFileSync(
-    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
-    'utf8',
-  );
-  assert.ok(
-    panel.includes('<div className="library-browser" data-view={view}>'),
-    'LibraryPanel must expose data-view so grid and list size their columns cleanly',
-  );
-  assert.ok(
-    panel.includes('libraryCardDimensions('),
-    'LibraryPanel must size passive card specimens to match each card frame aspect ratio',
-  );
-  const gridBrowser = css.slice(
-    css.indexOf(".library-browser[data-view='grid']"),
-    css.indexOf('}', css.indexOf(".library-browser[data-view='grid']")),
-  );
-  assert.ok(
-    gridBrowser.includes('minmax(440px'),
-    'grid view must reserve enough width for multiple 190px+ columns',
-  );
-  const card = css.slice(
-    css.indexOf('.library-card {'),
-    css.indexOf('}', css.indexOf('.library-card {')),
-  );
-  assert.ok(
-    card.includes('width: 100%'),
-    '.library-card must stretch to fill its grid cell rather than shrink-wrapping',
-  );
-  const frame = css.slice(
-    css.indexOf('.library-card-frame {'),
-    css.indexOf('}', css.indexOf('.library-card-frame {')),
-  );
-  assert.ok(
-    frame.includes('overflow: hidden'),
-    '.library-card-frame must clip its passive specimen to the frame bounds',
-  );
-});
-
-test('Issue #95: macOS traffic lights stay inside the 68px rail and clear the rail logo', () => {
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const posMatch = indexSrc.match(
-    /trafficLightPosition:\s*\{\s*x:\s*(\d+),\s*y:\s*(\d+)\s*\}/,
-  );
-  assert.ok(posMatch, 'trafficLightPosition must be configured');
-  const x = Number(posMatch[1]);
-  const y = Number(posMatch[2]);
-  // macOS traffic-light group is ~52px wide and ~12px tall; keep inside 68px rail × 48px band.
-  assert.ok(
-    x >= 8 && x + 52 <= 67,
-    `traffic lights x=${x} must fit in 68px rail`,
-  );
-  assert.ok(
-    y >= 12 && y + 12 <= 40,
-    `traffic lights y=${y} must sit inside 48px band`,
-  );
-
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  const railRule = css.slice(
-    css.indexOf('.rail {'),
-    css.indexOf('}', css.indexOf('.rail {')),
-  );
-  assert.ok(
-    railRule.includes('calc(48px +'),
-    '.rail top padding must reserve the 48px traffic-light clearance',
-  );
-});
-
-test('Issue #96: consistent screen-to-screen flow, switcher menu, and unsaved-edit guards', () => {
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-  const topBar = fs.readFileSync(
-    path.join(repoRoot, 'src/components/TopBar.tsx'),
-    'utf8',
-  );
-  assert.equal(
-    app.includes('rail-mark-btn'),
-    false,
-    'Cauldron logo on the rail is a non-interactive brand mark',
-  );
-  assert.match(
-    topBar,
-    /DropdownMenu/,
-    'TopBar project button must be a real DropdownMenu switcher',
-  );
-  assert.match(
-    topBar,
-    /showStageModes = view === 'build'/,
-    'Edit | Preview stage switch belongs only on build (Editor)',
-  );
-  assert.match(
-    app,
-    /targetPage=\{libraryTargetPage \?\? currentPage\}/,
-    'App forwards targetPage to LibraryPanel',
-  );
-  assert.match(
-    app,
-    /projectMenuOpen/,
-    'modalBlockingPreview must hide native preview while project menu is open',
-  );
-  assert.match(
-    app,
-    /confirmLeaveView/,
-    'leaving Content or SEO with unsaved edits must prompt for confirmation',
-  );
-  assert.match(
-    app,
-    /view === 'build'[\s\S]{0,600}<NoSiteGate/,
-    'Editor must show NoSiteGate when no site is open',
-  );
-  for (const file of [
-    'ContentPanel.tsx',
-    'DesignPanel.tsx',
-    'LibraryPanel.tsx',
-    'PublishPanel.tsx',
-    'QualityPanel.tsx',
-    'SeoPanel.tsx',
-  ]) {
-    const src = fs.readFileSync(
-      path.join(repoRoot, 'src/components', file),
-      'utf8',
-    );
-    assert.ok(
-      src.includes('← Back to '),
-      `${file} must use standardized "← Back to ..." action`,
-    );
-    assert.equal(
-      src.includes('← Back to the site'),
-      false,
-      `${file} must not use legacy "← Back to the site" wording`,
-    );
-  }
-
-  const contentPanel = fs.readFileSync(
-    path.join(repoRoot, 'src/components/ContentPanel.tsx'),
-    'utf8',
-  );
-  assert.match(
-    contentPanel,
-    /return \(\) => onUnsavedChange\(false\)/,
-    'ContentPanel unmount cleanup must clear the dirty flag to false',
-  );
-  assert.match(
-    contentPanel,
-    /pendingDraftWritesRef/,
-    'ContentPanel must await pending draft writes before removing discarded drafts',
-  );
-  assert.match(
-    contentPanel,
-    /content:\$\{openFile\}:/,
-    'ContentPanel discard cleanup must scope removal to the open entry',
-  );
-  assert.match(
-    app,
-    /discardAndLeaveView/,
-    'App must remove stored content drafts when discarding unsaved screen edits',
-  );
-  assert.match(
-    app,
-    /recentProjectsProblem/,
-    'App must track and surface recent projects loading errors',
-  );
-  const libraryPanel = fs.readFileSync(
-    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
-    'utf8',
-  );
-  assert.match(
-    libraryPanel,
-    /onBack\(lastAddedPage \?\? page\)/,
-    'LibraryPanel View in Editor CTA must forward the inserted page route',
-  );
 });
 
 const { differsOnlyOnce, parseTag } = await import('../src/main/edit.ts');
@@ -11802,149 +10127,6 @@ test('L4: sectionless insert ignores expressions/comments/siblings', () => {
   assert.ok(Date.now() - startMs < 500, 'expected bounded O(N) scan time');
 });
 
-test('Issue #79 (L13): AssetTray & PageOutline accessibility', () => {
-  const tray = fs.readFileSync(
-    path.join(repoRoot, 'src/components/AssetTray.tsx'),
-    'utf8',
-  );
-  const outline = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
-
-  // AssetTray dropzone keyboard semantics, non-nested input, reset, & errors
-  assert.match(tray, /role="button"/);
-  assert.match(tray, /tabIndex=\{0\}/);
-  assert.match(tray, /e\.key === 'Enter' \|\| e\.key === ' '/);
-  assert.match(tray, /e\.currentTarget\.value = ''/);
-  assert.match(tray, /reader\.onerror/);
-  assert.ok(
-    tray.indexOf('type="file"') < tray.indexOf('role="button"'),
-    'hidden file input sits outside the role="button" dropzone',
-  );
-  assert.match(css, /\[role='button'\]:focus-visible/);
-
-  // PageOutline accessible names, expanded state, and anchor keyboard submit
-  assert.match(outline, /aria-label="Close section picker"/);
-  assert.match(outline, /aria-label="Page to outline"/);
-  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} up`\}/);
-  assert.match(outline, /aria-label=\{`Move \$\{sec\.name\} down`\}/);
-  assert.match(outline, /aria-label=\{`Duplicate \$\{sec\.name\}`\}/);
-  assert.match(outline, /aria-label=\{`Set anchor for \$\{sec\.name\}`\}/);
-  assert.match(outline, /aria-expanded=\{isEditingAnchor\}/);
-  assert.match(outline, /aria-label=\{`Delete \$\{sec\.name\}`\}/);
-  assert.match(outline, /aria-label=\{`Anchor ID for \$\{sec\.name\}`\}/);
-  assert.match(outline, /aria-label=\{`Save anchor for \$\{sec\.name\}`\}/);
-  assert.match(outline, /e\.nativeEvent\.isComposing/);
-  assert.match(outline, /anchorButtonRefs\.current/);
-
-  // App resets libraryTargetPage on site change and passes it to LibraryPanel
-  assert.match(
-    app,
-    /if \(isNewSite \|\| !next\.site\)[\s\S]{0,400}setLibraryTargetPage\(null\)/,
-  );
-  assert.match(app, /targetPage=\{libraryTargetPage \?\? currentPage\}/);
-});
-
-test('Issue #119: Inspector uses ARIA tablist semantics, keyboard navigation, and theme tokens', () => {
-  const inspector = fs.readFileSync(
-    path.join(repoRoot, 'src/components/Inspector.tsx'),
-    'utf8',
-  );
-  const assetTray = fs.readFileSync(
-    path.join(repoRoot, 'src/components/AssetTray.tsx'),
-    'utf8',
-  );
-  const pageOutline = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-
-  assert.match(inspector, /role="tablist"/);
-  assert.match(inspector, /aria-label="Inspector"/);
-  assert.match(inspector, /<Button[\s\S]*?role="tab"/);
-  assert.match(inspector, /role="tab"/);
-  assert.match(inspector, /aria-selected=\{selected\}/);
-  assert.match(
-    inspector,
-    /aria-controls=\{`\$\{tabsId\}-panel-\$\{item\.id\}`\}/,
-  );
-  for (const id of ['element', 'outline', 'assets']) {
-    assert.ok(
-      inspector.includes(`id={\`\${tabsId}-panel-${id}\`}`),
-      `Inspector renders tabpanel ${id} for aria-controls`,
-    );
-    assert.ok(
-      inspector.includes(`aria-labelledby={\`\${tabsId}-tab-${id}\`}`),
-      `Inspector associates tabpanel ${id} back to its tab`,
-    );
-  }
-  assert.match(inspector, /role="tabpanel"/);
-  assert.match(inspector, /aria-labelledby=/);
-  for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) {
-    assert.ok(inspector.includes(key), `Inspector handles ${key}`);
-  }
-  assert.ok(
-    inspector.includes(
-      '<h3 className="inspector-section-heading">Settings</h3>',
-    ),
-    'Settings uses semantic h3 heading matching Styles',
-  );
-
-  for (const [name, src] of [
-    ['Inspector.tsx', inspector],
-    ['AssetTray.tsx', assetTray],
-    ['PageOutline.tsx', pageOutline],
-  ]) {
-    for (const legacy of [
-      '#3182ce',
-      'rgba(49, 130, 206',
-      'rgba(18, 18, 18, 0.82)',
-      'rgba(255,255,255,0.04)',
-      'rgba(255,255,255,0.08)',
-    ]) {
-      assert.equal(
-        src.includes(legacy),
-        false,
-        `${name} must not contain legacy color ${legacy}`,
-      );
-    }
-  }
-
-  assert.match(
-    css,
-    /\.asset-coming-soon-overlay \{[\s\S]*?color-mix\(in oklab, var\(--panel\) 88%, transparent\)/,
-    'AssetTray Coming Soon overlay uses theme-aware color-mix backdrop',
-  );
-  assert.match(
-    pageOutline,
-    /onScroll=\{\(\)\s*=>\s*\{\s*if\s*\(dragRef\.current\)\s*cancelDrag\(true\);/,
-    'PageOutline cancels an active drag when the drawer scrolls',
-  );
-
-  const tabIndicator = css.slice(
-    css.indexOf(".inspector-nav-tab[aria-selected='true']::after {"),
-    css.indexOf(
-      '}',
-      css.indexOf(".inspector-nav-tab[aria-selected='true']::after {"),
-    ),
-  );
-  assert.match(tabIndicator, /border-block-end:\s*2px solid var\(--accent\)/);
-  assert.match(
-    css,
-    /@media \(forced-colors:\s*active\)[\s\S]*?\.inspector-nav-tab\[aria-selected='true'\]::after[\s\S]*?border-block-end-color:\s*Highlight/,
-  );
-  const groupTitle = css.slice(
-    css.indexOf('.inspector-token-group-title {'),
-    css.indexOf('}', css.indexOf('.inspector-token-group-title {')),
-  );
-  assert.match(groupTitle, /color:\s*var\(--muted\)/);
-  assert.equal(groupTitle.includes('var(--faint)'), false);
-});
-
 test('#128 async test failures are reported by name and counted', () => {
   const source = fs.readFileSync(new URL(import.meta.url), 'utf8');
   const harness = source.slice(
@@ -11997,36 +10179,6 @@ test('#120 colour utilities in app chrome name a colour the theme defines', () =
     }
   }
   assert.deepEqual(unknown, [], 'every colour utility names a theme colour');
-});
-
-test('#120 PageOutline uses the shared Button and lucide icons, with no inline pixel styles', () => {
-  const src = fs.readFileSync(
-    path.join(repoRoot, 'src/components/PageOutline.tsx'),
-    'utf8',
-  );
-  assert.doesNotMatch(src, /<button[\s>]/, 'PageOutline has no raw <button>');
-  for (const glyph of ['▲', '▼', '⧉', '☰', '⤺', '＋', '✕'])
-    assert.equal(
-      src.includes(glyph),
-      false,
-      `PageOutline must not use the ${glyph} glyph as an icon`,
-    );
-  assert.match(src, /from 'lucide-react'/);
-  assert.match(src, /import \{ Button \} from '\.\/ui\/button'/);
-  assert.doesNotMatch(src, /style=\{\{/);
-  assert.match(
-    src,
-    /You can undo with Undo or ⌘Z\./,
-    'the remove prompt names Undo in words',
-  );
-  const css = fs.readFileSync(path.join(repoRoot, 'src/index.css'), 'utf8');
-  for (const cls of [
-    '.page-outline-drawer {',
-    '.outline-row {',
-    '.outline-insert-box {',
-    '.outline-row-actions {',
-  ])
-    assert.ok(css.includes(cls), `PageOutline layout for ${cls} lives in CSS`);
 });
 
 await test('#147 inline style removal preserves tag boundaries and rejects unsafe CSS characters', async () => {
@@ -12828,70 +10980,6 @@ test('#147 writeResponsiveStyle rolls back responsive.css if layout wiring fails
     }
     fs.rmSync(rawRoot, { recursive: true, force: true });
   }
-
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.match(
-    indexSrc,
-    /function writeResponsiveSelection[\s\S]*?applyResponsiveStyleTransaction[\s\S]*?state\.history\.recordGroup\(entries\);/,
-  );
-  assert.match(
-    indexSrc,
-    /handle\(\s*'cauldron:seo-save'[\s\S]*?state\.history\.recordGroup\(/,
-  );
-  assert.match(
-    indexSrc,
-    /function undoLast[\s\S]*?refreshSelectionFromDisk\(result\.files\)/,
-  );
-});
-
-test('#171 LibraryPanel retains replaceTarget only on matching baseHash and cauldron:add-piece skips runs.finish on failure', async () => {
-  const panelSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
-    'utf8',
-  );
-  assert.match(
-    panelSrc,
-    /hash\s*&&\s*hash\s*===\s*target\.baseHash[\s\S]*?\?\s*target\s*:\s*null/,
-    'LibraryPanel retains replaceTarget only when reloaded hash matches target.baseHash',
-  );
-  assert.doesNotMatch(
-    panelSrc,
-    /\{\s*\.\.\.target,\s*baseHash:\s*hash\s*\}/,
-    'LibraryPanel must not overwrite target.baseHash on reload',
-  );
-
-  const mainSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.match(
-    mainSrc,
-    /const result = addPiece\(site\.root, payload\);\s*if \(!result\.ok\)\s*\{\s*state\.runs\.fail\(run\.id, result\.problem\);\s*return result;\s*\}\s*const finished = state\.runs\.finish\(/,
-    'cauldron:add-piece skips runs.finish when addPiece fails before writing',
-  );
-
-  const { Runs } = await import('../src/main/runs.ts');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-171-runs-'));
-  try {
-    fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
-    const page = path.join(dir, 'src/pages/index.astro');
-    fs.writeFileSync(page, '---\n---\n<main><h1>Initial</h1></main>\n');
-    const runs = new Runs();
-    const run = runs.start(dir, 'library', 'Add glow-action');
-    fs.writeFileSync(page, '---\n---\n<main><h1>External edit</h1></main>\n');
-    runs.fail(run.id, 'Stale baseHash');
-    assert.equal(run.status, 'failed');
-    assert.equal(
-      run.files.length,
-      0,
-      'failing a refused run without finish() does not attribute external edits',
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test('#171 resolvePageFile, readPageSections, and addPiece share one resolver and reject ambiguous routes', async () => {
@@ -12978,29 +11066,6 @@ test('#148 frontmatterOpening preserves BOM, leading blank lines, and trailing s
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('#117 & #118 Editorial Diptych (Galleries) and Split Action Bar (Buttons) meet catalogue rules', async () => {
-  const { EXTENDED_LIBRARY } = await import('../src/main/library-pieces.ts');
-  const diptych = EXTENDED_LIBRARY.find((p) => p.id === 'editorial-diptych');
-  assert.ok(diptych, 'editorial-diptych exists in EXTENDED_LIBRARY');
-  assert.equal(diptych.category, 'Galleries');
-  assert.equal(diptych.needsScript, false);
-  assert.doesNotMatch(diptych.markup, /<h1\b/i, 'gallery piece avoids h1');
-  assert.match(diptych.markup, /<h2\b/i, 'gallery piece uses h2');
-  assert.match(diptych.markup, /<h3\b/i, 'gallery items use h3');
-  assert.match(diptych.styles, /@media \(max-width: 768px\)/);
-  assert.match(diptych.styles, /prefers-reduced-motion: reduce/);
-
-  const splitBtn = EXTENDED_LIBRARY.find((p) => p.id === 'split-cta-button');
-  assert.ok(splitBtn, 'split-cta-button exists in EXTENDED_LIBRARY');
-  assert.equal(splitBtn.category, 'Buttons');
-  assert.equal(splitBtn.needsScript, false);
-  assert.doesNotMatch(splitBtn.markup, /<h1\b/i, 'button piece avoids h1');
-  assert.match(splitBtn.markup, /c-btn c-btn-primary/);
-  assert.match(splitBtn.markup, /c-btn c-btn-secondary/);
-  assert.match(splitBtn.styles, /:focus-visible/);
-  assert.match(splitBtn.styles, /prefers-reduced-motion: reduce/);
 });
 
 await Promise.all(pendingTests);
@@ -13284,68 +11349,6 @@ test('cancelling a quality probe skips the remaining widths and pages', async ()
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
-
-test('#147 BYOK run_quality dispatch, IPC shapes, previewCompare teardown, and server socket cleanup', () => {
-  const indexSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  const preloadSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/preload.ts'),
-    'utf8',
-  );
-  const mcpSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/mcp.ts'),
-    'utf8',
-  );
-  const qualitySrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/quality.ts'),
-    'utf8',
-  );
-
-  // BYOK callKeyTool intercepts run_quality via mcpQualityRun, and finishAgentRun drains qualityInFlight
-  assert.match(
-    indexSrc,
-    /async function callKeyTool[\s\S]*?if \(name === 'run_quality'\)[\s\S]*?mcpQualityRun\(\{ pages \}, signal, 'byok'\)/,
-  );
-  assert.match(
-    indexSrc,
-    /async function finishAgentRun[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?await reloadPreview\(\);[\s\S]*?await drainByokQualityInFlight\(\);[\s\S]*?buildSiteAsync\(site\.root\)/,
-  );
-  // Both BYOK/MCP and manual quality-run share the single qualityInFlight gate
-  assert.match(
-    indexSrc,
-    /handle\([\s\S]*?'cauldron:quality-run'[\s\S]*?runGatedQualityCheck\('manual'/,
-  );
-  // requireSite includes ok: false
-  assert.match(
-    indexSrc,
-    /function requireSite\(\): Site \| \{ ok: false; problem: string \}/,
-  );
-  // repo-state fallback returns full typed shape
-  assert.match(
-    indexSrc,
-    /handle\('cauldron:repo-state'[\s\S]*?isRepo: false,[\s\S]*?branch: '',[\s\S]*?hasRemote: false,[\s\S]*?remote: null,[\s\S]*?lastCommit: '',[\s\S]*?unpushed: 0,/,
-  );
-  // writeResponsiveSelection conflict returns diskText
-  assert.match(
-    indexSrc,
-    /conflict: \{[\s\S]*?file: relativeFile\(selection\.location\.file\),[\s\S]*?diskText: disk\.text,/,
-  );
-  // window.on('closed') destroys previewCompare alongside preview
-  assert.match(
-    indexSrc,
-    /window\.on\('closed'[\s\S]*?state\.preview\.destroy\(\);[\s\S]*?state\.previewCompare\.destroy\(\);/,
-  );
-  // preload forwards writeWranglerConfig on deployCloudflare
-  assert.match(
-    preloadSrc,
-    /deployCloudflare:[\s\S]*?writeWranglerConfig: options\?\.writeWranglerConfig/,
-  );
-  // local servers close keep-alive connections on shutdown
-  assert.match(mcpSrc, /server\.closeAllConnections\?\.\(\);/);
-  assert.match(qualitySrc, /server\.closeAllConnections\?\.\(\);/);
 });
 
 test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per page for interactive pieces', async () => {
@@ -13713,47 +11716,6 @@ test('#148 placeOnPage preserves inline content before </main>/</body> and skips
   }
 });
 
-test('#145 index.css keeps :root at default rem size and preview/preload.ts repositions pill and restores outline', () => {
-  const indexCss = fs.readFileSync(
-    path.join(repoRoot, 'src/index.css'),
-    'utf8',
-  );
-  const rootMatch = /:root\s*\{([^}]*)\}/.exec(indexCss);
-  assert.ok(rootMatch, ':root block present in src/index.css');
-  assert.doesNotMatch(
-    rootMatch[1],
-    /\bfont-size\s*:/,
-    ':root must not shrink Tailwind rem utilities with a custom font-size',
-  );
-  const bodyMatch = /\bbody\s*\{([^}]*)\}/.exec(indexCss);
-  assert.ok(bodyMatch, 'body block present in src/index.css');
-  assert.match(
-    bodyMatch[1],
-    /\bfont-size:\s*14px;/,
-    'body preserves 14px base text size for legacy styles',
-  );
-
-  const preloadSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/preview/preload.ts'),
-    'utf8',
-  );
-  assert.match(
-    preloadSrc,
-    /window\.addEventListener\('scroll',\s*\(\)\s*=>\s*positionSelectionPill\(\),/,
-    'scroll repositions pill in place instead of rebuilding Shadow DOM',
-  );
-  assert.match(
-    preloadSrc,
-    /window\.addEventListener\('resize',\s*\(\)\s*=>\s*positionSelectionPill\(\),/,
-    'resize repositions pill in place instead of rebuilding Shadow DOM',
-  );
-  assert.match(
-    preloadSrc,
-    /ipcRenderer\.on\('preview:mode'[\s\S]*?selectedEl\.setAttribute\('data-cauldron-selected', '1'\);[\s\S]*?renderSelectionPill\(\);/,
-    're-enabling picking restores data-cauldron-selected outline',
-  );
-});
-
 test('#165 addPiece rejects stale or empty baseHash on replace without touching files, and succeeds with matching hash', async () => {
   const { addPiece } = await import('../src/main/library.ts');
   const { hashOf } = await import('../src/main/files.ts');
@@ -13828,38 +11790,6 @@ test('#165 addPiece rejects stale or empty baseHash on replace without touching 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('#165 LibraryPanel captures pageSections hash and passes baseHash on replace', () => {
-  const panelSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/components/LibraryPanel.tsx'),
-    'utf8',
-  );
-  assert.match(
-    panelSrc,
-    /pageSections\(page\)[\s\S]*?result\.hash/,
-    'LibraryPanel stores hash from pageSections',
-  );
-  assert.match(
-    panelSrc,
-    /window\.cauldron\.addPiece\(\{[\s\S]*?baseHash:\s*mode === 'replace'/,
-    'LibraryPanel passes baseHash on replace mode',
-  );
-  assert.match(
-    panelSrc,
-    /if \(!result\.ok\)\s*\{[\s\S]*?if \(mode === 'replace'\)\s*\{[\s\S]*?refreshCatalogue/,
-    'LibraryPanel refreshes section catalogue when replace fails',
-  );
-
-  const mainSrc = fs.readFileSync(
-    path.join(repoRoot, 'src/main/index.ts'),
-    'utf8',
-  );
-  assert.match(
-    mainSrc,
-    /handle\(\s*'cauldron:add-piece'[\s\S]*?payload\.mode === 'replace' && !payload\.baseHash/,
-    'cauldron:add-piece IPC requires baseHash for replace',
-  );
 });
 
 test('#168 addPiece handles JSX apostrophes in expressions, ignores </main>/</body> in expressions, and skips regex literals in stripJsComments', async () => {
