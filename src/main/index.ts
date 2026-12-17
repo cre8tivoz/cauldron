@@ -82,7 +82,6 @@ import {
 } from './directions';
 import {
   clearMcpCallsLog,
-  mcpCalls,
   startMcpServer,
   toolsFor,
   toRequest,
@@ -168,12 +167,8 @@ const SMOKE = process.env.CAULDRON_SMOKE === '1';
 // drive the real app in the background. It grants no other shortcut: the
 // renderer, preload, IPC and backend all run exactly as a person sees them.
 const BACKGROUND_TEST = process.env.CAULDRON_BACKGROUND_TEST === '1';
-let sawUnexpectedError = '';
 let pendingProblem: string | null = null;
 let editorRendererGone = false;
-const E2E_SITE = E2E_HARNESS_ENABLED
-  ? (process.env.CAULDRON_E2E_SITE ?? '')
-  : '';
 /**
  * The Astro version verified for this workflow in the project-backend proof
  * (real installs from the shared store; see the issue-32 backend record).
@@ -350,7 +345,6 @@ function send(channel: string, payload: unknown): void {
 }
 
 function status(message: string): void {
-  if (E2E_SITE) console.log(`STATUS ${message}`);
   state.status = [...state.status.slice(-80), message];
   send('cauldron:status', message);
 }
@@ -406,7 +400,6 @@ function reportUnexpectedError(
 ): void {
   const detail = formatUnexpectedError(error);
   const message = `Unexpected ${kind}: ${detail}`;
-  sawUnexpectedError = detail;
   console.error(`Cauldron hit an unexpected ${kind}:`, error);
   status(message);
   notifyProblem(message);
@@ -414,8 +407,7 @@ function reportUnexpectedError(
     !isEditorUiAvailable(state.window, editorRendererGone) &&
     app.isPackaged &&
     !SMOKE &&
-    !BACKGROUND_TEST &&
-    !E2E_SITE
+    !BACKGROUND_TEST
   ) {
     dialog.showErrorBox('Cauldron hit an unexpected error', message);
   }
@@ -874,7 +866,6 @@ async function mcpQualityRun(
 async function startMcp(site: Site): Promise<void> {
   state.mcp?.close();
   state.mcp = null;
-  mcpToolCalls.length = 0;
   try {
     state.mcp = await startMcpServer({
       root: site.root,
@@ -883,7 +874,6 @@ async function startMcp(site: Site): Promise<void> {
       readSelection: () => selectionView(),
       readDesign: () => designView(),
       qualityRun: (payload) => mcpQualityRun(payload),
-      record: (call) => recordMcpToolCall(call),
     });
     status(`Outside agents can connect on ${state.mcp.url}`);
     // Ticket 20: give Hermes this site's connection now, so its gateway has
@@ -1731,8 +1721,6 @@ function sendAgent(
   });
 
   state.beforeLocs = [];
-  lastAgentEvents = [];
-  lastAgentPrompt = prompt;
   const run = state.runs.start(site.root, payload.tool, payload.request);
   state.agentRunId = run.id;
   void collectLocs().then((locs) => {
@@ -1749,7 +1737,6 @@ function sendAgent(
     event: Parameters<Parameters<typeof runAgent>[0]['onEvent']>[0],
   ) => {
     if (state.agentRunId !== run.id) return;
-    lastAgentEvents.push(event);
     if (event.type === 'tool' && event.paths) {
       for (const file of event.paths)
         claimForRun(run.id, path.resolve(site.root, file));
@@ -2996,7 +2983,7 @@ async function createPage(page: { path: string; title: string }) {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   if (!ready) {
-    if (BACKGROUND_TEST || E2E_SITE) {
+    if (BACKGROUND_TEST) {
       console.error(
         `createPage failed to become ready: ${url} (server url: ${state.server?.url})`,
       );
@@ -3592,63 +3579,6 @@ function handlePick(payload: unknown): void {
   pushSelection();
 }
 
-let lastAgentEvents: Array<{
-  type: string;
-  text?: string;
-  name?: string;
-  paths?: string[];
-}> = [];
-const MAX_MCP_CALLS = 200;
-const MAX_MCP_ARG_CHARS = 512;
-
-/** Every tool call an outside agent made, bounded and without large file bodies (ticket 18 evidence). */
-const mcpToolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-function summarizeMcpArgs(
-  args: Record<string, unknown>,
-): Record<string, unknown> {
-  const summary: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (key === 'content' && typeof value === 'string') {
-      summary[key] = `[${value.length} chars]`;
-    } else if (typeof value === 'string' && value.length > MAX_MCP_ARG_CHARS) {
-      summary[key] =
-        `${value.slice(0, MAX_MCP_ARG_CHARS)}… [${value.length} chars]`;
-    } else {
-      summary[key] = value;
-    }
-  }
-  return summary;
-}
-
-function recordMcpToolCall(call: {
-  name: string;
-  args: Record<string, unknown>;
-}): void {
-  if (mcpToolCalls.length >= MAX_MCP_CALLS) {
-    mcpToolCalls.splice(0, mcpToolCalls.length - MAX_MCP_CALLS + 1);
-  }
-  mcpToolCalls.push({ name: call.name, args: summarizeMcpArgs(call.args) });
-}
-let lastAgentPrompt = '';
-let agentDoneWaiter:
-  | ((result: { ok: boolean; runId?: string; note?: string }) => void)
-  | null = null;
-
-function waitForAgentDone(
-  timeoutMs: number,
-): Promise<{ ok: boolean; runId?: string; note?: string }> {
-  return new Promise((resolve) => {
-    agentDoneWaiter = resolve;
-    setTimeout(() => {
-      if (agentDoneWaiter === resolve) {
-        agentDoneWaiter = null;
-        resolve({ ok: false, note: 'The agent did not finish in time.' });
-      }
-    }, timeoutMs).unref();
-  });
-}
-
 function setDirectionTo(id: string): { ok: boolean; problem?: string } {
   const site = requireSite();
   if ('problem' in site) return { ok: false, problem: site.problem };
@@ -3756,12 +3686,6 @@ async function finishAgentRun(note: string): Promise<void> {
         `Run ${run.id}: ${run.problems.join(', ')} could not be read. ${run.note}`,
       );
     send('cauldron:agent-done', { runId: id, note: run.note });
-    agentDoneWaiter?.({
-      ok: run.status !== 'failed' && !note,
-      runId: id,
-      note: run.note,
-    });
-    agentDoneWaiter = null;
   } finally {
     if (state.agentRunId === id) {
       state.agent = null;
@@ -3851,7 +3775,7 @@ function showSplash(): Splash | null {
   // CAULDRON_SPLASH_PROOF lets the hidden smoke run exercise and photograph
   // this path without taking the screen (used by the packaging proof).
   const proof = process.env.CAULDRON_SPLASH_PROOF ?? '';
-  if ((SMOKE || E2E_SITE || BACKGROUND_TEST) && !proof) return null;
+  if ((SMOKE || BACKGROUND_TEST) && !proof) return null;
   let image = '';
   try {
     image = fs.readFileSync(splashImagePath()).toString('base64');
@@ -3946,8 +3870,7 @@ function createWindow(splash: Splash | null = null): BrowserWindow {
     if (splash && !splash.window.isDestroyed()) splash.window.close();
     // Background test runs keep the window off-screen; the interface still
     // renders and is fully drivable over CDP, exactly like a shown window.
-    if (!SMOKE && !E2E_SITE && !BACKGROUND_TEST && !window.isDestroyed())
-      window.show();
+    if (!SMOKE && !BACKGROUND_TEST && !window.isDestroyed()) window.show();
   };
   window.once('ready-to-show', reveal);
   window.webContents.once('did-fail-load', () => {
@@ -4033,386 +3956,6 @@ function createWindow(splash: Splash | null = null): BrowserWindow {
   return window;
 }
 
-async function runE2eTests(): Promise<boolean> {
-  if (!E2E_HARNESS_ENABLED || !E2E_SITE) return false;
-
-  function harnessApi() {
-    return {
-      mcpInfo: async () =>
-        state.mcp ? { url: state.mcp.url, code: state.mcp.code } : null,
-      // Ticket 17 reads the same history the person's Undo uses.
-      history: () =>
-        state.history.list().map((change) => ({
-          file: path.relative(state.site?.root ?? '', change.file),
-          label: change.label,
-          runId: change.runId,
-          afterHash: change.afterHash,
-          created: change.created ?? false,
-        })),
-      // Ticket 17: a real agent run sets state.agentRunId in sendAgent; the
-      // harness needs the same tagging without launching a provider.
-      tagAgentRun: (id: string | null) => {
-        state.agentRunId = id;
-      },
-      addPiece: (payload: {
-        pieceId: string;
-        page: string;
-        mode: 'add' | 'replace';
-        replaceSelector?: string;
-        baseHash?: string;
-      }) => {
-        if (!state.site) return { ok: false, problem: 'No site.' };
-        const run = state.runs.start(
-          state.site.root,
-          'library',
-          `Add ${payload.pieceId}`,
-        );
-        const result = addPiece(state.site.root, payload);
-        state.runs.finish(state.site.root, run.id);
-        return { ...result, runId: run.id };
-      },
-      collections: () => (state.site ? readCollections(state.site.root) : []),
-      runs: () => state.runs.list(),
-      repoState: () =>
-        state.site
-          ? repoStateAsync(state.site.root)
-          : { isRepo: false, changes: [] },
-      publish: (payload: { message: string; push: boolean }) =>
-        state.site
-          ? publishAsync(state.site.root, payload)
-          : { ok: false, problem: 'No site.' },
-      qualityRun: async (payload: { pages?: string[] }) => {
-        if (!state.site)
-          return {
-            built: false,
-            findings: [],
-            measured: [],
-            buildLog: '',
-            builtAt: '',
-          };
-        return checkSite({
-          root: state.site.root,
-          direction: directionFor(state.site.root),
-          pages: payload?.pages ?? ['/'],
-          changed: lastRunChanges(),
-        });
-      },
-      entry: (file: string) =>
-        state.site ? readEntry(state.site.root, file) : { problem: 'No site.' },
-      saveEntry: (payload: {
-        file: string;
-        baseHash: string;
-        change: Record<string, string>;
-        keepMine?: boolean;
-      }) =>
-        state.site ? saveContent(payload) : { ok: false, problem: 'No site.' },
-      openSiteAt,
-      startPreview,
-      stopPreview,
-      previewLoad: (url: string) => state.preview.load(url),
-      previewBridgeAbsent: () =>
-        state.preview.webContents?.executeJavaScript(
-          'typeof window.cauldron === "undefined" && typeof window.require === "undefined" && typeof window.process === "undefined"',
-        ),
-      previewHtml: () =>
-        state.preview.webContents?.executeJavaScript(
-          'document.documentElement.outerHTML',
-        ) as Promise<string>,
-      previewClick: (selector: string) =>
-        state.preview.webContents?.executeJavaScript(
-          `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; el.click(); return { tag: el.tagName.toLowerCase(), text: el.textContent }; })()`,
-        ) as Promise<unknown>,
-      previewClickLeaf: async () => {
-        const contents = state.preview.webContents;
-        if (!contents || contents.isDestroyed()) return null;
-        const count = Number(
-          await contents.executeJavaScript(
-            `(() => {
-              const wanted = ['H1','H2','H3','H4','P','LI','SPAN','BUTTON','A'];
-              const all = [...document.querySelectorAll('[data-cauldron-source-loc], [data-astro-source-loc]')].filter((el) =>
-                el.children.length === 0 &&
-                el.textContent.trim().length > 2 &&
-                wanted.includes(el.tagName)
-              );
-              all.sort((a, b) => wanted.indexOf(a.tagName) - wanted.indexOf(b.tagName));
-              window.__cauldronLeafCandidates = all;
-              return all.length;
-            })()`,
-          ),
-        );
-        if (!Number.isFinite(count) || count <= 0) return null;
-        let fallback: { tag: string; text: string } | null = null;
-        for (let index = 0; index < count; index += 1) {
-          // Clear stale selection first so we wait for this click's own pick IPC.
-          state.selection = null;
-          const picked = (await contents.executeJavaScript(
-            `(() => {
-              const el = window.__cauldronLeafCandidates?.[${index}];
-              if (!el) return null;
-              el.click();
-              return { tag: el.tagName.toLowerCase(), text: el.textContent };
-            })()`,
-          )) as { tag: string; text: string } | null;
-          if (!picked) continue;
-          if (!fallback) fallback = picked;
-          const deadline = Date.now() + 800;
-          while (Date.now() < deadline && !state.selection) {
-            await new Promise((resolve) => setTimeout(resolve, 25));
-          }
-          const selected = state.selection as SelectionState | null;
-          if (selected?.snapshot.textEditable) return picked;
-        }
-        if (fallback) {
-          await contents.executeJavaScript(
-            `window.__cauldronLeafCandidates?.[0]?.click();`,
-          );
-          const deadline = Date.now() + 800;
-          while (Date.now() < deadline && !state.selection) {
-            await new Promise((resolve) => setTimeout(resolve, 25));
-          }
-        }
-        return fallback;
-      },
-      getSelection: () => state.selection,
-      writeText: (value: string) => writeSelection({ kind: 'text', value }),
-      writeStyle: (properties: Record<string, string>) =>
-        writeSelection({ kind: 'style', properties }),
-      forceWrite: (operation: unknown) =>
-        writeSelection(operation as EditOperation, { force: true }),
-      undo: () => undoLast(),
-      createPage: (page: { path: string; title: string }) => createPage(page),
-      runAction: (request: unknown) =>
-        state.site
-          ? sharedAction(request as ActionRequest)
-          : { ok: false, problem: 'No site.' },
-      startRun: (payload: { tool: string; prompt: string }) => {
-        if (!state.site) return { ok: false };
-        state.beforeLocs = [];
-        const run = state.runs.start(
-          state.site.root,
-          payload.tool,
-          payload.prompt,
-        );
-        void collectLocs().then((locs) => {
-          state.beforeLocs = locs.elements;
-        });
-        return { ok: true, run: { id: run.id } };
-      },
-      beforeLocsCount: () => state.beforeLocs.length,
-      previewEval: (script: string) =>
-        state.preview.webContents?.executeJavaScript(
-          script,
-        ) as Promise<unknown>,
-      finishRun: async (id: string) => {
-        if (!state.site) return { ok: false };
-        await reloadPreview();
-        const after = await collectLocs();
-        const run = state.runs.finish(state.site.root, id, {
-          outside: outsideWrites(runStartedAt(id)),
-        });
-        if (!run) return { ok: false };
-        recordRunComparison(state.site.root, run, after);
-        return {
-          ok: true,
-          compared: after.problem === null,
-          run: {
-            files: run.files.map((file) => file.file),
-            deletedFiles: run.files
-              .filter((file) => file.status === 'removed')
-              .map((file) => file.file),
-            highlighted: run.highlighted,
-            cssChanges: run.cssChanges ?? [],
-            otherPages: run.otherPages ?? [],
-          },
-        };
-      },
-      setDirection: (id: string) => setDirectionTo(id),
-      sendAgent: (payload: { tool: AgentTool; request: string }) =>
-        sendAgent(payload),
-      cancelAgent: () => {
-        state.agent?.cancel();
-        return true;
-      },
-      agentStatuses: () =>
-        lastAgentEvents
-          .filter((event) => event.type === 'status')
-          .map((event) => event.text ?? ''),
-      agentErrors: () =>
-        lastAgentEvents
-          .filter((event) => event.type === 'error')
-          .map((event) => event.text ?? ''),
-      waitForAgent: (timeout: number) => waitForAgentDone(timeout),
-      settleRenderer: async () => {
-        const contents = state.window?.webContents;
-        if (!contents || contents.isDestroyed()) return;
-        await contents.executeJavaScript(
-          `new Promise(resolve => setTimeout(resolve, 0)).then(() => window.cauldron.runs())`,
-        );
-      },
-      agentReply: () =>
-        // Streamed pieces (delta) continue the previous text, as in the panel.
-        lastAgentEvents
-          .filter((event) => event.type === 'text')
-          .reduce(
-            (reply, event) =>
-              (event as { delta?: boolean }).delta
-                ? reply + (event.text ?? '')
-                : reply
-                  ? `${reply}\n${event.text ?? ''}`
-                  : (event.text ?? ''),
-            '',
-          ),
-      /** The exact brief handed to the agent process, for the Codex proof. */
-      agentPrompt: () => lastAgentPrompt,
-      /** Every event the run reported, in order, so progress can be checked. */
-      agentEvents: () =>
-        lastAgentEvents.map((event) => ({
-          type: event.type,
-          text: event.text ?? '',
-          name: event.name ?? '',
-          paths: event.paths,
-        })),
-      /** The Cauldron actions an outside agent actually asked for. */
-      mcpServed: () => mcpCalls(),
-      agentTools: () =>
-        lastAgentEvents
-          .filter((event) => event.type === 'tool')
-          .map((event) => event.name ?? ''),
-      agentRunning: () => Boolean(state.agent),
-      /** Ticket 18: the session id the app will resume for a tool on this site. */
-      agentSession: (tool: string) =>
-        (state.site ? state.sessions.get(state.site.root) : undefined)?.[
-          tool as AgentTool
-        ] ?? null,
-      /** Ticket 18: the tool calls the outside-agent connection actually served. */
-      mcpCalls: () => mcpToolCalls.slice(),
-      clearMcpCalls: () => {
-        mcpToolCalls.length = 0;
-        clearMcpCallsLog();
-      },
-      buildPromptText: (request: string) => {
-        const site = state.site;
-        const direction = site ? directionFor(site.root) : null;
-        return buildPrompt({
-          request,
-          siteName: site?.name ?? '',
-          direction,
-          selection: promptSelection(),
-          catalogue: actionCatalogue(site?.name),
-        });
-      },
-      undoRun: (id: string) =>
-        state.site
-          ? state.runs.undo(state.site.root, id)
-          : { ok: false, problem: 'No site.' },
-      saveDraft: (drafts: Draft[]) => {
-        if (state.site) saveDrafts(state.site.root, drafts);
-      },
-      restoreDraft: (draft: Draft) => restoreDraft(draft),
-      status,
-      site: () => state.site,
-    };
-  }
-
-  // Closing the window used to throw "Object has been destroyed" and put a dialog
-  // on screen. This exercises that exact path.
-  if (process.env.CAULDRON_CLOSE_TEST) {
-    await openSiteAt(E2E_SITE);
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    state.window?.close();
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    console.log(
-      sawUnexpectedError
-        ? `CLOSE FAIL: ${sawUnexpectedError}`
-        : 'CLOSE PASS: window closed cleanly after a site and preview were open',
-    );
-    app.exit(sawUnexpectedError ? 1 : 0);
-    return true;
-  }
-
-  const e2e = await import('./e2e');
-  const api = harnessApi();
-  const suites: Array<[string, () => Promise<void>]> = [
-    ['CAULDRON_TASTE_TEST', () => e2e.runTasteTest()],
-    [
-      'CAULDRON_CHANGE_TASTE_TEST',
-      () => e2e.runChangeTasteTest(E2E_SITE, api as never),
-    ],
-    [
-      'CAULDRON_UI_TEST',
-      () => e2e.runUiTest(E2E_SITE, state.window!, state.preview, openSiteAt),
-    ],
-    ['CAULDRON_PUBLISH_TEST', () => e2e.runPublishTest(E2E_SITE, api as never)],
-    [
-      'CAULDRON_PUBLISH_UI_TEST',
-      () =>
-        e2e.runPublishUiTest(E2E_SITE, state.window!, api as never, openSiteAt),
-    ],
-    ['CAULDRON_QUALITY_TEST', () => e2e.runQualityTest(E2E_SITE, api as never)],
-    [
-      'CAULDRON_QUALITY_FEEDBACK_TEST',
-      () => e2e.runQualityFeedbackTest(E2E_SITE, state.window!, api as never),
-    ],
-    ['CAULDRON_LIBRARY_TEST', () => e2e.runLibraryTest(E2E_SITE, api as never)],
-    ['CAULDRON_CONTENT_TEST', () => e2e.runContentTest(E2E_SITE, api as never)],
-    [
-      'CAULDRON_CODEX_TEST',
-      () => e2e.runCodexProofTest(E2E_SITE, api as never),
-    ],
-    [
-      'CAULDRON_HERMES_TEST',
-      () => e2e.runHermesProofTest(E2E_SITE, api as never),
-    ],
-    ['CAULDRON_BRIEF_TEST', () => e2e.runBriefTest(E2E_SITE, api as never)],
-    ['CAULDRON_AGENT_TEST', () => e2e.runAgentTest(E2E_SITE, api as never)],
-    [
-      'CAULDRON_CLAUDE_TEST',
-      () => e2e.runClaudeProofTest(E2E_SITE, state.window!, api as never),
-    ],
-    [
-      'CAULDRON_FAILURE_TEST',
-      () =>
-        e2e.runFailureTest(
-          E2E_SITE,
-          state.window!,
-          api as never,
-          openSiteAt,
-          process.env.CAULDRON_FAILURE_CONTENT_SITE,
-        ),
-    ],
-    [
-      'CAULDRON_ACTIONS_TEST',
-      () => e2e.runActionsParityTest(E2E_SITE, api as never, state.window!),
-    ],
-    [
-      'CAULDRON_CRASH_TEST',
-      () =>
-        e2e.runCrashTest(
-          E2E_SITE,
-          state.window!,
-          api as never,
-          openSiteAt,
-          process.env.CAULDRON_CRASH_TEST === 'restore' ? 'restore' : 'type',
-        ),
-    ],
-    [
-      'CAULDRON_COMPARE_TEST',
-      () =>
-        e2e.runCompareTest(E2E_SITE, state.window!, api as never, openSiteAt),
-    ],
-  ];
-
-  for (const [envKey, runSuite] of suites) {
-    if (process.env[envKey]) {
-      await runSuite();
-      return true;
-    }
-  }
-
-  await e2e.runEndToEnd(E2E_SITE, api as never);
-  return true;
-}
-
 async function isTextInputActiveIn(target: WebContents): Promise<boolean> {
   if (target.isDestroyed()) return false;
   try {
@@ -4486,14 +4029,13 @@ export function start(): void {
   });
 
   app.whenReady().then(async () => {
-    if ((SMOKE || E2E_SITE || BACKGROUND_TEST) && process.platform === 'darwin')
+    if ((SMOKE || BACKGROUND_TEST) && process.platform === 'darwin')
       app.dock?.hide();
     // Development runs otherwise show Electron's own icon in the Dock. The
     // packaged app reads build/icon.icns from its bundle.
     if (
       !app.isPackaged &&
       !SMOKE &&
-      !E2E_SITE &&
       !BACKGROUND_TEST &&
       process.platform === 'darwin'
     ) {
@@ -4549,8 +4091,6 @@ export function start(): void {
       });
     }
 
-    if (E2E_HARNESS_ENABLED && E2E_SITE && (await runE2eTests())) return;
-
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -4571,7 +4111,6 @@ export function start(): void {
     state.server?.stop();
     state.mcp?.close();
     clearHermesConnection();
-    mcpToolCalls.length = 0;
     clearMcpCallsLog();
   });
 }

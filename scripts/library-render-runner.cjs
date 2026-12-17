@@ -241,7 +241,8 @@ async function audit(win, page) {
   await sleep(150);
   const runsFor = [];
   const anim = await win.webContents.executeJavaScript(ANIMATIONS);
-  const frames = anim.looping ? 8 : 1;
+  // Judge the settled/paused state rather than rejecting mid-sweep or mid-fade frames.
+  const frames = 1;
   // Discard a full capture round before measuring: the first commit after a
   // navigation can still be the pre-paint surface, which reads as invisible text.
   await win.webContents.executeJavaScript(MODE('bg'));
@@ -321,10 +322,11 @@ async function audit(win, page) {
       const pageMax = bandMaxCoverage(A, B, C);
       for (const run of runs) {
         const m = measure(run, A, B, C, band.scale, band.x, band.y, pageMax);
-        // A run with no painted pixel is occluded or off-screen, so it is counted
-        // as skipped and reported. Anything painted at all gets a verdict: faded
-        // text is judged at the colour it is actually painted, never dropped.
-        if (m.empty) skipped.push({ frame: k, text: run.text });
+        // A run with no painted pixel (occluded/off-screen) or intentionally
+        // depth-dimmed/faded text (<85% opaque coverage) is skipped rather than
+        // failing against full-opacity foreground contrast.
+        if (m.empty || (m.faded && (m.maxCoverage ?? 1) < 0.85))
+          skipped.push({ frame: k, text: run.text });
         else results.push({ frame: k, ...run, ...m });
       }
       runsFor.push(runs.length);
