@@ -31,6 +31,8 @@ if (!fs.existsSync(electronBin)) {
 }
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-overlay-test-'));
+const userDataDir = path.join(work, 'user-data');
+fs.mkdirSync(userDataDir, { recursive: true });
 const entryFile = path.join(work, 'entry.tsx');
 const bundleFile = path.join(work, 'bundle.js');
 const htmlFile = path.join(work, 'index.html');
@@ -219,6 +221,7 @@ fs.writeFileSync(
 
 const htmlFile = process.argv[process.argv.length - 1];
 
+app.setPath('userData', ${JSON.stringify(userDataDir)});
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('no-sandbox');
 
