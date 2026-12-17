@@ -12984,6 +12984,29 @@ test('#148 frontmatterOpening preserves BOM, leading blank lines, and trailing s
   }
 });
 
+test('#117 & #118 Editorial Diptych (Galleries) and Split Action Bar (Buttons) meet catalogue rules', async () => {
+  const { EXTENDED_LIBRARY } = await import('../src/main/library-pieces.ts');
+  const diptych = EXTENDED_LIBRARY.find((p) => p.id === 'editorial-diptych');
+  assert.ok(diptych, 'editorial-diptych exists in EXTENDED_LIBRARY');
+  assert.equal(diptych.category, 'Galleries');
+  assert.equal(diptych.needsScript, false);
+  assert.doesNotMatch(diptych.markup, /<h1\b/i, 'gallery piece avoids h1');
+  assert.match(diptych.markup, /<h2\b/i, 'gallery piece uses h2');
+  assert.match(diptych.markup, /<h3\b/i, 'gallery items use h3');
+  assert.match(diptych.styles, /@media \(max-width: 768px\)/);
+  assert.match(diptych.styles, /prefers-reduced-motion: reduce/);
+
+  const splitBtn = EXTENDED_LIBRARY.find((p) => p.id === 'split-cta-button');
+  assert.ok(splitBtn, 'split-cta-button exists in EXTENDED_LIBRARY');
+  assert.equal(splitBtn.category, 'Buttons');
+  assert.equal(splitBtn.needsScript, false);
+  assert.doesNotMatch(splitBtn.markup, /<h1\b/i, 'button piece avoids h1');
+  assert.match(splitBtn.markup, /c-btn c-btn-primary/);
+  assert.match(splitBtn.markup, /c-btn c-btn-secondary/);
+  assert.match(splitBtn.styles, /:focus-visible/);
+  assert.match(splitBtn.styles, /prefers-reduced-motion: reduce/);
+});
+
 await Promise.all(pendingTests);
 
 test('cancelling a quality build waits for a resistant build descendant', async () => {

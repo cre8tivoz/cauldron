@@ -1,6 +1,6 @@
 # Library catalogue
 
-What ships in the component browser today: 31 pieces in seven categories. 26 come from the section catalogue and five are the original credited starters (marked _starter_).
+What ships in the component browser today: 33 pieces in seven categories. 28 come from the section catalogue and five are the original credited starters (marked _starter_).
 
 The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` for the starters) — if this table and the code disagree, the code is right and this table is a bug. Adding a piece means adding a row here in the same pull request.
 
@@ -19,11 +19,13 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | **Holo Card**                        | Cards        | An iridescent holographic card with a moving sheen                                                                 | —      |
 | **Masonry Gallery**                  | Galleries    | Staggered columns of real prints with captions                                                                     | —      |
 | **Coverflow**                        | Galleries    | A 3D carousel with perspective tilt and a floor reflection: arrows, swipe or click a side card to bring it forward | yes    |
+| **Editorial Diptych**                | Galleries    | A two-up gallery strip pairing tall and wide prints with captions and series notes                                 | —      |
 | **Command Palette**                  | Navigation   | A keyboard command menu: type to filter, arrow keys to move, Enter to go, "/" to open it from anywhere             | yes    |
 | **Dock Navigation**                  | Navigation   | A row of labelled destinations with drawn icons on a shelf, the current page marked                                | —      |
 | **Pill Navigation**                  | Navigation   | A floating glass pill with an active indicator                                                                     | —      |
 | **Specular Button**                  | Buttons      | A button with a gradient edge and a specular shine sweep                                                           | —      |
 | **Glow Call to Action**              | Buttons      | A pulsing glow around a single decisive button                                                                     | —      |
+| **Split Action Bar**                 | Buttons      | A primary action paired with a secondary outlined link and a short reassurance line                                | —      |
 | **Soft-light button** _starter_      | Buttons      | A short call to action: a label, a heading, one line and one button with a soft light behind it                    | —      |
 | **Process Stepper**                  | Sections     | A numbered process with a live progress track and a highlighted current step                                       | —      |
 | **Stat Band**                        | Sections     | Oversized figures in a glowing band with hairline dividers and trend chips                                         | —      |
@@ -45,12 +47,12 @@ The source of truth is `src/main/library-pieces.ts` (and `src/main/library.ts` f
 | Text effects | 4      |
 | Backgrounds  | 4      |
 | Cards        | 3      |
-| Galleries    | 2      |
+| Galleries    | 3      |
 | Navigation   | 3      |
-| Buttons      | 3      |
+| Buttons      | 4      |
 | Sections     | 12     |
 
-Galleries (2) is the thinnest category. On the content side there is a pricing ticket, a process stepper, a pull quote, an FAQ list, a comparison table, a team grid, a location and opening-hours block and a post list. A suggestion for another everyday small-business block is welcome as an issue, no code required.
+Cards (3), Galleries (3), and Navigation (3) are now the smallest categories. On the content side there is a pricing ticket, a process stepper, a pull quote, an FAQ list, a comparison table, a team grid, a location and opening-hours block and a post list. A suggestion for another everyday small-business block is welcome as an issue, no code required.
 
 ## How a piece is built
 
