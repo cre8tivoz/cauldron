@@ -1,15 +1,15 @@
 {
-  "revision": "8dd0ed1+uncommitted",
+  "revision": "376100b+uncommitted",
   "pieces": 33,
   "palettes": 1,
-  "renderedPages": 47,
-  "measuredTextRuns": 370,
-  "passed": 488,
+  "renderedPages": 55,
+  "measuredTextRuns": 526,
+  "passed": 660,
   "failed": 0,
   "failures": [],
   "worstByPiece": {
     "editorial-intro": {
-      "ratio": 7.14,
+      "ratio": 7.17,
       "need": 4.5,
       "palette": "showcase:Coral Pop",
       "text": "Start a conversation",
@@ -23,7 +23,7 @@
       "frame": 0
     },
     "glow-action": {
-      "ratio": 7.91,
+      "ratio": 7.93,
       "need": 4.5,
       "palette": "showcase:Obsidian Violet",
       "text": "Forty-five minutes with the two ",
@@ -44,14 +44,21 @@
       "frame": 0
     },
     "gradient-headline": {
-      "ratio": 8.01,
+      "ratio": 7.38,
+      "need": 4.5,
+      "palette": "showcase:Obsidian Violet",
+      "text": "Introducing",
+      "frame": 0
+    },
+    "gradient-headline (running)": {
+      "ratio": 7.38,
       "need": 4.5,
       "palette": "showcase:Obsidian Violet",
       "text": "Introducing",
       "frame": 0
     },
     "shiny-sweep": {
-      "ratio": 9.15,
+      "ratio": 11.88,
       "need": 4.5,
       "palette": "showcase:Berry Pulse",
       "text": "A moving highlight, clipped to t",
@@ -72,70 +79,84 @@
       "frame": 0
     },
     "stepper": {
-      "ratio": 4.61,
+      "ratio": 5.41,
       "need": 4.5,
       "palette": "showcase:Solar Amber",
-      "text": "✓",
+      "text": "4",
       "frame": 0
     },
     "stepper (running)": {
-      "ratio": 5.03,
+      "ratio": 5.32,
       "need": 4.5,
       "palette": "showcase:Solar Amber",
       "text": "4",
       "frame": 0
     },
     "marquee-strip": {
-      "ratio": 16.11,
+      "ratio": 16.07,
       "need": 4.5,
       "palette": "showcase:Acid Noir",
-      "text": "Motion",
+      "text": "Selected clients & disciplines",
+      "frame": 0
+    },
+    "marquee-strip (running)": {
+      "ratio": 16.07,
+      "need": 4.5,
+      "palette": "showcase:Acid Noir",
+      "text": "Selected clients & disciplines",
       "frame": 0
     },
     "aurora-field": {
-      "ratio": 8.84,
+      "ratio": 8.83,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Layered gradients drift behind t",
       "frame": 0
     },
     "aurora-field (running)": {
-      "ratio": 8.85,
+      "ratio": 8.84,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Layered gradients drift behind t",
       "frame": 0
     },
     "dot-matrix": {
-      "ratio": 11.45,
+      "ratio": 11.44,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
       "text": "A radial dot field that fades to",
       "frame": 0
     },
     "dot-matrix (running)": {
-      "ratio": 11.45,
+      "ratio": 11.44,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
       "text": "A radial dot field that fades to",
       "frame": 0
     },
     "grain-gradient": {
-      "ratio": 6.21,
+      "ratio": 6.33,
       "need": 4.5,
       "palette": "showcase:Coral Pop",
-      "text": "New collection",
+      "text": "A gradient wash with a tactile g",
+      "frame": 0
+    },
+    "grain-gradient (running)": {
+      "ratio": 6.34,
+      "need": 4.5,
+      "palette": "showcase:Coral Pop",
+      "text": "A gradient wash with a tactile g",
       "frame": 0
     },
     "spotlight-card": {
-      "ratio": 6.64,
+      "ratio": 6.62,
       "need": 4.5,
       "palette": "showcase:Berry Pulse",
       "text": "Featured",
       "frame": 0
     },
     "spotlight-card (running)": {
-      "ratio": 6.64,
+      "ratio": 6.62,
       "need": 4.5,
       "palette": "showcase:Berry Pulse",
       "text": "Featured",
@@ -156,7 +177,7 @@
       "frame": 0
     },
     "holo-card": {
-      "ratio": 6.8,
+      "ratio": 6.82,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Early access, source files, and ",
@@ -170,10 +191,17 @@
       "frame": 0
     },
     "masonry-gallery": {
-      "ratio": 8.93,
+      "ratio": 7.82,
       "need": 4.5,
       "palette": "showcase:Coral Pop",
-      "text": "Poem by Minamoto no Muneyuki",
+      "text": "04",
+      "frame": 0
+    },
+    "masonry-gallery (running)": {
+      "ratio": 7.82,
+      "need": 4.5,
+      "palette": "showcase:Coral Pop",
+      "text": "04",
       "frame": 0
     },
     "coverflow": {
@@ -191,56 +219,56 @@
       "frame": 0
     },
     "editorial-diptych": {
-      "ratio": 6.69,
+      "ratio": 6.66,
       "need": 4.5,
       "palette": "showcase:Vermilion Press",
-      "text": "View plate",
+      "text": "Plate 01",
       "frame": 0
     },
     "dock-nav": {
-      "ratio": 5.56,
+      "ratio": 5.54,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
-      "text": "Home",
+      "text": "Contact",
       "frame": 0
     },
     "dock-nav (running)": {
       "ratio": 5.54,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
-      "text": "Home",
+      "text": "Contact",
       "frame": 0
     },
     "pill-nav": {
-      "ratio": 4.53,
+      "ratio": 5.73,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Work",
       "frame": 0
     },
     "pill-nav (running)": {
-      "ratio": 5.14,
+      "ratio": 5.74,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Work",
       "frame": 0
     },
     "specular-button": {
-      "ratio": 9.16,
+      "ratio": 9.15,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Two actions, one with a magnetic",
       "frame": 0
     },
     "specular-button (running)": {
-      "ratio": 9.07,
+      "ratio": 9.06,
       "need": 4.5,
       "palette": "showcase:Electric Cobalt",
       "text": "Two actions, one with a magnetic",
       "frame": 0
     },
     "glow-cta": {
-      "ratio": 8.06,
+      "ratio": 8.08,
       "need": 4.5,
       "palette": "showcase:Berry Pulse",
       "text": "Free 20-minute call. No obligati",
@@ -257,7 +285,7 @@
       "ratio": 7.65,
       "need": 4.5,
       "palette": "showcase:Acid Noir",
-      "text": "Direct booking",
+      "text": "Open Wednesday to Sunday. Instan",
       "frame": 0
     },
     "stat-band": {
@@ -268,42 +296,49 @@
       "frame": 0
     },
     "stat-band (running)": {
-      "ratio": 9.12,
+      "ratio": 9.17,
       "need": 4.5,
       "palette": "showcase:Vermilion Press",
       "text": "Sites shipped",
       "frame": 0
     },
     "editorial-hero": {
-      "ratio": 4.5,
+      "ratio": 4.89,
       "need": 4.5,
       "palette": "showcase:Coral Pop",
       "text": "See recent work",
       "frame": 0
     },
     "pricing-ticket": {
-      "ratio": 9.15,
+      "ratio": 9.35,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
       "text": "Project",
       "frame": 0
     },
     "pricing-ticket (running)": {
-      "ratio": 8.29,
+      "ratio": 9.15,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
       "text": "Project",
       "frame": 0
     },
     "pull-quote": {
-      "ratio": 7.95,
+      "ratio": 6.04,
       "need": 4.5,
       "palette": "showcase:Berry Pulse",
-      "text": "Owner, Sunday Table, Fitzroy",
+      "text": "MD",
       "frame": 0
     },
     "faq-list": {
-      "ratio": 8.85,
+      "ratio": 7.53,
+      "need": 4.5,
+      "palette": "showcase:Emerald Night",
+      "text": "Most small sites go live three t",
+      "frame": 0
+    },
+    "faq-list (running)": {
+      "ratio": 7.53,
       "need": 4.5,
       "palette": "showcase:Emerald Night",
       "text": "Most small sites go live three t",
@@ -316,11 +351,18 @@
       "text": "Not included",
       "frame": 0
     },
+    "comparison-table (running)": {
+      "ratio": 7.65,
+      "need": 4.5,
+      "palette": "showcase:Acid Noir",
+      "text": "Not included",
+      "frame": 0
+    },
     "team-grid": {
-      "ratio": 8.19,
+      "ratio": 7.82,
       "need": 4.5,
       "palette": "showcase:Coral Pop",
-      "text": "The studio",
+      "text": "Words and content",
       "frame": 0
     },
     "location-hours": {
@@ -330,7 +372,21 @@
       "text": "Kitchen closes half an hour befo",
       "frame": 0
     },
+    "location-hours (running)": {
+      "ratio": 7.87,
+      "need": 4.5,
+      "palette": "showcase:Solar Amber",
+      "text": "Kitchen closes half an hour befo",
+      "frame": 0
+    },
     "post-list": {
+      "ratio": 8.1,
+      "need": 4.5,
+      "palette": "showcase:Obsidian Violet",
+      "text": "Journal",
+      "frame": 0
+    },
+    "post-list (running)": {
       "ratio": 8.1,
       "need": 4.5,
       "palette": "showcase:Obsidian Violet",
