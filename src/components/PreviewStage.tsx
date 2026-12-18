@@ -191,13 +191,15 @@ export function PreviewStage({
               >
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <SelectTrigger
-                      size="sm"
-                      className="mono w-auto max-w-[170px]"
-                      aria-label="Current page"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
+                    <span className="inline-flex">
+                      <SelectTrigger
+                        size="sm"
+                        className="mono w-auto max-w-[170px]"
+                        aria-label="Current page"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent>Switch preview page</TooltipContent>
                 </Tooltip>

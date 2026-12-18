@@ -52,13 +52,15 @@ export function VersionDrawer({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <Tooltip>
-        <DialogTrigger asChild>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Version history">
-              <History size={15} />
-            </Button>
-          </TooltipTrigger>
-        </DialogTrigger>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Version history">
+                <History size={15} />
+              </Button>
+            </DialogTrigger>
+          </span>
+        </TooltipTrigger>
         <TooltipContent>Version history</TooltipContent>
       </Tooltip>
       <DialogContent className="gap-3" side="right">

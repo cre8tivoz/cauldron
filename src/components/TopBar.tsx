@@ -115,20 +115,22 @@ export function TopBar({
           onOpenChange={onProjectMenuOpenChange}
         >
           <Tooltip>
-            <DropdownMenuTrigger asChild>
-              <TooltipTrigger asChild>
-                <button
-                  className="topbar-project-btn"
-                  type="button"
-                  aria-label="Switch project"
-                >
-                  <span className="site-name">
-                    {site ? site.name : 'No site open'}
-                  </span>
-                  <ChevronDown size={12} />
-                </button>
-              </TooltipTrigger>
-            </DropdownMenuTrigger>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="topbar-project-btn"
+                    type="button"
+                    aria-label="Switch project"
+                  >
+                    <span className="site-name">
+                      {site ? site.name : 'No site open'}
+                    </span>
+                    <ChevronDown size={12} />
+                  </button>
+                </DropdownMenuTrigger>
+              </span>
+            </TooltipTrigger>
             <TooltipContent>Switch project</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
@@ -303,14 +305,16 @@ export function TopBar({
         {site && view === 'build' ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Toggle
-                variant="outline"
-                pressed={picking}
-                onPressedChange={() => onTogglePick()}
-              >
-                <SelectIcon size={13} />
-                <span>Select</span>
-              </Toggle>
+              <span className="inline-flex">
+                <Toggle
+                  variant="outline"
+                  pressed={picking}
+                  onPressedChange={() => onTogglePick()}
+                >
+                  <SelectIcon size={13} />
+                  <span>Select</span>
+                </Toggle>
+              </span>
             </TooltipTrigger>
             <TooltipContent>
               Click an element in the preview to edit it

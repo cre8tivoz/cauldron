@@ -236,17 +236,19 @@ export function Inspector({
                         return (
                           <Tooltip key={layer.id} hidePreview={false}>
                             <TooltipTrigger asChild>
-                              <ToggleGroupItem
-                                value={layer.id}
-                                className="h-[26px] text-[11px] font-semibold"
-                              >
-                                <span>{layer.shortLabel}</span>
-                                {count > 0 ? (
-                                  <span className="inspector-layer-count">
-                                    {count}
-                                  </span>
-                                ) : null}
-                              </ToggleGroupItem>
+                              <span className="flex w-full">
+                                <ToggleGroupItem
+                                  value={layer.id}
+                                  className="h-[26px] w-full text-[11px] font-semibold"
+                                >
+                                  <span>{layer.shortLabel}</span>
+                                  {count > 0 ? (
+                                    <span className="inspector-layer-count">
+                                      {count}
+                                    </span>
+                                  ) : null}
+                                </ToggleGroupItem>
+                              </span>
                             </TooltipTrigger>
                             <TooltipContent>
                               {layer.mediaQuery
@@ -346,27 +348,29 @@ export function Inspector({
                                             hidePreview={false}
                                           >
                                             <TooltipTrigger asChild>
-                                              <Toggle
-                                                type="button"
-                                                variant="outline"
-                                                aria-label={`${row.label} colour: ${choice.title}`}
-                                                pressed={active}
-                                                className="size-7 rounded-md data-[state=on]:outline data-[state=on]:outline-2 data-[state=on]:outline-offset-2 data-[state=on]:outline-violet"
-                                                style={{
-                                                  backgroundColor:
-                                                    choice.swatch,
-                                                }}
-                                                onPressedChange={(pressed) =>
-                                                  onApplyStyle(
-                                                    {
-                                                      [row.property]: pressed
-                                                        ? choice.value
-                                                        : '',
-                                                    },
-                                                    editingLayer,
-                                                  )
-                                                }
-                                              />
+                                              <span className="inline-flex">
+                                                <Toggle
+                                                  type="button"
+                                                  variant="outline"
+                                                  aria-label={`${row.label} colour: ${choice.title}`}
+                                                  pressed={active}
+                                                  className="size-7 rounded-md data-[state=on]:outline data-[state=on]:outline-2 data-[state=on]:outline-offset-2 data-[state=on]:outline-violet"
+                                                  style={{
+                                                    backgroundColor:
+                                                      choice.swatch,
+                                                  }}
+                                                  onPressedChange={(pressed) =>
+                                                    onApplyStyle(
+                                                      {
+                                                        [row.property]: pressed
+                                                          ? choice.value
+                                                          : '',
+                                                      },
+                                                      editingLayer,
+                                                    )
+                                                  }
+                                                />
+                                              </span>
                                             </TooltipTrigger>
                                             <TooltipContent>
                                               {choice.title}
@@ -392,25 +396,27 @@ export function Inspector({
                                             hidePreview={false}
                                           >
                                             <TooltipTrigger asChild>
-                                              <Toggle
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                className="px-2 font-normal"
-                                                pressed={active}
-                                                onPressedChange={(pressed) =>
-                                                  onApplyStyle(
-                                                    {
-                                                      [row.property]: pressed
-                                                        ? choice.value
-                                                        : '',
-                                                    },
-                                                    editingLayer,
-                                                  )
-                                                }
-                                              >
-                                                {choice.shortLabel}
-                                              </Toggle>
+                                              <span className="inline-flex">
+                                                <Toggle
+                                                  type="button"
+                                                  variant="outline"
+                                                  size="sm"
+                                                  className="px-2 font-normal"
+                                                  pressed={active}
+                                                  onPressedChange={(pressed) =>
+                                                    onApplyStyle(
+                                                      {
+                                                        [row.property]: pressed
+                                                          ? choice.value
+                                                          : '',
+                                                      },
+                                                      editingLayer,
+                                                    )
+                                                  }
+                                                >
+                                                  {choice.shortLabel}
+                                                </Toggle>
+                                              </span>
                                             </TooltipTrigger>
                                             <TooltipContent>
                                               {choice.title}
