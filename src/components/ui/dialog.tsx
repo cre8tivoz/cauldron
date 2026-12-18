@@ -2,11 +2,28 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '../../lib/utils';
+import { useTrackOverlayOpen } from './preview-overlay';
 
 function Dialog({
+  onOpenChange,
+  hidePreview = true,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+  hidePreview?: boolean;
+}) {
+  const handleOpenChange = useTrackOverlayOpen({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onOpenChange,
+    enabled: hidePreview,
+  });
+  return (
+    <DialogPrimitive.Root
+      data-slot="dialog"
+      {...props}
+      onOpenChange={handleOpenChange}
+    />
+  );
 }
 
 function DialogTrigger({
@@ -108,7 +125,10 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-base font-semibold text-foreground', className)}
+      className={cn(
+        'font-display text-base font-semibold tracking-tight text-foreground',
+        className,
+      )}
       {...props}
     />
   );

@@ -41,7 +41,7 @@ The site stays ordinary Astro files in the person's own folder and must build wi
 
 These are decisions, not oversights. Want to argue one? Open an issue. Don't quietly change it.
 
-- **The app look.** Source Sans 3, system light and dark. Ink buttons, violet selection (`--primary` and `--accent` in `src/index.css`). Agent panel on the left, live preview in the centre, inspector on the right. Minimum window 1280 × 800. The websites it makes must still work at phone, tablet and desktop widths.
+- **The app look.** Geist (UI) and Plus Jakarta Sans (headings), system light and dark. Ink buttons, violet selection (`--primary` and `--accent` in `src/index.css`). Agent panel on the left, live preview in the centre, inspector on the right. Minimum window 1280 × 800. The websites it makes must still work at phone, tablet and desktop widths.
 - **The ten design directions.** Keep them all, including Componine, Niki Studio and Henry From Online.
 - **Unsigned Mac distribution.** Releases are an unsigned Apple Silicon build (`Cauldron-darwin-arm64-<version>.zip`) on GitHub Releases, with "Open Anyway" instructions in `README.md`. There is no Apple Developer certificate, so code signing and notarisation are not available. Don't plan them or open work for them.
 - **Mac today, Windows planned (#123).** Don't scatter untested Windows/Linux conditionals from a Mac; Windows support will be built and verified properly on a Windows machine.

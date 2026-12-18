@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LibrarySpecimen } from './LibrarySpecimen';
-import { X, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 
 type Props = {
   busy: boolean;
@@ -193,7 +194,6 @@ export function ProjectHome({
   const [templatesProblem, setTemplatesProblem] = useState<string | null>(null);
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const nameInput = useRef<HTMLInputElement | null>(null);
-  const newDialogRef = useRef<HTMLDialogElement | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -203,49 +203,6 @@ export function ProjectHome({
   }, []);
 
   const hasRecents = recents.length > 0;
-
-  // Sync the native modal <dialog> open state via showModal() / close().
-  useEffect(() => {
-    const dialog = newDialogRef.current;
-    if (!dialog) return;
-    if (newDialogOpen && hasRecents) {
-      if (!dialog.open) dialog.showModal();
-      nameInput.current?.focus();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [newDialogOpen, hasRecents]);
-
-  // Fallback for engines without native <dialog closedby="any"> light-dismiss.
-  useEffect(() => {
-    const dialog = newDialogRef.current;
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
-    let pressedOutside = false;
-    const isOutside = (event: PointerEvent) => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-    const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event) && dialog.open) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-    dialog.addEventListener('pointerdown', onPointerDown);
-    dialog.addEventListener('pointerup', onPointerUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', onPointerDown);
-      dialog.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [hasRecents]);
 
   // The File > New Project item (⌘N) opens the creation modal when projects
   // already exist, or focuses the inline form on first launch.
@@ -759,7 +716,12 @@ export function ProjectHome({
     <div className="pane-body home" style={{ padding: 24, overflowY: 'auto' }}>
       <div className="home-header">
         <div>
-          <h1 style={{ fontSize: 18, margin: '0 0 4px' }}>Projects</h1>
+          <h1
+            className="font-display tracking-tight"
+            style={{ fontSize: 18, margin: '0 0 4px' }}
+          >
+            Projects
+          </h1>
           <p className="hint" style={{ margin: 0 }}>
             Start a new Astro project, open one you already have, or return to
             something from your library.
@@ -935,31 +897,20 @@ export function ProjectHome({
         <>
           {recentsSection}
           {openByPathCard}
-          <dialog
-            ref={newDialogRef}
-            className="cauldron-dialog cauldron-dialog-wide"
-            aria-labelledby="new-project-dialog-title"
-            {...({ closedby: 'any' } as Record<string, string>)}
-            onClose={() => setNewDialogOpen(false)}
-          >
-            <div className="cauldron-dialog-head">
-              <h1
-                id="new-project-dialog-title"
-                className="cauldron-dialog-title"
-              >
-                New Astro project
-              </h1>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close new project dialog"
-                onClick={() => setNewDialogOpen(false)}
-              >
-                <X size={14} />
-              </Button>
-            </div>
-            <div className="cauldron-dialog-body">{newProjectFormBody}</div>
-          </dialog>
+          <Dialog open={newDialogOpen} onOpenChange={setNewDialogOpen}>
+            <DialogContent
+              className="max-w-[min(980px,calc(100vw-48px))] max-h-[calc(100vh-48px)] overflow-y-auto"
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                nameInput.current?.focus();
+              }}
+            >
+              <DialogHeader className="border-b border-border pb-3">
+                <DialogTitle>New Astro project</DialogTitle>
+              </DialogHeader>
+              {newProjectFormBody}
+            </DialogContent>
+          </Dialog>
         </>
       ) : (
         <>
@@ -975,7 +926,12 @@ export function ProjectHome({
               gap: 10,
             }}
           >
-            <h2 style={{ fontSize: 14, margin: 0 }}>New Astro project</h2>
+            <h2
+              className="font-display tracking-tight"
+              style={{ fontSize: 14, margin: 0 }}
+            >
+              New Astro project
+            </h2>
             {newProjectFormBody}
           </section>
           {openByPathCard}

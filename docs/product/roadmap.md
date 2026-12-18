@@ -26,11 +26,9 @@ What's in the way: pieces are written as portable `.astro` files with scoped CSS
 
 ### The front-end UI
 
-The shared primitive kit landed in v0.152.0: spacing tokens (`--space-1..8`), Radix-based Button/Toggle/Dialog primitives in `src/components/ui/`, lucide icons at their call sites, a keyboard-accessible splitter, a List|Grid component browser, selection-derived replace, a version-history drawer and Edit|Preview stage modes — with over 550 lines of hand-rolled CSS deleted in the same change. `docs/contributing/front-end.md` is the kit's rulebook; work here now means using it, not extending around it.
+The shared primitive kit landed in v0.152.0: spacing tokens (`--space-1..8`), Radix-based UI primitives in `src/components/ui/`, lucide icons at their call sites, a keyboard-accessible splitter, a List|Grid component browser, selection-derived replace, a version-history drawer and Edit|Preview stage modes — with over 550 lines of hand-rolled CSS deleted in the same change. `docs/contributing/front-end.md` is the kit's rulebook; work here now means using it, not extending around it.
 
-Since v0.152.0, the live-testing layout, flow, and UI kit migration fixes have landed: multi-column component grid framing (#94 / PR #98), macOS traffic-light clearance above the rail (#95 / PR #99), streamlined screen-to-screen flow with the top-bar project switcher and unsaved-edit guards (#96 / PR #100), ARIA `tablist` navigation in the Inspector (#119), full migration of native `<select>` controls and dialogs onto `src/components/ui/` (#120, #145 / PR #162), and resilience fixes for async IPC guards, unmount draft flushing, and visible error banners (PR #162). What is left:
-
-- **The app font** — Source Sans 3 at 14px does not read as well as it should. Replacing it is a maintainer decision, not a pull request away; discussion is tracked in issue #97 rather than swapping the stack directly.
+Since v0.152.0, the live-testing layout, flow, and UI kit migration fixes have landed: multi-column component grid framing (#94 / PR #98), macOS traffic-light clearance above the rail (#95 / PR #99), streamlined screen-to-screen flow with the top-bar project switcher and unsaved-edit guards (#96 / PR #100), full migration of native controls, inspector tabs, inputs, and dialogs onto `src/components/ui/` (#119, #120, #145), the Geist + Plus Jakarta Sans app typography upgrade (#97), and resilience fixes for async IPC guards, unmount draft flushing, and visible error banners.
 
 ### The interactive canvas
 

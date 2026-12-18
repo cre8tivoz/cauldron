@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { PageOutline } from './PageOutline';
 import { AssetTray } from './AssetTray';
 import { MousePointer2 } from 'lucide-react';
@@ -15,6 +15,9 @@ import {
   type EditingLayer,
 } from '../responsive-layer';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { Textarea } from './ui/textarea';
 import { Toggle } from './ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
@@ -63,34 +66,9 @@ export function Inspector({
   onNavigateToLibrary,
 }: Props) {
   const [tab, setTab] = useState<InspectorTab>('element');
-  const tabsId = useId();
-  const tabRefs = useRef<
-    Partial<Record<InspectorTab, HTMLButtonElement | null>>
-  >({});
   const [text, setText] = useState('');
   const [newAttribute, setNewAttribute] = useState('');
   const [newValue, setNewValue] = useState('');
-
-  const handleTabKeyDown = (
-    index: number,
-    event: KeyboardEvent<HTMLButtonElement>,
-  ) => {
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % INSPECTOR_TABS.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + INSPECTOR_TABS.length) % INSPECTOR_TABS.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = INSPECTOR_TABS.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextTab = INSPECTOR_TABS[nextIndex].id;
-    setTab(nextTab);
-    tabRefs.current[nextTab]?.focus();
-  };
 
   useEffect(() => {
     setText(selection?.text ?? '');
@@ -119,41 +97,22 @@ export function Inspector({
     : [];
 
   return (
-    <div className="inspector-container">
+    <Tabs
+      value={tab}
+      onValueChange={(next) => setTab(next as InspectorTab)}
+      className="inspector-container"
+    >
       {/* 3-Way Inspector Tabs */}
-      <div className="inspector-nav-tabs" role="tablist" aria-label="Inspector">
-        {INSPECTOR_TABS.map((item, idx) => {
-          const selected = tab === item.id;
-          return (
-            <Button
-              key={item.id}
-              ref={(node) => {
-                tabRefs.current[item.id] = node;
-              }}
-              id={`${tabsId}-tab-${item.id}`}
-              type="button"
-              variant="ghost"
-              size="sm"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`${tabsId}-panel-${item.id}`}
-              tabIndex={selected ? 0 : -1}
-              className="inspector-nav-tab relative h-8 flex-1 rounded-none px-2 text-xs font-semibold text-muted-foreground hover:text-foreground aria-selected:text-foreground focus-visible:ring-inset"
-              onClick={() => setTab(item.id)}
-              onKeyDown={(event) => handleTabKeyDown(idx, event)}
-            >
-              {item.label}
-            </Button>
-          );
-        })}
-      </div>
+      <TabsList aria-label="Inspector">
+        {INSPECTOR_TABS.map((item) => (
+          <TabsTrigger key={item.id} value={item.id}>
+            {item.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
-      <div
-        role="tabpanel"
-        id={`${tabsId}-panel-element`}
-        aria-labelledby={`${tabsId}-tab-element`}
-        hidden={tab !== 'element'}
-        className="inspector-tab-panel"
+      <TabsContent
+        value="element"
         tabIndex={tab === 'element' && !selection ? 0 : undefined}
       >
         {tab === 'element' ? (
@@ -218,7 +177,7 @@ export function Inspector({
                   <div className="inspector-section-content">
                     {selection.textEditable ? (
                       <div className="field inspector-text-field">
-                        <textarea
+                        <Textarea
                           rows={4}
                           value={text}
                           onChange={(event) => {
@@ -236,7 +195,7 @@ export function Inspector({
                             }
                           }}
                           aria-label="Element text"
-                          className="inspector-textarea"
+                          className="resize-y text-[13px]"
                         />
                         <div className="field-caption">
                           <span className="hint">
@@ -469,10 +428,10 @@ export function Inspector({
                                 {name}
                               </label>
                               <div className="inspector-row-control">
-                                <input
+                                <Input
                                   id={`style-${editingLayer}-${name}`}
                                   defaultValue={value}
-                                  className="inspector-row-input"
+                                  className="h-[30px] flex-1 px-2 text-xs"
                                   onChange={(event) => {
                                     if (editingLayer === 'base') {
                                       onDraft(
@@ -524,10 +483,10 @@ export function Inspector({
                             {attribute.name}
                           </label>
                           <div className="inspector-row-control">
-                            <input
+                            <Input
                               id={`attr-${attribute.name}`}
                               defaultValue={attribute.value}
-                              className="inspector-row-input"
+                              className="h-[30px] flex-1 px-2 text-xs"
                               onChange={(event) =>
                                 onDraft(
                                   `attribute:${attribute.name}`,
@@ -571,19 +530,19 @@ export function Inspector({
                           setNewValue('');
                         }}
                       >
-                        <input
+                        <Input
                           id="new-attribute"
                           placeholder="name"
                           value={newAttribute}
-                          className="inspector-row-input flex-1"
+                          className="h-[30px] flex-1 px-2 text-xs"
                           onChange={(event) =>
                             setNewAttribute(event.target.value)
                           }
                         />
-                        <input
+                        <Input
                           placeholder="value"
                           value={newValue}
-                          className="inspector-row-input flex-[1.4]"
+                          className="h-[30px] flex-[1.4] px-2 text-xs"
                           onChange={(event) => setNewValue(event.target.value)}
                           aria-label="Setting value"
                         />
@@ -602,15 +561,9 @@ export function Inspector({
             </>
           )
         ) : null}
-      </div>
+      </TabsContent>
 
-      <div
-        role="tabpanel"
-        id={`${tabsId}-panel-outline`}
-        aria-labelledby={`${tabsId}-tab-outline`}
-        hidden={tab !== 'outline'}
-        className="inspector-tab-panel"
-      >
+      <TabsContent value="outline">
         {tab === 'outline' ? (
           <PageOutline
             site={site ?? null}
@@ -618,15 +571,9 @@ export function Inspector({
             onNavigateToLibrary={onNavigateToLibrary}
           />
         ) : null}
-      </div>
+      </TabsContent>
 
-      <div
-        role="tabpanel"
-        id={`${tabsId}-panel-assets`}
-        aria-labelledby={`${tabsId}-tab-assets`}
-        hidden={tab !== 'assets'}
-        className="inspector-tab-panel"
-      >
+      <TabsContent value="assets">
         {tab === 'assets' ? (
           <AssetTray
             site={site ?? null}
@@ -635,7 +582,7 @@ export function Inspector({
             onApplyAttribute={onApplyAttribute}
           />
         ) : null}
-      </div>
-    </div>
+      </TabsContent>
+    </Tabs>
   );
 }

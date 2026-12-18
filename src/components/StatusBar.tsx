@@ -1,6 +1,6 @@
-import { StopIcon } from './Icons';
-import { Play } from 'lucide-react';
+import { Play, Square } from 'lucide-react';
 import { formatPreviewHost, formatStatusMessage } from '../status-bar';
+import { Button } from './ui/button';
 import { StatusPill } from './ui/primitives';
 
 type Props = {
@@ -35,25 +35,27 @@ export function StatusBar({
             ) : (
               <span>Preview stopped</span>
             )}
-            <button
+            <Button
               type="button"
-              className="status-action-btn"
+              variant="outline"
+              size="sm"
+              className="ml-1 h-[22px] gap-1 px-2 text-[11px] bg-panel-sunken hover:bg-panel-raised"
               onClick={onTogglePreview}
               disabled={busy}
               title={running ? 'Stop preview server' : 'Start preview server'}
             >
               {running ? (
                 <>
-                  <StopIcon size={10} />
+                  <Square className="size-2.5 fill-current" />
                   <span>Stop</span>
                 </>
               ) : (
                 <>
-                  <Play size={10} />
+                  <Play className="size-2.5" />
                   <span>Start preview</span>
                 </>
               )}
-            </button>
+            </Button>
           </StatusPill>
         ) : null}
       </span>

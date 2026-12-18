@@ -182,27 +182,31 @@ export function AgentPanel({
 
         {direction ? (
           <div className="agent-direction-subhead">
-            <button
+            <Button
               type="button"
-              className="agent-direction-link"
+              variant="ghost"
+              size="sm"
+              className="h-auto justify-start px-0 py-0 text-[13px] font-normal text-foreground hover:bg-transparent hover:text-violet"
               onClick={onOpenDesign}
               title="Change design direction"
             >
               Building to <strong>{direction.name}</strong>
-            </button>
+            </Button>
             <span className="agent-direction-fonts">
               {direction.fonts.display} · {direction.fonts.body}
             </span>
           </div>
         ) : (
           <div className="agent-direction-subhead">
-            <button
+            <Button
               type="button"
-              className="agent-direction-link"
+              variant="ghost"
+              size="sm"
+              className="h-auto justify-start px-0 py-0 text-[13px] font-normal text-foreground hover:bg-transparent hover:text-violet"
               onClick={onOpenDesign}
             >
               Choose a design direction
-            </button>
+            </Button>
           </div>
         )}
         {tool === 'key' ? <AiKeySettings disabled={running} /> : null}

@@ -65,6 +65,13 @@ import {
   PopoverTrigger,
 } from ${JSON.stringify(path.join(repo, 'src/components/ui/popover.tsx'))};
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from ${JSON.stringify(path.join(repo, 'src/components/ui/dialog.tsx'))};
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -143,6 +150,16 @@ function Harness() {
             </TooltipTrigger>
             <TooltipContent>Tooltip text</TooltipContent>
           </Tooltip>
+
+          <Dialog>
+            <DialogTrigger asChild>
+              <button id="test-dialog-trigger" type="button">Open dialog</button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Test dialog</DialogTitle>
+              <DialogDescription>Dialog body</DialogDescription>
+            </DialogContent>
+          </Dialog>
         </div>
 
         <div style={{ flex: 1, width: 1440, height: 760, position: 'relative' }}>
@@ -300,6 +317,11 @@ app.whenReady().then(async () => {
         name: 'Tooltip',
         openExpr: \`(() => { const el = document.getElementById('test-tooltip-trigger'); el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })); el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false, pointerType: 'mouse' })); })()\`,
         closeExpr: \`(() => { const el = document.getElementById('test-tooltip-trigger'); el.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false, pointerType: 'mouse' })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()\`,
+      },
+      {
+        name: 'Dialog',
+        openExpr: \`document.getElementById('test-dialog-trigger').click()\`,
+        closeExpr: \`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))\`,
       },
     ];
 

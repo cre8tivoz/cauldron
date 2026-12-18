@@ -6,7 +6,9 @@ import {
 } from '../library-filter';
 import { normalizeSiteRoute } from '../status-bar';
 import { LayoutGrid, List } from 'lucide-react';
+import { cn } from '../lib/utils';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 import {
   Select,
   SelectContent,
@@ -334,27 +336,36 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
 
       {/* Category Pills Bar */}
       <div className="library-category-bar">
-        {LIBRARY_CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`category-pill ${category === cat ? 'active-pill' : ''}`}
-            onClick={() => setCategory(cat)}
-          >
-            {cat}
-          </button>
-        ))}
+        {LIBRARY_CATEGORIES.map((cat) => {
+          const active = category === cat;
+          return (
+            <Button
+              key={cat}
+              type="button"
+              variant={active ? 'default' : 'outline'}
+              size="sm"
+              aria-pressed={active}
+              className={cn(
+                'category-pill rounded-full px-3.5 text-xs',
+                active ? 'active-pill font-semibold' : 'text-muted-foreground',
+              )}
+              onClick={() => setCategory(cat)}
+            >
+              {cat}
+            </Button>
+          );
+        })}
       </div>
 
       {/* Search, Component Replacement, and Undo Bar */}
       <div className="library-controls-bar">
-        <input
+        <Input
           type="search"
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder="Search sections..."
           aria-label="Search sections"
-          className="library-search-input"
+          className="h-[30px] max-w-[280px] min-w-[160px] flex-[1_1_200px] bg-background text-[13px]"
         />
         <ToggleGroup
           type="single"

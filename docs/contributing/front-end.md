@@ -50,7 +50,7 @@ The current rail item (and `Publish` when on `publish`) carries `aria-current="p
 
 ## The inspector
 
-`src/components/Inspector.tsx` has three tabs in an ARIA `tablist` with keyboard arrow navigation: **Element**, **Outline** and **Photos**. Outline renders `PageOutline`; Photos renders `AssetTray`. Element starts empty with a hint until the user picks something in the preview.
+`src/components/Inspector.tsx` has three Radix `Tabs` (`aria-label="Inspector"`) with built-in keyboard arrow navigation: **Element**, **Outline** and **Photos**. Outline renders `PageOutline`; Photos renders `AssetTray`. Element starts empty with a hint until the user picks something in the preview.
 
 A selected element gets a header (tag, file, line and column), then three accordion sections:
 
@@ -62,7 +62,7 @@ A disk conflict shows a `notice bad` with "Keep mine" and "Use the disk version"
 
 ## Tokens and theming
 
-`src/index.css` defines everything on `:root`, then overrides the same names inside `@media (prefers-color-scheme: dark)`. The base sets `color-scheme: light dark` and a 14px Source Sans 3 stack. The Tailwind theme in `src/design/tailwind.css` maps these names so utility classes resolve to the same tokens; its spacing unit is `--space-2`.
+`src/index.css` defines everything on `:root`, then overrides the same names inside `@media (prefers-color-scheme: dark)`. The base sets `color-scheme: light dark`, a 14px Geist (`--font-ui`) UI stack, and Plus Jakarta Sans (`--font-heading`) for screen and dialog headings. The Tailwind theme in `src/design/tailwind.css` maps these names so utility classes resolve to the same tokens; its spacing unit is `--space-2`.
 
 | Group    | Tokens                                                              |
 | -------- | ------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ A disk conflict shows a `notice bad` with "Keep mine" and "Use the disk version"
 
 ## The primitive kit
 
-Shared UI primitives live in `src/components/ui/` (Button, Toggle, ToggleGroup, Dialog, Tooltip, Select, DropdownMenu, Popover). These are Radix-based and styled through the Tailwind token mappings — the same tokens listed above, never raw hex.
+Shared UI primitives live in `src/components/ui/` (Badge, Button, Dialog, DropdownMenu, Input, Popover, Select, Tabs, Textarea, Toggle, ToggleGroup, Tooltip). These are Radix-based and styled through the Tailwind token mappings — the same tokens listed above, never raw hex.
 
 - **Never hand-roll a button.** Every button in the app is `Button` with a `variant` (`default`, `outline`, `ghost`, `destructive`) and a `size`. A new one-off `.button`-style class is a regression.
 - **Toggled controls use `Toggle` or `ToggleGroup`** so the pressed state is a real `aria-pressed`/`data-state`, not a class swap.
@@ -96,14 +96,14 @@ Use the pairs as they are used in the source: `--text`/`--muted` for text on `--
 
 These came out of real defects. `scripts/test-core.mjs` checks the source text, so a regression fails `npm test` without needing a Mac.
 
-| Rule                                               | Do this instead                                                                                                                                                                       | Guard in `scripts/test-core.mjs`                                                                                           |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| No coloured side stripes on cards, notices or rows | Even border, tinted background, or a full-width rule. Stripes are solid left/right borders of 2px+ (0.125rem/em+) or inset shadow bars; 1px hairlines and dashed tear lines are fine. | The side-stripe tests: one for the app's own surfaces, one for the shape a generated site can produce.                     |
-| No undefined tokens                                | Define the name in both theme blocks before using it.                                                                                                                                 | The "every token is defined, so light mode never falls back to dark" test.                                                 |
-| Contrast for every text and button pair            | 4.5:1 for body text, 3:1 for large text (24px, or 700 weight at 18.66px+). Direction ink, muted and primary-text must hold 4.5:1 on both page and card surfaces in both themes.       | The contrast and focus tests, the direction text-colour test, and the rail test that covers `--muted` on the site caption. |
-| Modal flows use a native dialog                    | `<dialog>` plus `showModal()`, labelled with `aria-labelledby`. OS folder pickers stay in the main process (`dialog.showOpenDialog`).                                                 | The workspace-chrome and native-dialog test.                                                                               |
+| Rule                                               | Do this instead                                                                                                                                                                                       | Guard in `scripts/test-core.mjs`                                                                                           |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| No coloured side stripes on cards, notices or rows | Even border, tinted background, or a full-width rule. Stripes are solid left/right borders of 2px+ (0.125rem/em+) or inset shadow bars; 1px hairlines and dashed tear lines are fine.                 | The side-stripe tests: one for the app's own surfaces, one for the shape a generated site can produce.                     |
+| No undefined tokens                                | Define the name in both theme blocks before using it.                                                                                                                                                 | The "every token is defined, so light mode never falls back to dark" test.                                                 |
+| Contrast for every text and button pair            | 4.5:1 for body text, 3:1 for large text (24px, or 700 weight at 18.66px+). Direction ink, muted and primary-text must hold 4.5:1 on both page and card surfaces in both themes.                       | The contrast and focus tests, the direction text-colour test, and the rail test that covers `--muted` on the site caption. |
+| Modal flows use Radix `Dialog`                     | `Dialog` from `src/components/ui/dialog` (`useTrackOverlayOpen` hides Electron's native preview view automatically while open). OS folder pickers stay in the main process (`dialog.showOpenDialog`). | `scripts/test-preview-overlay.mjs` and `scripts/test-project-navigation.mjs`.                                              |
 
-**Never close a dialog in an effect cleanup.** React StrictMode re-runs effects on the same node; a cleanup `close()` fires the `close` event, which `onClose` reads as Cancel, so the dialog vanishes within milliseconds. A real unmount does not close it at all. `ConfirmDialog` only calls `showModal()` when the node is not already open. There is a guard test for exactly this in `scripts/test-core.mjs`.
+`Dialog` in `src/components/ui/dialog.tsx` tracks its controlled or uncontrolled open state through `PreviewOverlayProvider`, so opening a modal hides Electron's native preview automatically without calling `showModal()` or `close()` manually inside effects.
 
 ## Library pieces
 

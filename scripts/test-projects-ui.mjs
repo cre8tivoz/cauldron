@@ -384,7 +384,7 @@ check(
 check(
   'the Editor rail button returns to the build view',
   await cdp.evaluate(
-    `(() => { const b = [...document.querySelectorAll('.rail-button')].find((x) => x.title === 'Editor'); if (!b) return false; b.click(); return true; })()`,
+    `(() => { const b = [...document.querySelectorAll('.rail-button')].find((x) => x.getAttribute('aria-label') === 'Editor' || x.textContent.trim() === 'Editor'); if (!b) return false; b.click(); return true; })()`,
   ),
 );
 check(
