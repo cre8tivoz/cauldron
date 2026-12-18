@@ -1000,7 +1000,7 @@ const STYLE_REVISION: Record<string, number> = {
   'editorial-hero': 2,
   'aurora-field': 4,
   'dot-matrix': 3,
-  'grain-gradient': 2,
+  'grain-gradient': 3,
   coverflow: 2,
   stepper: 2,
   'spotlight-card': 2,
@@ -1011,6 +1011,18 @@ const STYLE_REVISION: Record<string, number> = {
   'glow-cta': 2,
   'stat-band': 2,
   'pricing-ticket': 2,
+  'gradient-headline': 2,
+  'shiny-sweep': 2,
+  'marquee-strip': 2,
+  'masonry-gallery': 2,
+  'editorial-diptych': 2,
+  'split-cta-button': 2,
+  'pull-quote': 2,
+  'faq-list': 2,
+  'comparison-table': 2,
+  'team-grid': 2,
+  'location-hours': 2,
+  'post-list': 2,
 };
 
 export function inlineLibraryPiece(pieceId: string): {

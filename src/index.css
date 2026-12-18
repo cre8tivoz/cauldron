@@ -1919,9 +1919,20 @@
   }
 
   .library-card:hover {
-    border-color: var(--faint);
+    border-color: var(--accent-border);
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .library-card-frame .library-specimen {
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .library-card:hover .library-card-frame .library-specimen,
+    .library-card:focus-visible .library-card-frame .library-specimen {
+      transform: scale(1.035);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1942,6 +1953,26 @@
     overflow: hidden;
     border-bottom: 1px solid var(--hairline);
     background: var(--panel-sunken);
+  }
+
+  .library-card-frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 35%,
+      rgba(255, 255, 255, 0.16) 50%,
+      transparent 65%
+    );
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  .library-card:hover .library-card-frame::after,
+  .library-card:focus-visible .library-card-frame::after {
+    opacity: 1;
   }
 
   .library-card-frame .library-specimen {

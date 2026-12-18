@@ -639,6 +639,120 @@ try {
   );
 
   await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'FAQ List')?.click()`,
+  );
+  const fqState = await previewFrameEval(
+    'faq-list',
+    `(() => {
+      const btn = document.querySelector('[data-fq-all]');
+      btn?.click();
+      const openAll = [...document.querySelectorAll('details')].every((d) => d.open);
+      const expanded = btn?.getAttribute('aria-expanded');
+      btn?.click();
+      const closedAll = [...document.querySelectorAll('details')].every((d) => !d.open);
+      return { openAll, expanded, closedAll };
+    })()`,
+  );
+  check(
+    'delivered stage runs FAQ List Expand all / Collapse all toggle',
+    fqState.openAll && fqState.expanded === 'true' && fqState.closedAll,
+    JSON.stringify(fqState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Comparison Table')?.click()`,
+  );
+  const ctState = await previewFrameEval(
+    'comparison-table',
+    `(() => {
+      const starterBtn = document.querySelector('[data-ct-col="0"]');
+      starterBtn?.click();
+      return {
+        pressed: starterBtn?.getAttribute('aria-pressed'),
+        cellsPicked: [...document.querySelectorAll('[data-ct-col-cell="0"]')].every((c) => c.classList.contains('ct-pick')),
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Comparison Table plan selection',
+    ctState.pressed === 'true' && ctState.cellsPicked,
+    JSON.stringify(ctState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Post List')?.click()`,
+  );
+  const plState = await previewFrameEval(
+    'post-list',
+    `(() => {
+      const sourcingBtn = document.querySelector('[data-pl-filter="Sourcing"]');
+      sourcingBtn?.click();
+      const pressed = sourcingBtn?.getAttribute('aria-pressed');
+      const visibleAfterFilter = [
+        ...document.querySelectorAll('[data-pl-cat]'),
+      ].filter((el) => !el.hidden).length;
+      document.querySelector('[data-pl-filter="all"]')?.click();
+      const visibleAfterReset = [
+        ...document.querySelectorAll('[data-pl-cat]'),
+      ].filter((el) => !el.hidden).length;
+      return {
+        pressed,
+        visibleAfterFilter,
+        visibleAfterReset,
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Post List category filters',
+    plState.pressed === 'true' &&
+      plState.visibleAfterFilter === 1 &&
+      plState.visibleAfterReset === 3,
+    JSON.stringify(plState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Marquee Strip')?.click()`,
+  );
+  const mqState = await previewFrameEval(
+    'marquee-strip',
+    `(() => {
+      const toggle = document.querySelector('[data-mq-toggle]');
+      const wrap = document.querySelector('[data-mq]');
+      toggle?.click();
+      return {
+        paused: wrap?.classList.contains('is-paused'),
+        label: toggle?.textContent?.trim(),
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Marquee Strip motion pause toggle',
+    mqState.paused === true && mqState.label === 'Resume motion',
+    JSON.stringify(mqState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Masonry Gallery')?.click()`,
+  );
+  const mgState = await previewFrameEval(
+    'masonry-gallery',
+    `(() => {
+      const item = document.querySelector('[data-mg-item]');
+      const dialog = document.querySelector('[data-mg-dialog]');
+      item?.click();
+      const opened = dialog?.open === true;
+      document.querySelector('[data-mg-close]')?.click();
+      const closed = dialog?.open === false;
+      return { opened, closed };
+    })()`,
+  );
+  check(
+    'delivered stage runs Masonry Gallery lightbox dialog',
+    mgState.opened && mgState.closed,
+    JSON.stringify(mgState),
+  );
+
+  await js(
     `(() => {
       const item = document.querySelector('[aria-label="Preview palette"] button[aria-label="Palette: Acid Noir"]');
       item?.click();

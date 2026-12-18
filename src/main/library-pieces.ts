@@ -90,23 +90,62 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'gradient-headline',
     'Gradient Headline',
     'Text effects',
-    'A display headline filled with a slowly drifting multi-colour gradient and a soft glow.',
-    `<div class="gh-wrap">
-  <span class="c-kicker gh-kicker">Introducing</span>
-  <h2 class="gh-title">Colour that moves<br />with the light.</h2>
-  <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
+    'A display headline filled with a slowly drifting multi-colour gradient and an ambient pointer-tracked aura.',
+    `<div class="gh-stage" data-gh>
+  <div class="gh-glow" aria-hidden="true"></div>
+  <div class="gh-wrap">
+    <span class="c-kicker gh-kicker"><span class="gh-dot" aria-hidden="true"></span>Introducing</span>
+    <h2 class="gh-title">Colour that moves<br />with the light.</h2>
+    <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
+  </div>
 </div>`,
     `.cauldron-gradient-headline {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  padding: 0;
   background: var(--cauldron-c-bg);
+}
+.cauldron-gradient-headline .gh-stage {
+  --gx: 50%;
+  --gy: 45%;
+  position: relative;
+  overflow: hidden;
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
   padding: var(--cauldron-space-9) var(--cauldron-space-6);
   text-align: center;
+  background: var(--cauldron-c-bg);
+}
+.cauldron-gradient-headline .gh-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(360px circle at var(--gx) var(--gy), color-mix(in srgb, var(--cauldron-c-primary) 9%, transparent), transparent 68%);
+  transition: opacity 0.25s ease;
 }
 .cauldron-gradient-headline .gh-wrap {
+  position: relative;
   max-width: 820px;
   margin: 0 auto;
 }
 .cauldron-gradient-headline .gh-kicker {
-  margin-bottom: var(--cauldron-space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  margin-bottom: var(--cauldron-space-5);
+}
+.cauldron-gradient-headline .gh-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cauldron-c-primary) 70%, transparent);
 }
 .cauldron-gradient-headline .gh-title {
   font-family: var(--cauldron-font-display);
@@ -127,7 +166,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   filter: drop-shadow(0 0 22px color-mix(in srgb, var(--cauldron-c-primary) 30%, transparent));
 }
 .cauldron-gradient-headline .gh-sub {
-  color: var(--cauldron-c-muted);
+  color: color-mix(in srgb, var(--cauldron-c-ink) 76%, var(--cauldron-c-muted));
   font-size: var(--cauldron-size-3);
   margin: 0;
 }
@@ -143,6 +182,26 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   .cauldron-gradient-headline .gh-title {
     animation: none;
   }
+  .cauldron-gradient-headline .gh-glow {
+    transition: none;
+  }
+}`,
+    `const reduceGh = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduceGh) {
+  for (const stage of document.querySelectorAll('.cauldron-gradient-headline [data-gh]')) {
+    if (stage.dataset.ghBound) continue;
+    stage.dataset.ghBound = '1';
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      stage.style.setProperty('--gx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+      stage.style.setProperty('--gy', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+    });
+    stage.addEventListener('pointerleave', () => {
+      stage.style.setProperty('--gx', '50%');
+      stage.style.setProperty('--gy', '45%');
+    });
+  }
 }`,
   ),
 
@@ -150,19 +209,41 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     'shiny-sweep',
     'Shiny Sweep',
     'Text effects',
-    'A bright sheen sweeps across a headline on an endless loop.',
+    'A bright sheen sweeps across a headline and rule on a deep studio stage.',
     `<div class="ss-wrap">
+  <span class="ss-kicker">Specular Type</span>
   <h2 class="ss-title">Made to catch the eye.</h2>
+  <span class="ss-rule" aria-hidden="true"></span>
   <p class="ss-sub">A moving highlight, clipped to the text.</p>
 </div>`,
     `.cauldron-shiny-sweep {
-  background: var(--cauldron-c-ink);
+  display: grid;
+  place-items: center;
+  flex: 1 0 auto;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--cauldron-c-primary) 26%, #0b0c14), #08090f 75%);
   padding: var(--cauldron-space-9) var(--cauldron-space-6);
   text-align: center;
 }
 .cauldron-shiny-sweep .ss-wrap {
   max-width: 780px;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cauldron-shiny-sweep .ss-kicker {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  margin-bottom: var(--cauldron-space-5);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6eaf6;
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 .cauldron-shiny-sweep .ss-title {
   font-family: var(--cauldron-font-display);
@@ -174,16 +255,28 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   font-weight: 700;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  background-image: linear-gradient(100deg, transparent 38%, color-mix(in srgb, var(--cauldron-c-surface) 75%, var(--cauldron-c-ink)) 46%, color-mix(in srgb, var(--cauldron-c-surface) 55%, var(--cauldron-c-ink)) 50%, color-mix(in srgb, var(--cauldron-c-surface) 75%, var(--cauldron-c-ink)) 54%, transparent 62%), linear-gradient(var(--cauldron-c-surface), var(--cauldron-c-surface));
+  background-image: linear-gradient(100deg, transparent 38%, #ffffff 48%, #ffffff 52%, transparent 62%), linear-gradient(#d8dfef, #d8dfef);
   background-size: 240% 100%, 100% 100%;
   background-repeat: no-repeat;
   background-position: 120% 0, 0 0;
   -webkit-background-clip: text;
   background-clip: text;
-  animation: ss-sweep 3.6s linear infinite;
+  animation: ss-sweep 3.4s linear infinite;
+}
+.cauldron-shiny-sweep .ss-rule {
+  display: block;
+  width: 140px;
+  height: 2px;
+  margin-bottom: var(--cauldron-space-4);
+  border-radius: 999px;
+  background-image: linear-gradient(100deg, transparent 35%, #ffffff 50%, transparent 65%), linear-gradient(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.22));
+  background-size: 240% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-position: 120% 0, 0 0;
+  animation: ss-sweep 3.4s linear infinite;
 }
 .cauldron-shiny-sweep .ss-sub {
-  color: color-mix(in srgb, var(--cauldron-c-surface) 70%, var(--cauldron-c-ink));
+  color: #c7cde0;
   font-size: var(--cauldron-size-3);
   margin: 0;
 }
@@ -196,7 +289,8 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-shiny-sweep .ss-title {
+  .cauldron-shiny-sweep .ss-title,
+  .cauldron-shiny-sweep .ss-rule {
     animation: none;
     background-position: 120% 0, 0 0;
   }
@@ -683,26 +777,65 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
     'marquee-strip',
     'Marquee Strip',
     'Text effects',
-    'Two counter-scrolling rows — client wordmarks and discipline pills.',
-    `<div class="mq-wrap" aria-label="Clients and disciplines">
+    'Two counter-scrolling rows — client wordmarks and discipline pills, with hover pause and a keyboard pause toggle.',
+    `<div class="mq-wrap" data-mq aria-label="Clients and disciplines">
+  <div class="mq-bar">
+    <span class="mq-label">Selected clients &amp; disciplines</span>
+    <button type="button" class="mq-toggle" data-mq-toggle>Pause motion</button>
+  </div>
   <div class="mq-row"><div class="mq-track mq-left">
-    <span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span>
-    <span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span>
+    <span class="mq-group"><span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span></span>
+    <span class="mq-group" aria-hidden="true"><span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span></span>
   </div></div>
   <div class="mq-row"><div class="mq-track mq-right">
-    <span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span>
-    <span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span>
+    <span class="mq-group"><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span></span>
+    <span class="mq-group" aria-hidden="true"><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span></span>
   </div></div>
 </div>`,
     `.cauldron-marquee-strip {
   background: var(--cauldron-c-primary);
-  padding: var(--cauldron-space-8) 0;
+  padding: var(--cauldron-space-7) 0 var(--cauldron-space-8);
   overflow: hidden;
 }
 .cauldron-marquee-strip .mq-wrap {
   display: flex;
   flex-direction: column;
   gap: var(--cauldron-space-5);
+}
+.cauldron-marquee-strip .mq-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cauldron-space-3);
+  padding: 0 var(--cauldron-space-6);
+}
+.cauldron-marquee-strip .mq-label {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--on-primary);
+}
+.cauldron-marquee-strip .mq-toggle {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--on-primary) 35%, transparent);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.cauldron-marquee-strip .mq-toggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+.cauldron-marquee-strip .mq-toggle:focus-visible {
+  outline: 2px solid var(--on-primary);
+  outline-offset: 2px;
 }
 .cauldron-marquee-strip .mq-row {
   overflow: hidden;
@@ -712,9 +845,14 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
 .cauldron-marquee-strip .mq-track {
   display: inline-flex;
   align-items: center;
-  gap: var(--cauldron-space-6);
   white-space: nowrap;
   will-change: transform;
+}
+.cauldron-marquee-strip .mq-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cauldron-space-6);
+  padding-right: var(--cauldron-space-6);
 }
 .cauldron-marquee-strip .mq-left {
   animation: mq-left 26s linear infinite;
@@ -722,12 +860,16 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
 .cauldron-marquee-strip .mq-right {
   animation: mq-right 30s linear infinite;
 }
+.cauldron-marquee-strip .mq-row:hover .mq-track,
+.cauldron-marquee-strip .mq-wrap.is-paused .mq-track {
+  animation-play-state: paused;
+}
 .cauldron-marquee-strip .mq-mark {
   font-family: var(--cauldron-font-body);
   font-size: var(--cauldron-size-6);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--cauldron-c-surface);
+  color: var(--on-primary);
 }
 .cauldron-marquee-strip .mq-mark.mq-serif {
   font-family: var(--cauldron-font-display);
@@ -744,6 +886,11 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
   background: var(--cauldron-c-surface);
   padding: 10px 20px;
   border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease;
+}
+.cauldron-marquee-strip .mq-pill:hover {
+  transform: translateY(-2px);
 }
 .cauldron-marquee-strip .mq-star svg {
   width: 0.8em;
@@ -770,6 +917,18 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
   .cauldron-marquee-strip .mq-left, .cauldron-marquee-strip .mq-right {
     animation: none;
   }
+  .cauldron-marquee-strip .mq-toggle, .cauldron-marquee-strip .mq-pill {
+    transition: none;
+  }
+}`,
+    `for (const root of document.querySelectorAll('.cauldron-marquee-strip [data-mq]')) {
+  const btn = root.querySelector('[data-mq-toggle]');
+  if (!btn || btn.dataset.mqBound) continue;
+  btn.dataset.mqBound = '1';
+  btn.addEventListener('click', () => {
+    const paused = root.classList.toggle('is-paused');
+    btn.textContent = paused ? 'Resume motion' : 'Pause motion';
+  });
 }`,
   ),
 
@@ -967,8 +1126,10 @@ for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage'))
     'grain-gradient',
     'Grain Gradient',
     'Backgrounds',
-    'A rich gradient wash with a fine film-grain texture.',
-    `<div class="gg-stage">
+    'A rich gradient wash with drifting orbs, subtle pointer parallax, and a fine film-grain texture.',
+    `<div class="gg-stage" data-gg>
+  <div class="gg-orb gg-orb-a" aria-hidden="true"></div>
+  <div class="gg-orb gg-orb-b" aria-hidden="true"></div>
   <div class="gg-grain" aria-hidden="true"></div>
   <div class="gg-content">
     <span class="gg-tag">New collection</span>
@@ -977,17 +1138,49 @@ for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage'))
   </div>
 </div>`,
     `.cauldron-grain-gradient {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
   padding: 0;
   background: var(--cauldron-c-bg);
 }
 .cauldron-grain-gradient .gg-stage {
+  --gx: 0px;
+  --gy: 0px;
   position: relative;
   overflow: hidden;
+  flex: 1 0 auto;
   padding: var(--cauldron-space-10) var(--cauldron-space-6);
   min-height: 320px;
   display: grid;
   place-items: center;
-  background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
+  background: linear-gradient(155deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
+}
+.cauldron-grain-gradient .gg-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(48px);
+}
+.cauldron-grain-gradient .gg-orb-a {
+  width: 320px;
+  height: 320px;
+  top: -90px;
+  left: -40px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 75%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)));
+  opacity: 0.22;
+  transform: translate(var(--gx), var(--gy));
+  transition: transform 0.35s ease-out;
+}
+.cauldron-grain-gradient .gg-orb-b {
+  width: 340px;
+  height: 340px;
+  right: -60px;
+  bottom: -100px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 75%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)));
+  opacity: 0.2;
+  transform: translate(calc(var(--gx) * -0.7), calc(var(--gy) * -0.7));
+  transition: transform 0.35s ease-out;
 }
 .cauldron-grain-gradient .gg-grain {
   position: absolute;
@@ -1003,11 +1196,14 @@ for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage'))
 }
 .cauldron-grain-gradient .gg-tag {
   display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
   font-size: var(--cauldron-size-1);
-  letter-spacing: 0.2em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--on-primary);
-  margin-bottom: var(--cauldron-space-3);
+  margin-bottom: var(--cauldron-space-4);
   font-weight: 700;
 }
 .cauldron-grain-gradient .gg-content h2 {
@@ -1021,6 +1217,32 @@ for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage'))
   color: var(--on-primary);
   font-size: var(--cauldron-size-3);
   margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-grain-gradient .gg-orb-a,
+  .cauldron-grain-gradient .gg-orb-b {
+    transform: none;
+    transition: none;
+  }
+}`,
+    `const reduceGg = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduceGg) {
+  for (const stage of document.querySelectorAll('.cauldron-grain-gradient [data-gg]')) {
+    if (stage.dataset.ggBound) continue;
+    stage.dataset.ggBound = '1';
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dx = ((e.clientX - r.left) / r.width - 0.5) * 28;
+      const dy = ((e.clientY - r.top) / r.height - 0.5) * 22;
+      stage.style.setProperty('--gx', dx.toFixed(1) + 'px');
+      stage.style.setProperty('--gy', dy.toFixed(1) + 'px');
+    });
+    stage.addEventListener('pointerleave', () => {
+      stage.style.setProperty('--gx', '0px');
+      stage.style.setProperty('--gy', '0px');
+    });
+  }
 }`,
   ),
 
@@ -1494,20 +1716,52 @@ for (const card of document.querySelectorAll('.cauldron-holo-card .hc-card')) {
     'masonry-gallery',
     'Masonry Gallery',
     'Galleries',
-    'Staggered columns of real prints with captions.',
-    `<div class="mg-grid">
-  <figure class="mg-item"><img src="${lookbookImages.clear}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" /><figcaption>South Wind, Clear Sky</figcaption></figure>
-  <figure class="mg-item"><img src="${lookbookImages.rain}" alt="Mount Fuji rising above dark storm clouds and a jagged streak of lightning" /><figcaption>Rain Below the Mountain</figcaption></figure>
-  <figure class="mg-item"><img src="${lookbookImages.sanjo}" alt="Robed courtiers gathered on an open palace veranda at night beneath a full moon" /><figcaption>Poem by Emperor Sanjo</figcaption></figure>
-  <figure class="mg-item"><img src="${lookbookImages.muneyuki}" alt="Travellers warming themselves around a smoky fire outside a shelter in the snow" /><figcaption>Poem by Minamoto no Muneyuki</figcaption></figure>
+    'Staggered columns of real prints with numbered captions and a click-to-inspect lightbox dialog.',
+    `<div class="mg-wrap" data-mg>
+  <div class="mg-head">
+    <span class="c-kicker">Reference archive</span>
+    <h2 class="mg-heading">Four woodblock studies</h2>
+  </div>
+  <div class="mg-grid">
+    <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="01" data-mg-title="South Wind, Clear Sky" data-mg-src="${lookbookImages.clear}" data-mg-alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" aria-label="Open South Wind, Clear Sky"><img src="${lookbookImages.clear}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" /></button><figcaption><span class="mg-num">01</span><span>South Wind, Clear Sky</span></figcaption></figure>
+    <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="02" data-mg-title="Rain Below the Mountain" data-mg-src="${lookbookImages.rain}" data-mg-alt="Mount Fuji rising above dark storm clouds and a jagged streak of lightning" aria-label="Open Rain Below the Mountain"><img src="${lookbookImages.rain}" alt="Mount Fuji rising above dark storm clouds and a jagged streak of lightning" /></button><figcaption><span class="mg-num">02</span><span>Rain Below the Mountain</span></figcaption></figure>
+    <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="03" data-mg-title="Poem by Emperor Sanjo" data-mg-src="${lookbookImages.sanjo}" data-mg-alt="Robed courtiers gathered on an open palace veranda at night beneath a full moon" aria-label="Open Poem by Emperor Sanjo"><img src="${lookbookImages.sanjo}" alt="Robed courtiers gathered on an open palace veranda at night beneath a full moon" /></button><figcaption><span class="mg-num">03</span><span>Poem by Emperor Sanjo</span></figcaption></figure>
+    <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="04" data-mg-title="Poem by Minamoto no Muneyuki" data-mg-src="${lookbookImages.muneyuki}" data-mg-alt="Travellers warming themselves around a smoky fire outside a shelter in the snow" aria-label="Open Poem by Minamoto no Muneyuki"><img src="${lookbookImages.muneyuki}" alt="Travellers warming themselves around a smoky fire outside a shelter in the snow" /></button><figcaption><span class="mg-num">04</span><span>Poem by Minamoto no Muneyuki</span></figcaption></figure>
+  </div>
+  <dialog class="mg-lightbox" data-mg-dialog aria-label="Plate preview">
+    <div class="mg-dialog-card">
+      <div class="mg-dialog-bar">
+        <span class="mg-dialog-num" data-mg-dnum></span>
+        <h3 class="mg-dialog-title" data-mg-dtitle></h3>
+        <button type="button" class="mg-close" data-mg-close>Close</button>
+      </div>
+      <img class="mg-dialog-img" data-mg-dimg alt="" />
+    </div>
+  </dialog>
 </div>`,
     `.cauldron-masonry-gallery {
   background: var(--cauldron-c-bg);
-  padding: var(--cauldron-space-6) var(--cauldron-space-6);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+}
+.cauldron-masonry-gallery .mg-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.cauldron-masonry-gallery .mg-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+  margin-bottom: var(--cauldron-space-5);
+}
+.cauldron-masonry-gallery .mg-heading {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.5rem, 3vw, var(--cauldron-size-6));
+  line-height: 1.1;
+  margin: 0;
+  color: var(--cauldron-c-ink);
 }
 .cauldron-masonry-gallery .mg-grid {
-  max-width: 900px;
-  margin: 0 auto;
   columns: 3;
   column-gap: var(--cauldron-space-4);
 }
@@ -1518,21 +1772,147 @@ for (const card of document.querySelectorAll('.cauldron-holo-card .hc-card')) {
   overflow: hidden;
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.25s ease;
+}
+.cauldron-masonry-gallery .mg-item:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+}
+.cauldron-masonry-gallery .mg-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cauldron-masonry-gallery .mg-trigger:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: -2px;
 }
 .cauldron-masonry-gallery .mg-item img {
   display: block;
   width: 100%;
   height: auto;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-masonry-gallery .mg-item:hover img {
+  transform: scale(1.04);
 }
 .cauldron-masonry-gallery .mg-item figcaption {
-  padding: var(--cauldron-space-2) var(--cauldron-space-3);
+  display: flex;
+  align-items: baseline;
+  gap: var(--cauldron-space-2);
+  padding: var(--cauldron-space-3);
   font-size: var(--cauldron-size-1);
   color: var(--cauldron-c-muted);
+  border-top: 1px solid var(--cauldron-c-line);
+}
+.cauldron-masonry-gallery .mg-num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-masonry-gallery .mg-lightbox {
+  max-width: min(92vw, 720px);
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 16px);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32);
+}
+.cauldron-masonry-gallery .mg-lightbox::backdrop {
+  background: rgba(10, 11, 18, 0.72);
+  backdrop-filter: blur(4px);
+}
+.cauldron-masonry-gallery .mg-dialog-card {
+  display: flex;
+  flex-direction: column;
+}
+.cauldron-masonry-gallery .mg-dialog-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--cauldron-space-3);
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  border-bottom: 1px solid var(--cauldron-c-line);
+}
+.cauldron-masonry-gallery .mg-dialog-num {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-masonry-gallery .mg-dialog-title {
+  flex: 1;
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.2;
+}
+.cauldron-masonry-gallery .mg-close {
+  appearance: none;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cauldron-masonry-gallery .mg-close:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-masonry-gallery .mg-dialog-img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  background: var(--cauldron-c-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-masonry-gallery .mg-item,
+  .cauldron-masonry-gallery .mg-item img {
+    transition: none;
+  }
+  .cauldron-masonry-gallery .mg-item:hover,
+  .cauldron-masonry-gallery .mg-item:hover img {
+    transform: none;
+  }
 }
 @media (max-width: 768px) {
   .cauldron-masonry-gallery .mg-grid {
     columns: 1;
   }
+}`,
+    `for (const root of document.querySelectorAll('.cauldron-masonry-gallery [data-mg]')) {
+  const dialog = root.querySelector('[data-mg-dialog]');
+  if (!dialog || root.dataset.mgBound) continue;
+  root.dataset.mgBound = '1';
+  const dImg = dialog.querySelector('[data-mg-dimg]');
+  const dTitle = dialog.querySelector('[data-mg-dtitle]');
+  const dNum = dialog.querySelector('[data-mg-dnum]');
+  const closeBtn = dialog.querySelector('[data-mg-close]');
+  for (const btn of root.querySelectorAll('[data-mg-item]')) {
+    btn.addEventListener('click', () => {
+      if (dImg) {
+        dImg.src = btn.dataset.mgSrc || '';
+        dImg.alt = btn.dataset.mgAlt || '';
+      }
+      if (dTitle) dTitle.textContent = btn.dataset.mgTitle || '';
+      if (dNum) dNum.textContent = btn.dataset.mgNum || '';
+      if (!dialog.open) dialog.showModal();
+    });
+  }
+  closeBtn?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
 }`,
   ),
 
@@ -1780,7 +2160,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'editorial-diptych',
     'Editorial Diptych',
     'Galleries',
-    'A two-up gallery strip pairing tall and wide prints with captions and series notes.',
+    'A two-up gallery strip pairing tall and wide prints with plate metadata, hover zoom, and series notes.',
     `<div class="ed-wrap">
   <div class="ed-header">
     <span class="c-kicker">Archive selection</span>
@@ -1792,9 +2172,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
         <img src="${lookbookImages.pavilion}" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" />
       </div>
       <figcaption class="ed-meta">
+        <div class="ed-eyebrow"><span>Plate 01</span><span>c. 1868</span></div>
         <h3 class="ed-title">Madurai Granite Study</h3>
-        <p class="ed-caption">South India, c. 1868 — silver albumen print from the reference archive.</p>
-        <a class="ed-link" href="/archive/madurai/">View plate</a>
+        <p class="ed-caption">South India — silver albumen print from the reference archive.</p>
+        <a class="ed-link" href="/archive/madurai/">View plate<span class="ed-arrow" aria-hidden="true">→</span></a>
       </figcaption>
     </figure>
     <figure class="ed-frame">
@@ -1802,9 +2183,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
         <img src="${lookbookImages.clear}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" />
       </div>
       <figcaption class="ed-meta">
+        <div class="ed-eyebrow"><span>Plate 02</span><span>c. 1831</span></div>
         <h3 class="ed-title">South Wind, Clear Sky</h3>
         <p class="ed-caption">Edo woodblock impression — banded cloud study in mineral pigment.</p>
-        <a class="ed-link" href="/archive/fuji/">View plate</a>
+        <a class="ed-link" href="/archive/fuji/">View plate<span class="ed-arrow" aria-hidden="true">→</span></a>
       </figcaption>
     </figure>
   </div>
@@ -1843,6 +2225,12 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   border: 1px solid var(--cauldron-c-line);
   border-radius: var(--cauldron-radius-card, 14px);
   overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.28s ease;
+}
+.cauldron-editorial-diptych .ed-frame:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12);
 }
 .cauldron-editorial-diptych .ed-media {
   overflow: hidden;
@@ -1853,16 +2241,27 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.35s ease;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .cauldron-editorial-diptych .ed-frame:hover .ed-media img {
-  transform: scale(1.02);
+  transform: scale(1.04);
 }
 .cauldron-editorial-diptych .ed-meta {
   padding: var(--cauldron-space-4);
   display: flex;
   flex-direction: column;
   gap: var(--cauldron-space-2);
+}
+.cauldron-editorial-diptych .ed-eyebrow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cauldron-space-2);
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
 }
 .cauldron-editorial-diptych .ed-title {
   font-family: var(--cauldron-font-display);
@@ -1878,6 +2277,9 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   color: var(--cauldron-c-muted);
 }
 .cauldron-editorial-diptych .ed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
   align-self: flex-start;
   margin-top: var(--cauldron-space-1);
   font-size: var(--cauldron-size-2);
@@ -1885,6 +2287,14 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   text-decoration: underline;
   text-underline-offset: 0.22em;
+}
+.cauldron-editorial-diptych .ed-arrow {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+.cauldron-editorial-diptych .ed-frame:hover .ed-arrow,
+.cauldron-editorial-diptych .ed-link:focus-visible .ed-arrow {
+  transform: translateX(4px);
 }
 .cauldron-editorial-diptych .ed-link:focus-visible {
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
@@ -1897,10 +2307,15 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-editorial-diptych .ed-media img {
+  .cauldron-editorial-diptych .ed-frame,
+  .cauldron-editorial-diptych .ed-media img,
+  .cauldron-editorial-diptych .ed-arrow {
     transition: none;
   }
-  .cauldron-editorial-diptych .ed-frame:hover .ed-media img {
+  .cauldron-editorial-diptych .ed-frame:hover,
+  .cauldron-editorial-diptych .ed-frame:hover .ed-media img,
+  .cauldron-editorial-diptych .ed-frame:hover .ed-arrow,
+  .cauldron-editorial-diptych .ed-link:focus-visible .ed-arrow {
     transform: none;
   }
 }`,
@@ -2468,37 +2883,85 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
     'split-cta-button',
     'Split Action Bar',
     'Buttons',
-    'A primary action paired with a secondary outlined link and a short reassurance line.',
+    'A framed booking call-to-action card with a live availability indicator, primary action with gliding arrow, and secondary outlined link.',
     `<div class="sa-wrap">
-  <span class="c-kicker">Direct booking</span>
-  <h2 class="sa-head">Reserve a table for this weekend.</h2>
+  <div class="sa-copy">
+    <span class="sa-badge"><span class="sa-dot" aria-hidden="true"></span>Direct booking</span>
+    <h2 class="sa-head">Reserve a table for this weekend.</h2>
+    <p class="sa-note">Open Wednesday to Sunday. Instant confirmation, no deposit.</p>
+  </div>
   <div class="sa-actions">
     <a class="c-btn c-btn-primary c-btn-lg sa-primary" href="/book/">Reserve a table<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
     <a class="c-btn c-btn-secondary c-btn-lg sa-secondary" href="/menu/">Browse the menu</a>
   </div>
-  <p class="sa-note">Open Wednesday to Sunday. Instant confirmation, no deposit.</p>
 </div>`,
     `.cauldron-split-cta-button {
-  background: var(--cauldron-c-surface);
+  background: var(--cauldron-c-bg);
   color: var(--cauldron-c-ink);
   padding: var(--cauldron-space-8) var(--cauldron-space-6);
-  border-top: 1px solid var(--cauldron-c-line);
-  border-bottom: 1px solid var(--cauldron-c-line);
 }
 .cauldron-split-cta-button .sa-wrap {
-  max-width: 820px;
+  max-width: 960px;
   margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: var(--cauldron-space-6);
+  padding: var(--cauldron-space-7);
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 16px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.06);
+}
+.cauldron-split-cta-button .sa-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--cauldron-space-4);
+  gap: var(--cauldron-space-3);
+  min-width: 0;
+}
+.cauldron-split-cta-button .sa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-bg);
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-split-cta-button .sa-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cauldron-split-cta-button .sa-dot {
+    animation: sa-pulse 2.2s ease-in-out infinite;
+  }
+}
+@keyframes sa-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.6;
+  }
 }
 .cauldron-split-cta-button .sa-head {
   font-family: var(--cauldron-font-display);
-  font-size: clamp(1.75rem, 4vw, var(--cauldron-size-7));
-  line-height: 1.1;
+  font-size: clamp(1.65rem, 3.4vw, var(--cauldron-size-7));
+  line-height: 1.08;
   margin: 0;
   color: var(--cauldron-c-ink);
+  text-wrap: balance;
 }
 .cauldron-split-cta-button .sa-actions {
   display: flex;
@@ -2506,14 +2969,28 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
   gap: var(--cauldron-space-3);
   align-items: center;
 }
+.cauldron-split-cta-button .sa-primary {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background-color 0.18s ease;
+}
+.cauldron-split-cta-button .sa-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--cauldron-c-primary) 28%, transparent);
+}
 .cauldron-split-cta-button .sa-primary svg {
   width: 1em;
   height: 1em;
-  margin-left: 0.4em;
+  margin-left: 0.45em;
   transition: transform 0.2s ease;
 }
 .cauldron-split-cta-button .sa-primary:hover svg {
-  transform: translateX(3px);
+  transform: translateX(4px);
+}
+.cauldron-split-cta-button .sa-secondary {
+  transition: transform 0.2s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+.cauldron-split-cta-button .sa-secondary:hover {
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--cauldron-c-ink) 6%, transparent);
 }
 .cauldron-split-cta-button .sa-primary:focus-visible,
 .cauldron-split-cta-button .sa-secondary:focus-visible {
@@ -2525,11 +3002,27 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
   font-size: var(--cauldron-size-2);
   color: var(--cauldron-c-muted);
 }
+@media (max-width: 768px) {
+  .cauldron-split-cta-button {
+    padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+  .cauldron-split-cta-button .sa-wrap {
+    grid-template-columns: 1fr;
+    padding: var(--cauldron-space-6);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-split-cta-button .sa-primary svg {
+  .cauldron-split-cta-button .sa-dot {
+    animation: none;
+  }
+  .cauldron-split-cta-button .sa-primary,
+  .cauldron-split-cta-button .sa-primary svg,
+  .cauldron-split-cta-button .sa-secondary {
     transition: none;
   }
-  .cauldron-split-cta-button .sa-primary:hover svg {
+  .cauldron-split-cta-button .sa-primary:hover,
+  .cauldron-split-cta-button .sa-primary:hover svg,
+  .cauldron-split-cta-button .sa-secondary:hover {
     transform: none;
   }
 }`,
@@ -2955,29 +3448,71 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     'pull-quote',
     'Pull Quote',
     'Sections',
-    'One sentence from a client in large type, with their name and role under a hairline rule.',
+    'One sentence from a client in a framed editorial card with an author medallion and fine top rule.',
     `<figure class="pq-wrap">
-  <span class="pq-mark" aria-hidden="true">&ldquo;</span>
+  <div class="pq-top">
+    <span class="pq-mark" aria-hidden="true">&ldquo;</span>
+    <span class="pq-tag">Client note</span>
+  </div>
   <blockquote class="pq-quote"><p>They rebuilt our booking page in an afternoon, and Saturday lunch has been full ever since.</p></blockquote>
-  <figcaption class="pq-caption"><span class="pq-name">Marco Dell'Aqua</span><span class="pq-role">Owner, Sunday Table, Fitzroy</span></figcaption>
+  <figcaption class="pq-caption">
+    <span class="pq-avatar" aria-hidden="true">MD</span>
+    <span class="pq-author">
+      <span class="pq-name">Marco Dell'Aqua</span>
+      <span class="pq-role">Owner, Sunday Table, Fitzroy</span>
+    </span>
+  </figcaption>
 </figure>`,
     `.cauldron-pull-quote {
   background: var(--cauldron-c-bg);
   color: var(--cauldron-c-ink);
-  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
 }
 .cauldron-pull-quote .pq-wrap {
+  position: relative;
+  overflow: hidden;
   max-width: 820px;
   margin: 0 auto;
+  padding: var(--cauldron-space-7);
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 16px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.06);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.25s ease;
+}
+.cauldron-pull-quote .pq-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-accent, var(--cauldron-c-primary)) 70%, var(--cauldron-c-primary)));
+}
+.cauldron-pull-quote .pq-wrap:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 40%, var(--cauldron-c-line));
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.1);
+}
+.cauldron-pull-quote .pq-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--cauldron-space-4);
 }
 /* The mark is decoration: a short line box keeps its tall glyph from pushing the quote down. */
 .cauldron-pull-quote .pq-mark {
   display: block;
   font-family: var(--cauldron-font-display);
-  font-size: clamp(4.5rem, 10vw, 7.5rem);
+  font-size: clamp(3.5rem, 8vw, 5.2rem);
   line-height: 0.7;
-  height: 0.42em;
+  height: 0.45em;
   color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-pull-quote .pq-tag {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-muted);
 }
 .cauldron-pull-quote .pq-quote {
   margin: 0 0 var(--cauldron-space-6);
@@ -2985,17 +3520,36 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
 .cauldron-pull-quote .pq-quote p {
   margin: 0;
   font-family: var(--cauldron-font-display);
-  font-size: clamp(1.6rem, 4vw, var(--cauldron-size-7));
+  font-size: clamp(1.5rem, 3.6vw, var(--cauldron-size-7));
   line-height: 1.2;
   text-wrap: balance;
 }
 .cauldron-pull-quote .pq-caption {
   display: flex;
+  align-items: center;
+  gap: var(--cauldron-space-3);
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid var(--cauldron-c-line);
+}
+.cauldron-pull-quote .pq-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-2);
+  font-weight: 700;
+}
+.cauldron-pull-quote .pq-author {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--cauldron-space-2) var(--cauldron-space-4);
-  padding-top: var(--cauldron-space-4);
-  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  gap: var(--cauldron-space-1) var(--cauldron-space-3);
 }
 .cauldron-pull-quote .pq-name {
   font-size: var(--cauldron-size-3);
@@ -3004,6 +3558,14 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
 .cauldron-pull-quote .pq-role {
   font-size: var(--cauldron-size-2);
   color: var(--cauldron-c-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-pull-quote .pq-wrap {
+    transition: none;
+  }
+  .cauldron-pull-quote .pq-wrap:hover {
+    transform: none;
+  }
 }`,
   ),
 
@@ -3011,12 +3573,13 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     'faq-list',
     'FAQ List',
     'Sections',
-    'Short questions that open in place, with a drawn plus that turns to a minus. No script.',
-    `<div class="fq-wrap">
+    'Smooth animated questions with an Expand all toggle and rotating badge indicators; works even without JavaScript.',
+    `<div class="fq-wrap" data-fq>
   <div class="fq-intro">
     <span class="c-kicker">Questions</span>
     <h2>Before you book</h2>
     <p>Something else on your mind? <a href="/contact/">Ask us directly</a> and we reply within a working day.</p>
+    <button type="button" class="fq-toggle-all" data-fq-all aria-expanded="false">Expand all</button>
   </div>
   <div class="fq-list">
     <details open>
@@ -3057,7 +3620,7 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   margin: var(--cauldron-space-2) 0 var(--cauldron-space-4);
 }
 .cauldron-faq-list .fq-intro p {
-  margin: 0;
+  margin: 0 0 var(--cauldron-space-5);
   color: var(--cauldron-c-muted);
   font-size: var(--cauldron-size-3);
   line-height: 1.55;
@@ -3067,11 +3630,53 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.cauldron-faq-list details {
-  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+.cauldron-faq-list .fq-toggle-all {
+  appearance: none;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
 }
-.cauldron-faq-list details:last-child {
-  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+.cauldron-faq-list .fq-toggle-all:hover {
+  transform: translateY(-1px);
+  border-color: var(--cauldron-c-primary);
+}
+.cauldron-faq-list .fq-toggle-all:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-faq-list .fq-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-3);
+}
+.cauldron-faq-list details {
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 12px);
+  padding: 0 var(--cauldron-space-4);
+  transition: border-color 0.2s ease;
+}
+.cauldron-faq-list details[open] {
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 42%, var(--cauldron-c-line));
+}
+.cauldron-faq-list details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+.cauldron-faq-list details:not([open])::details-content {
+  block-size: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cauldron-faq-list details::details-content {
+    transition: block-size 280ms ease, content-visibility 280ms allow-discrete;
+  }
 }
 .cauldron-faq-list summary {
   display: flex;
@@ -3092,22 +3697,34 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
 .cauldron-faq-list summary:focus-visible {
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   outline-offset: 4px;
+  border-radius: 4px;
 }
-/* A plus drawn from two bars, so it needs no icon font: the upright bar turns flat when open. */
+/* A plus drawn from two bars inside a circular badge; turns to minus when open. */
 .cauldron-faq-list .fq-icon {
   position: relative;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.cauldron-faq-list details[open] .fq-icon {
+  background: var(--cauldron-c-primary);
+  border-color: var(--cauldron-c-primary);
+  color: var(--on-primary);
 }
 .cauldron-faq-list .fq-icon::before,
 .cauldron-faq-list .fq-icon::after {
   content: '';
   position: absolute;
-  left: 0;
-  top: 7px;
-  width: 16px;
+  left: 7px;
+  top: 12px;
+  width: 12px;
   height: 2px;
+  border-radius: 1px;
   background: currentColor;
 }
 .cauldron-faq-list .fq-icon::after {
@@ -3125,8 +3742,13 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   line-height: 1.6;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-faq-list .fq-icon::after {
+  .cauldron-faq-list .fq-icon,
+  .cauldron-faq-list .fq-icon::after,
+  .cauldron-faq-list .fq-toggle-all {
     transition: none;
+  }
+  .cauldron-faq-list .fq-toggle-all:hover {
+    transform: none;
   }
 }
 @media (max-width: 768px) {
@@ -3135,14 +3757,34 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     gap: var(--cauldron-space-6);
   }
 }`,
+    `for (const root of document.querySelectorAll('.cauldron-faq-list [data-fq]')) {
+  const btn = root.querySelector('[data-fq-all]');
+  if (!btn || root.dataset.fqBound) continue;
+  root.dataset.fqBound = '1';
+  const items = () => [...root.querySelectorAll('details')];
+  const sync = () => {
+    const allOpen = items().length > 0 && items().every((d) => d.open);
+    btn.setAttribute('aria-expanded', String(allOpen));
+    btn.textContent = allOpen ? 'Collapse all' : 'Expand all';
+  };
+  btn.addEventListener('click', () => {
+    const openNext = btn.getAttribute('aria-expanded') !== 'true';
+    for (const d of items()) d.open = openNext;
+    sync();
+  });
+  root.addEventListener('toggle', (e) => {
+    if (e.target && e.target.tagName === 'DETAILS') sync();
+  }, { capture: true });
+  sync();
+}`,
   ),
 
   cataloguePiece(
     'comparison-table',
     'Comparison Table',
     'Sections',
-    'Three plans side by side in a real table, the recommended one tinted. Scrolls sideways on a phone.',
-    `<div class="ct-wrap">
+    'Three interactive plans side by side in a sticky-header table — click any plan column to highlight and compare.',
+    `<div class="ct-wrap" data-ct>
   <div class="ct-head">
     <h2>Pick the plan that fits</h2>
     <p>Every plan includes hosting setup and a handover call.</p>
@@ -3153,16 +3795,16 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
       <thead>
         <tr>
           <td class="ct-corner"></td>
-          <th scope="col"><span class="ct-plan">Starter</span><span class="ct-price">$900</span></th>
-          <th scope="col" class="ct-pick"><span class="ct-badge">Most chosen</span><span class="ct-plan">Studio</span><span class="ct-price">$3,400</span></th>
-          <th scope="col"><span class="ct-plan">Studio Plus</span><span class="ct-price">$6,200</span></th>
+          <th scope="col" data-ct-col-cell="0"><button type="button" class="ct-col-btn" data-ct-col="0" aria-pressed="false"><span class="ct-plan">Starter</span><span class="ct-price">$900</span></button></th>
+          <th scope="col" data-ct-col-cell="1" class="ct-pick"><button type="button" class="ct-col-btn" data-ct-col="1" aria-pressed="true"><span class="ct-badge">Most chosen</span><span class="ct-plan">Studio</span><span class="ct-price">$3,400</span></button></th>
+          <th scope="col" data-ct-col-cell="2"><button type="button" class="ct-col-btn" data-ct-col="2" aria-pressed="false"><span class="ct-plan">Studio Plus</span><span class="ct-price">$6,200</span></button></th>
         </tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Pages</th><td>One page</td><td class="ct-pick">Up to 8</td><td>Up to 20</td></tr>
-        <tr><th scope="row">Design system</th><td><span class="ct-no">Not included</span></td><td class="ct-pick"><svg class="ct-yes" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span class="ct-sr">Included</span></td><td><svg class="ct-yes" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span class="ct-sr">Included</span></td></tr>
-        <tr><th scope="row">Writing help</th><td>Light edit</td><td class="ct-pick">One round</td><td>Full copy</td></tr>
-        <tr><th scope="row">Support after launch</th><td>2 weeks</td><td class="ct-pick">3 months</td><td>12 months</td></tr>
+        <tr><th scope="row">Pages</th><td data-ct-col-cell="0">One page</td><td data-ct-col-cell="1" class="ct-pick">Up to 8</td><td data-ct-col-cell="2">Up to 20</td></tr>
+        <tr><th scope="row">Design system</th><td data-ct-col-cell="0"><span class="ct-no">Not included</span></td><td data-ct-col-cell="1" class="ct-pick"><span class="ct-check" aria-hidden="true"><svg class="ct-yes" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="ct-sr">Included</span></td><td data-ct-col-cell="2"><span class="ct-check" aria-hidden="true"><svg class="ct-yes" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="ct-sr">Included</span></td></tr>
+        <tr><th scope="row">Writing help</th><td data-ct-col-cell="0">Light edit</td><td data-ct-col-cell="1" class="ct-pick">One round</td><td data-ct-col-cell="2">Full copy</td></tr>
+        <tr><th scope="row">Support after launch</th><td data-ct-col-cell="0">2 weeks</td><td data-ct-col-cell="1" class="ct-pick">3 months</td><td data-ct-col-cell="2">12 months</td></tr>
       </tbody>
     </table>
   </div>
@@ -3199,8 +3841,9 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   position: relative;
   overflow-x: auto;
   border: 1px solid var(--cauldron-c-line);
-  border-radius: var(--cauldron-radius-card, 10px);
+  border-radius: var(--cauldron-radius-card, 12px);
   background: var(--cauldron-c-surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.05);
 }
 .cauldron-comparison-table .ct-scroll:focus-visible {
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
@@ -3218,16 +3861,41 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   text-align: center;
   vertical-align: middle;
   border-bottom: 1px solid var(--cauldron-c-line);
+  transition: background-color 0.18s ease;
 }
 .cauldron-comparison-table tbody tr:last-child > * {
   border-bottom: none;
 }
+.cauldron-comparison-table tbody tr:hover > * {
+  background: color-mix(in srgb, var(--cauldron-c-ink) 3%, var(--cauldron-c-surface));
+}
 .cauldron-comparison-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--cauldron-c-surface);
   text-align: left;
   font-weight: 600;
 }
 .cauldron-comparison-table thead th {
   vertical-align: bottom;
+}
+.cauldron-comparison-table .ct-col-btn {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: var(--cauldron-space-2) var(--cauldron-space-1);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--cauldron-c-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.cauldron-comparison-table .ct-col-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
 }
 .cauldron-comparison-table .ct-plan {
   display: block;
@@ -3240,29 +3908,45 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   font-size: var(--cauldron-size-6);
   font-weight: 700;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 .cauldron-comparison-table .ct-badge {
-  display: block;
-  margin-bottom: var(--cauldron-space-1);
-  font-size: var(--cauldron-size-1);
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  display: inline-block;
+  margin-bottom: var(--cauldron-space-2);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 /* The pick is a tint across the whole column, not a bar down one side. */
-.cauldron-comparison-table .ct-pick {
+.cauldron-comparison-table .ct-pick,
+.cauldron-comparison-table tbody tr:hover > .ct-pick {
   background: color-mix(in srgb, var(--cauldron-c-primary) 16%, var(--cauldron-c-surface));
 }
 .cauldron-comparison-table .ct-no {
   color: var(--cauldron-c-muted);
 }
+.cauldron-comparison-table .ct-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+}
 .cauldron-comparison-table .ct-yes {
-  width: 22px;
-  height: 22px;
-  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+  display: block;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.25;
+  stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -3274,9 +3958,32 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   clip-path: inset(50%);
   white-space: nowrap;
 }
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-comparison-table th,
+  .cauldron-comparison-table td {
+    transition: none;
+  }
+}
 @media (max-width: 640px) {
   .cauldron-comparison-table {
     padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+}`,
+    `for (const root of document.querySelectorAll('.cauldron-comparison-table [data-ct]')) {
+  if (root.dataset.ctBound) continue;
+  root.dataset.ctBound = '1';
+  const buttons = [...root.querySelectorAll('[data-ct-col]')];
+  const cells = [...root.querySelectorAll('[data-ct-col-cell]')];
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const col = btn.dataset.ctCol;
+      for (const b of buttons) {
+        b.setAttribute('aria-pressed', String(b.dataset.ctCol === col));
+      }
+      for (const cell of cells) {
+        cell.classList.toggle('ct-pick', cell.dataset.ctColCell === col);
+      }
+    });
   }
 }`,
   ),
@@ -3285,7 +3992,7 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     'team-grid',
     'Team Grid',
     'Sections',
-    'Three people in a row, each with initials, a role and one line about them, on a single hairline.',
+    'Three studio profile cards with primary monogram medallions, tabular numbering, roles, and hover lift.',
     `<div class="tg-wrap">
   <div class="tg-head">
     <div class="tg-title">
@@ -3296,19 +4003,28 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   </div>
   <ul class="tg-people">
     <li class="tg-person">
-      <span class="tg-monogram" aria-hidden="true">MO</span>
+      <div class="tg-top">
+        <span class="tg-monogram" aria-hidden="true">MO</span>
+        <span class="tg-index">01</span>
+      </div>
       <h3>Mira Okonkwo</h3>
       <p class="tg-role">Founder, design lead</p>
       <p class="tg-bio">Trained in editorial design, she still draws every grid on paper before it reaches a screen.</p>
     </li>
     <li class="tg-person">
-      <span class="tg-monogram" aria-hidden="true">TM</span>
+      <div class="tg-top">
+        <span class="tg-monogram" aria-hidden="true">TM</span>
+        <span class="tg-index">02</span>
+      </div>
       <h3>Theo Marchetti</h3>
       <p class="tg-role">Developer</p>
       <p class="tg-bio">Builds the Astro sites and the motion, and keeps each page under forty kilobytes of script.</p>
     </li>
     <li class="tg-person">
-      <span class="tg-monogram" aria-hidden="true">PR</span>
+      <div class="tg-top">
+        <span class="tg-monogram" aria-hidden="true">PR</span>
+        <span class="tg-index">03</span>
+      </div>
       <h3>Priya Raman</h3>
       <p class="tg-role">Words and content</p>
       <p class="tg-bio">Writes the copy, chases the photographs, and runs the handover call when a site goes live.</p>
@@ -3357,17 +4073,30 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--cauldron-space-7);
+  gap: var(--cauldron-space-5);
 }
-/* Each person is a column sitting on one even hairline, not a card inside the
-   block, so there is no surface stacked on a surface. */
 .cauldron-team-grid .tg-person {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  padding-top: var(--cauldron-space-4);
-  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  padding: var(--cauldron-space-5);
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 14px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.24s ease;
+}
+.cauldron-team-grid .tg-person:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.08);
+}
+.cauldron-team-grid .tg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: var(--cauldron-space-4);
 }
 /* The monogram is drawn from the person's initials; the name follows in text,
    so the initials are decoration and stay out of the accessibility tree. */
@@ -3377,15 +4106,20 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   justify-content: center;
   width: 3rem;
   height: 3rem;
-  margin-bottom: var(--cauldron-space-4);
-  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 22%, transparent);
-  border-radius: var(--cauldron-radius-card, 50%);
-  background: color-mix(in srgb, var(--cauldron-c-ink) 7%, transparent);
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
   font-family: var(--cauldron-font-display);
   font-size: var(--cauldron-size-4);
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1;
+}
+.cauldron-team-grid .tg-index {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-muted);
 }
 .cauldron-team-grid .tg-person h3 {
   margin: 0 0 var(--cauldron-space-1);
@@ -3395,9 +4129,9 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
 }
 .cauldron-team-grid .tg-role {
   margin: 0 0 var(--cauldron-space-3);
-  color: var(--cauldron-c-muted);
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   font-size: var(--cauldron-size-1);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.12em;
   line-height: 1.4;
   text-transform: uppercase;
@@ -3423,13 +4157,21 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-team-grid .tg-person {
+    transition: none;
+  }
+  .cauldron-team-grid .tg-person:hover {
+    transform: none;
+  }
+}
 @media (max-width: 720px) {
   .cauldron-team-grid {
     padding: var(--cauldron-space-7) var(--cauldron-space-5);
   }
   .cauldron-team-grid .tg-people {
     grid-template-columns: 1fr;
-    gap: var(--cauldron-space-5);
+    gap: var(--cauldron-space-4);
   }
   .cauldron-team-grid .tg-head {
     grid-template-columns: 1fr;
@@ -3443,8 +4185,8 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     'location-hours',
     'Location & Opening Hours',
     'Sections',
-    'A shopfront address, phone and email in real address markup, with the week of opening hours beside it.',
-    `<div class="lh-wrap">
+    'Address, contact details, copy-address action, and opening hours that highlight today automatically.',
+    `<div class="lh-wrap" data-lh>
   <div class="lh-intro">
     <span class="c-kicker">Visit us</span>
     <h2>On Gertrude Street, at the George corner</h2>
@@ -3455,18 +4197,22 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
       <a class="lh-link" href="mailto:hello@gertrudeandgeorge.com.au">hello@gertrudeandgeorge.com.au</a>
     </address>
     <p class="lh-note">The 86 tram stops at the corner, and there are racks out front for bikes.</p>
-    <a class="c-btn c-btn-secondary lh-directions" href="https://www.openstreetmap.org/search?query=214%20Gertrude%20Street%2C%20Fitzroy%20VIC%203065">Directions on OpenStreetMap</a>
+    <div class="lh-actions">
+      <a class="c-btn c-btn-secondary lh-directions" href="https://www.openstreetmap.org/search?query=214%20Gertrude%20Street%2C%20Fitzroy%20VIC%203065">Directions<span class="lh-arrow" aria-hidden="true">→</span></a>
+      <button type="button" class="c-btn c-btn-secondary lh-copy" data-lh-copy="214 Gertrude Street, Fitzroy VIC 3065">Copy address</button>
+    </div>
+    <p class="lh-status" data-lh-status aria-live="polite"></p>
   </div>
   <div class="lh-hours">
     <h3>Opening hours</h3>
     <dl class="lh-schedule">
-      <div class="lh-row"><dt>Monday</dt><dd>Closed</dd></div>
-      <div class="lh-row"><dt>Tuesday</dt><dd>Closed</dd></div>
-      <div class="lh-row"><dt>Wednesday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
-      <div class="lh-row"><dt>Thursday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
-      <div class="lh-row"><dt>Friday</dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
-      <div class="lh-row"><dt>Saturday</dt><dd><time datetime="08:00">8am</time> to <time datetime="15:00">3pm</time></dd></div>
-      <div class="lh-row"><dt>Sunday</dt><dd><time datetime="08:00">8am</time> to <time datetime="14:00">2pm</time></dd></div>
+      <div class="lh-row" data-day="1"><dt>Monday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd>Closed</dd></div>
+      <div class="lh-row" data-day="2"><dt>Tuesday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd>Closed</dd></div>
+      <div class="lh-row" data-day="3"><dt>Wednesday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row" data-day="4"><dt>Thursday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row" data-day="5"><dt>Friday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row" data-day="6"><dt>Saturday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="08:00">8am</time> to <time datetime="15:00">3pm</time></dd></div>
+      <div class="lh-row" data-day="0"><dt>Sunday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="08:00">8am</time> to <time datetime="14:00">2pm</time></dd></div>
     </dl>
     <p class="lh-foot">Kitchen closes half an hour before the doors.</p>
   </div>
@@ -3532,11 +4278,32 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   font-size: var(--cauldron-size-2);
   line-height: 1.55;
 }
+.cauldron-location-hours .lh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cauldron-space-3);
+}
+.cauldron-location-hours .lh-arrow {
+  display: inline-block;
+  margin-left: 0.4em;
+  transition: transform 0.2s ease;
+}
+.cauldron-location-hours .lh-directions:hover .lh-arrow {
+  transform: translateX(3px);
+}
+.cauldron-location-hours .lh-status {
+  margin: var(--cauldron-space-2) 0 0;
+  min-height: 1.25em;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
 .cauldron-location-hours .lh-hours {
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
-  border-radius: var(--cauldron-radius-card, 12px);
+  border-radius: var(--cauldron-radius-card, 14px);
   padding: var(--cauldron-space-6);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.05);
 }
 .cauldron-location-hours .lh-hours h3 {
   margin: 0 0 var(--cauldron-space-4);
@@ -3553,15 +4320,35 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--cauldron-space-4);
   align-items: baseline;
-  padding: var(--cauldron-space-3) 0;
-  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+  padding: var(--cauldron-space-3) var(--cauldron-space-2);
+  border-radius: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
 }
 .cauldron-location-hours .lh-row:first-child {
-  padding-top: 0;
   border-top: none;
 }
+.cauldron-location-hours .lh-row.is-today {
+  background: color-mix(in srgb, var(--cauldron-c-primary) 10%, transparent);
+  font-weight: 700;
+}
 .cauldron-location-hours .lh-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cauldron-space-2);
   font-size: var(--cauldron-size-2);
+}
+.cauldron-location-hours .lh-today[hidden] {
+  display: none;
+}
+.cauldron-location-hours .lh-today {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .cauldron-location-hours .lh-row dd {
   margin: 0;
@@ -3577,6 +4364,14 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   color: var(--cauldron-c-muted);
   font-size: var(--cauldron-size-1);
   line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-location-hours .lh-arrow {
+    transition: none;
+  }
+  .cauldron-location-hours .lh-directions:hover .lh-arrow {
+    transform: none;
+  }
 }
 @media (max-width: 768px) {
   .cauldron-location-hours .lh-wrap {
@@ -3595,14 +4390,50 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     font-size: var(--cauldron-size-6);
   }
 }`,
+    `const todayDay = String(new Date().getDay());
+for (const root of document.querySelectorAll('.cauldron-location-hours [data-lh]')) {
+  if (root.dataset.lhBound) continue;
+  root.dataset.lhBound = '1';
+  const todayRow = root.querySelector('[data-day="' + todayDay + '"]');
+  if (todayRow) {
+    todayRow.classList.add('is-today');
+    const badge = todayRow.querySelector('[data-lh-badge]');
+    if (badge) badge.hidden = false;
+  }
+  const copyBtn = root.querySelector('[data-lh-copy]');
+  const statusEl = root.querySelector('[data-lh-status]');
+  if (copyBtn) {
+    let resetTimer;
+    const flashStatus = (label, message) => {
+      copyBtn.textContent = label;
+      if (statusEl) statusEl.textContent = message;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        copyBtn.textContent = 'Copy address';
+        if (statusEl) statusEl.textContent = '';
+      }, 2000);
+    };
+    copyBtn.addEventListener('click', () => {
+      const addr = copyBtn.dataset.lhCopy || '';
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        flashStatus('Copy failed', 'Clipboard unavailable — copy the address above.');
+        return;
+      }
+      navigator.clipboard.writeText(addr).then(
+        () => flashStatus('Copied address', 'Address copied to clipboard.'),
+        () => flashStatus('Copy failed', 'Clipboard unavailable — copy the address above.'),
+      );
+    });
+  }
+}`,
   ),
 
   cataloguePiece(
     'post-list',
     'Post List',
     'Sections',
-    'A dated journal index: each entry is an article with a kicker, a linked title and a one-line summary, the whole row clickable through one link.',
-    `<div class="pl-wrap">
+    'A dated journal index with category filter pills and full-row clickable entries with gliding directional arrows.',
+    `<div class="pl-wrap" data-pl>
   <header class="pl-head">
     <div class="pl-heading">
       <span class="c-kicker">Journal</span>
@@ -3610,30 +4441,39 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     </div>
     <a class="pl-all" href="/posts/">All entries</a>
   </header>
+  <div class="pl-filters" role="group" aria-label="Filter journal entries">
+    <button type="button" class="pl-filter" data-pl-filter="all" aria-pressed="true">All</button>
+    <button type="button" class="pl-filter" data-pl-filter="Menu" aria-pressed="false">Menu</button>
+    <button type="button" class="pl-filter" data-pl-filter="Sourcing" aria-pressed="false">Sourcing</button>
+    <button type="button" class="pl-filter" data-pl-filter="The room" aria-pressed="false">The room</button>
+  </div>
   <div class="pl-list">
-    <article class="pl-item">
+    <article class="pl-item" data-pl-cat="Menu">
       <time class="pl-date" datetime="2026-11-18">18 Nov 2026</time>
       <div class="pl-body">
         <span class="c-kicker">Menu</span>
         <h3 class="pl-title"><a href="/posts/winter-menu/">The winter menu, and the three dishes we cut</a></h3>
         <p class="pl-summary">Twelve dishes became nine. Here is what left the card, and why.</p>
       </div>
+      <span class="pl-arrow" aria-hidden="true">→</span>
     </article>
-    <article class="pl-item">
+    <article class="pl-item" data-pl-cat="Sourcing">
       <time class="pl-date" datetime="2026-10-02">2 Oct 2026</time>
       <div class="pl-body">
         <span class="c-kicker">Sourcing</span>
         <h3 class="pl-title"><a href="/posts/yirgacheffe-lot-14/">A single lot from Yirgacheffe, and how we brew it</a></h3>
         <p class="pl-summary">Brighter than anything we have poured. The recipe, in grams.</p>
       </div>
+      <span class="pl-arrow" aria-hidden="true">→</span>
     </article>
-    <article class="pl-item">
+    <article class="pl-item" data-pl-cat="The room">
       <time class="pl-date" datetime="2026-09-09">9 Sep 2026</time>
       <div class="pl-body">
         <span class="c-kicker">The room</span>
         <h3 class="pl-title"><a href="/posts/quiet-mornings/">Quiet mornings are the whole point</a></h3>
         <p class="pl-summary">We keep the music off until nine. It started as a compromise.</p>
       </div>
+      <span class="pl-arrow" aria-hidden="true">→</span>
     </article>
   </div>
 </div>`,
@@ -3681,13 +4521,43 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   outline-offset: 3px;
 }
+.cauldron-post-list .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cauldron-space-2);
+  margin-bottom: var(--cauldron-space-4);
+}
+.cauldron-post-list .pl-filter {
+  appearance: none;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.cauldron-post-list .pl-filter[aria-pressed="true"] {
+  background: var(--cauldron-c-ink);
+  border-color: var(--cauldron-c-ink);
+  color: var(--cauldron-c-bg);
+}
+.cauldron-post-list .pl-filter:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
 .cauldron-post-list .pl-list {
   border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-post-list .pl-item[hidden] {
+  display: none;
 }
 .cauldron-post-list .pl-item {
   position: relative;
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
   /* Baselines line up, so the date sits level with the kicker beside it. */
   align-items: baseline;
   gap: var(--cauldron-space-2) var(--cauldron-space-6);
@@ -3700,6 +4570,16 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
    palest directions. */
 .cauldron-post-list .pl-item:hover .pl-title a {
   text-decoration-color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-arrow {
+  font-size: var(--cauldron-size-4);
+  color: color-mix(in srgb, var(--cauldron-c-ink) 78%, var(--cauldron-c-muted));
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.cauldron-post-list .pl-item:hover .pl-arrow,
+.cauldron-post-list .pl-item:focus-within .pl-arrow {
+  transform: translateX(4px);
+  color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-date {
   font-size: var(--cauldron-size-2);
@@ -3749,8 +4629,14 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   text-wrap: pretty;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-post-list .pl-item {
+  .cauldron-post-list .pl-item,
+  .cauldron-post-list .pl-arrow,
+  .cauldron-post-list .pl-filter {
     transition: none;
+  }
+  .cauldron-post-list .pl-item:hover .pl-arrow,
+  .cauldron-post-list .pl-item:focus-within .pl-arrow {
+    transform: none;
   }
 }
 @media (max-width: 620px) {
@@ -3762,10 +4648,30 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
     gap: var(--cauldron-space-2);
     padding: var(--cauldron-space-4) 0;
   }
+  .cauldron-post-list .pl-arrow {
+    display: none;
+  }
   .cauldron-post-list .pl-head {
     align-items: flex-start;
     flex-direction: column;
     gap: var(--cauldron-space-4);
+  }
+}`,
+    `for (const root of document.querySelectorAll('.cauldron-post-list [data-pl]')) {
+  if (root.dataset.plBound) continue;
+  root.dataset.plBound = '1';
+  const buttons = [...root.querySelectorAll('[data-pl-filter]')];
+  const items = [...root.querySelectorAll('[data-pl-cat]')];
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.plFilter || 'all';
+      for (const b of buttons) {
+        b.setAttribute('aria-pressed', String(b === btn));
+      }
+      for (const item of items) {
+        item.hidden = cat !== 'all' && item.dataset.plCat !== cat;
+      }
+    });
   }
 }`,
   ),

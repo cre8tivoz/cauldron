@@ -4671,16 +4671,18 @@ test('WDL-191 & WDL-197: PageOutline inserts token-based library pieces and Libr
   assert.equal(/\b(?:py-16|text-gray-600)\b/.test(written), false);
 });
 
-test('inserting a piece next to an older copy adds only the missing shared parts', () => {
+test('inserting a piece next to an older copy adds only the missing shared parts', async () => {
+  const { inlineLibraryPiece } = await import('../src/main/library.ts');
+  const split = inlineLibraryPiece('split-cta-button');
+  const marker = split.markerClass;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-shared-parts-'));
   fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
   const pageFile = path.join(dir, 'src/pages/index.astro');
-  // A Split Action Bar inserted before the shared parts: its own CSS, no .c-btn.
-  // (Split Action Bar's markup is unchanged since, so this copy counts as styled.)
-  const legacy =
-    '---\n---\n<main>\n  <section class="cauldron-split-cta-button"><a class="sa-primary" href="/book/">Reserve</a></section>\n</main>\n\n<style>\n.cauldron-split-cta-button.cauldron-split-cta-button .sa-primary { padding: 13px 26px; }\n</style>\n';
+  // A Split Action Bar copy matching the current markup revision without .c-btn:
+  // only missing shared button parts should be added once.
+  const legacy = `---\n---\n<main>\n  <section class="${marker}"><a class="sa-primary" href="/book/">Reserve</a></section>\n</main>\n\n<style>\n.${marker}.${marker} .sa-primary { padding: 13px 26px; }\n</style>\n`;
   fs.writeFileSync(pageFile, legacy);
   const once = insertPageSection(
     dir,
@@ -4696,9 +4698,8 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     'owner CSS kept',
   );
   assert.equal(
-    first.split(
-      '.cauldron-split-cta-button.cauldron-split-cta-button :where(.c-btn-primary:hover) {',
-    ).length - 1,
+    first.split(`.${marker}.${marker} :where(.c-btn-primary:hover) {`).length -
+      1,
     1,
     'the shared button rules are added once',
   );
@@ -4715,9 +4716,7 @@ test('inserting a piece next to an older copy adds only the missing shared parts
   assert.equal(
     fs
       .readFileSync(pageFile, 'utf8')
-      .split(
-        '.cauldron-split-cta-button.cauldron-split-cta-button :where(.c-btn-primary:hover) {',
-      ).length - 1,
+      .split(`.${marker}.${marker} :where(.c-btn-primary:hover) {`).length - 1,
     1,
     'and never duplicated',
   );
@@ -11466,6 +11465,14 @@ test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per p
     'specular-button',
     'glow-cta',
     'stat-band',
+    'gradient-headline',
+    'marquee-strip',
+    'grain-gradient',
+    'masonry-gallery',
+    'faq-list',
+    'comparison-table',
+    'location-hours',
+    'post-list',
   ]) {
     const piece = inlineLibraryPiece(pieceId);
     assert.ok(
