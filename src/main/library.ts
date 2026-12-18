@@ -590,17 +590,30 @@ export const LINKS_SHELF = [
 export function piecePreview(
   piece: LibraryPiece,
   direction: DesignDirection = DIRECTIONS[0],
+  options?: { interactive?: boolean },
 ): string {
+  const interactive = options?.interactive === true;
   // Never interpolate site files into a preview. Only the shipped component and
   // the selected design tokens are used. Escaping '<' keeps tokens inside CSS.
   const css = tokensCss(direction).replaceAll('<', '\\3c ');
   const markup = piece.markup
     .replaceAll('{emailId}', '"cauldron-news-email-preview"')
     .replace(/href="[^"]*"/g, 'href="#"');
+  const csp = interactive
+    ? "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'; base-uri 'none'"
+    : "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'; base-uri 'none'";
+  const previewLinkGuard =
+    "document.addEventListener('click', (event) => { const a = event.target instanceof Element ? event.target.closest('a[href]') : null; if (a) event.preventDefault(); });";
+  const pieceScript = piece.script
+    ? `\n${piece.script.replace(/<\/script/gi, '<\\/script')}`
+    : '';
+  const scriptBlock = interactive
+    ? `\n<script>\n${previewLinkGuard}${pieceScript}\n</script>`
+    : '';
   return `<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'; base-uri 'none'" />
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
 <style>${css}</style>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -616,7 +629,7 @@ export function piecePreview(
     display: flex; flex-direction: column; justify-content: center; }
   ${piece.styles}
 </style></head>
-<body><section class="cauldron-${piece.id}">${markup}</section></body></html>`;
+<body><section class="cauldron-${piece.id}">${markup}</section>${scriptBlock}</body></html>`;
 }
 
 /**

@@ -6336,6 +6336,85 @@ await (async () => {
       }
     });
 
+    test('library stage enables scripts safely and every showcase palette meets WCAG contrast', async () => {
+      const { piecePreview } = await import('../src/main/library.ts');
+      const { SHOWCASE_PALETTES, showcaseDirectionById } =
+        await import('../src/main/library-demo-directions.ts');
+      const { contrastRatio } = await import('../src/main/contrast.ts');
+
+      const cp = EXTENDED_LIBRARY.find((p) => p.id === 'command-palette');
+      assert.ok(cp);
+      const staticHtml = piecePreview(cp);
+      assert.equal(staticHtml.includes('<script>'), false);
+      assert.ok(staticHtml.includes("default-src 'none'"));
+      assert.equal(staticHtml.includes("script-src 'unsafe-inline'"), false);
+
+      const interactiveHtml = piecePreview(cp, undefined, {
+        interactive: true,
+      });
+      assert.ok(interactiveHtml.includes('<script>'));
+      assert.ok(interactiveHtml.includes("script-src 'unsafe-inline'"));
+      assert.ok(interactiveHtml.includes("default-src 'none'"));
+      assert.ok(interactiveHtml.includes("form-action 'none'"));
+      assert.ok(interactiveHtml.includes("base-uri 'none'"));
+      assert.ok(interactiveHtml.includes("querySelectorAll('[data-cp]')"));
+
+      const injected = {
+        ...cp,
+        script: 'console.log("</script><img src=x>");',
+      };
+      const escapedHtml = piecePreview(injected, undefined, {
+        interactive: true,
+      });
+      assert.equal(
+        escapedHtml.toLowerCase().includes('</script><img'),
+        false,
+        '</script inside piece.script must be escaped',
+      );
+      assert.ok(escapedHtml.includes('<\\/script'));
+
+      const specimenSrc = fs.readFileSync(
+        path.join(process.cwd(), 'src/components/LibrarySpecimen.tsx'),
+        'utf8',
+      );
+      assert.equal(
+        specimenSrc.includes('allow-same-origin'),
+        false,
+        'sandboxed library iframe must keep opaque origin without allow-same-origin',
+      );
+
+      assert.equal(SHOWCASE_PALETTES.length, 8);
+      for (const summary of SHOWCASE_PALETTES) {
+        const dir = showcaseDirectionById(summary.id);
+        assert.ok(dir, `missing showcase direction ${summary.id}`);
+        const c = dir.colours;
+        assert.ok(
+          contrastRatio(c.ink, c.bg) >= 7,
+          `${summary.id} ink on bg contrast >= 7:1`,
+        );
+        assert.ok(
+          contrastRatio(c.ink, c.surface) >= 7,
+          `${summary.id} ink on surface contrast >= 7:1`,
+        );
+        assert.ok(
+          contrastRatio(c.muted, c.bg) >= 4.5,
+          `${summary.id} muted on bg contrast >= 4.5:1`,
+        );
+        assert.ok(
+          contrastRatio(c.muted, c.surface) >= 4.5,
+          `${summary.id} muted on surface contrast >= 4.5:1`,
+        );
+        const bestOnPrimary = Math.max(
+          contrastRatio('#000000', c.primary),
+          contrastRatio('#ffffff', c.primary),
+        );
+        assert.ok(
+          bestOnPrimary >= 4.5,
+          `${summary.id} text on primary contrast >= 4.5:1`,
+        );
+      }
+    });
+
     const vercelRes = await deployVercelAsync(cfSiteRoot, 'wdl-241-vercel', {
       runner: async (_cmd, args) => {
         assert.equal(args.includes('--prod'), true);

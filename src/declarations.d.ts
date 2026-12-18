@@ -22,6 +22,8 @@ type CauldronAgentEvent = import('./cauldron-types').CauldronAgentEvent;
 type QualityFinding = import('./cauldron-types').QualityFinding;
 type QualityReport = import('./cauldron-types').QualityReport;
 type CauldronPiece = import('./cauldron-types').CauldronPiece;
+type CauldronShowcasePalette =
+  import('./cauldron-types').CauldronShowcasePalette;
 type CauldronPageSection = import('./cauldron-types').CauldronPageSection;
 type CauldronStockPhoto = import('./cauldron-types').CauldronStockPhoto;
 type CauldronCollection = import('./cauldron-types').CauldronCollection;

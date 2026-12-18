@@ -100,7 +100,11 @@ import { createModel, keyHistoryKey, runKeyAgent, testModel } from './ai-agent';
 import type { ModelMessage } from 'ai';
 import { readCollections, readEntry, saveEntry } from './content';
 import { LIBRARY, LINKS_SHELF, addPiece, piecePreview } from './library';
-import { demoDirectionFor } from './library-demo-directions';
+import {
+  SHOWCASE_PALETTES,
+  demoDirectionFor,
+  showcaseDirectionById,
+} from './library-demo-directions';
 import { EXTENDED_LIBRARY } from './library-pieces';
 import { checkSite, buildSiteAsync } from './quality';
 import { directionFromUrl } from './reference';
@@ -2659,13 +2663,47 @@ function registerIpc(): void {
           source: piece.source,
           needsScript: piece.needsScript,
           codeAllowed: piece.codeAllowed,
-          previewHtml: piecePreview(piece, demo),
+          previewHtml: piecePreview(piece, demo, { interactive: true }),
           directionName: demo.name,
         };
       }),
       links: LINKS_SHELF,
+      palettes: [...SHOWCASE_PALETTES],
     };
   });
+
+  handle(
+    'cauldron:library-preview',
+    (_event, payload: { pieceId: string; paletteId: string }) => {
+      const piece = [...LIBRARY, ...EXTENDED_LIBRARY].find(
+        (item) => item.id === payload.pieceId,
+      );
+      if (!piece) {
+        return { ok: false, problem: 'Component not found.' };
+      }
+      let direction = demoDirectionFor(piece.id);
+      if (payload.paletteId === 'site') {
+        if (state.site) {
+          const read = readDirection(state.site.root);
+          if (read.problem) return { ok: false, problem: read.problem };
+          direction = read.direction ?? DIRECTIONS[0];
+        } else {
+          direction = DIRECTIONS[0];
+        }
+      } else if (payload.paletteId !== 'showcase') {
+        const picked = showcaseDirectionById(payload.paletteId);
+        if (!picked) {
+          return { ok: false, problem: 'Unknown showcase palette.' };
+        }
+        direction = picked;
+      }
+      return {
+        ok: true,
+        html: piecePreview(piece, direction, { interactive: true }),
+        directionName: direction.name,
+      };
+    },
+  );
 
   handle(
     'cauldron:add-piece',
