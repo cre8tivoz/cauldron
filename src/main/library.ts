@@ -996,12 +996,21 @@ const STYLE_REVISION: Record<string, number> = {
   'glow-action': 2,
   'newsletter-footer': 2,
   'woven-cloth': 2,
-  'dock-nav': 2,
+  'dock-nav': 3,
   'editorial-hero': 2,
-  'aurora-field': 2,
-  'dot-matrix': 2,
+  'aurora-field': 3,
+  'dot-matrix': 3,
   'grain-gradient': 2,
   coverflow: 2,
+  stepper: 2,
+  'spotlight-card': 2,
+  'bento-grid': 2,
+  'holo-card': 2,
+  'pill-nav': 2,
+  'specular-button': 2,
+  'glow-cta': 2,
+  'stat-band': 2,
+  'pricing-ticket': 2,
 };
 
 export function inlineLibraryPiece(pieceId: string): {
@@ -1037,6 +1046,10 @@ export function inlineLibraryPiece(pieceId: string): {
     : `cauldron-${found.id}`;
   const doubled = `.${sectionClass}.${sectionClass}`;
   const styleCss = found.styles.split(`.cauldron-${found.id}`).join(doubled);
+  const rawScript = found.script?.trim();
+  const script = rawScript
+    ? rawScript.split(`.cauldron-${found.id}`).join(`.${sectionClass}`)
+    : undefined;
   return {
     id: found.id,
     name: found.name,
@@ -1051,7 +1064,7 @@ export function inlineLibraryPiece(pieceId: string): {
       .replace(/ (\.c-[\w-]+(?:\[[^\]]*\]|:[\w-]+)*)/g, ' :where($1)')
       .trim(),
     markerClass: sectionClass,
-    script: found.script?.trim() || undefined,
+    script,
   };
 }
 

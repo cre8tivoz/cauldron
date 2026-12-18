@@ -595,6 +595,50 @@ try {
   );
 
   await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Process Stepper')?.click()`,
+  );
+  const spState = await previewFrameEval(
+    'stepper',
+    `(() => {
+      const target = document.querySelector('.sp-trigger[data-step="3"]');
+      target?.click();
+      return {
+        current: target?.getAttribute('aria-current'),
+        detail: document.querySelector('.sp-detail')?.textContent?.trim(),
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Process Stepper interactive steps',
+    spState.current === 'step' &&
+      Boolean(spState.detail?.includes('Audit accessibility')),
+    JSON.stringify(spState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Pricing Ticket')?.click()`,
+  );
+  const ptState = await previewFrameEval(
+    'pricing-ticket',
+    `(() => {
+      const retainerBtn = document.querySelector('.pt-mode[data-mode="retainer"]');
+      retainerBtn?.click();
+      return {
+        pressed: retainerBtn?.getAttribute('aria-pressed'),
+        price: document.querySelector('.pt-price')?.textContent?.trim(),
+        per: document.querySelector('.pt-per')?.textContent?.trim(),
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Pricing Ticket mode toggle ($3,400 -> $1,850)',
+    ptState.pressed === 'true' &&
+      ptState.price === '$1,850' &&
+      ptState.per === 'per month',
+    JSON.stringify(ptState),
+  );
+
+  await js(
     `(() => {
       const item = document.querySelector('[aria-label="Preview palette"] button[aria-label="Palette: Acid Noir"]');
       item?.click();

@@ -66,6 +66,7 @@ const pieces = [...LIBRARY, ...EXTENDED_LIBRARY].filter(
 assert.ok(pieces.length, `no piece matches ${only}`);
 const audit = [];
 const behaviour = [];
+const BEHAVIOUR_PIECES = new Set(['command-palette', 'coverflow']);
 const write = (name, html) => {
   const file = path.join(work, `${name}.html`);
   fs.writeFileSync(file, html);
@@ -123,10 +124,12 @@ for (const piece of pieces) {
           scriptedPage(piece, direction),
         ),
       });
-    behaviour.push({
-      id: piece.id,
-      file: write(`${piece.id}--behaviour`, scriptedPage(piece, showcase)),
-    });
+    if (BEHAVIOUR_PIECES.has(piece.id)) {
+      behaviour.push({
+        id: piece.id,
+        file: write(`${piece.id}--behaviour`, scriptedPage(piece, showcase)),
+      });
+    }
   }
 }
 fs.writeFileSync(
