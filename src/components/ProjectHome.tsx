@@ -5,6 +5,7 @@ import { ensureSpecimenFontsLoaded } from '../lib/specimen-fonts';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
 
 type Props = {
   busy: boolean;
@@ -648,20 +649,18 @@ export function ProjectHome({
           {formProblem}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input
-          className="field"
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
           ref={nameInput}
-          style={{ height: 28, width: 220 }}
+          className="w-[240px]"
           placeholder="Project name, e.g. Sunrise Bakery"
           value={name}
           disabled={!canFormEdit}
           aria-label="Project name"
           onChange={(event) => setName(event.target.value)}
         />
-        <input
-          className="field"
-          style={{ height: 28, width: 320 }}
+        <Input
+          className="flex-1 min-w-[260px] max-w-[460px]"
           placeholder="Folder to create it in, e.g. /Users/you/Documents"
           value={parent}
           disabled={!canFormEdit}
@@ -787,10 +786,9 @@ export function ProjectHome({
         project's dependencies are not installed yet, you are asked before
         anything is downloaded.
       </p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input
-          className="field"
-          style={{ height: 28, width: 320 }}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="flex-1 min-w-[280px] max-w-[480px]"
           placeholder="Path to the project folder, e.g. /Users/you/Documents/my-site"
           value={existingPath}
           disabled={!canFormEdit}

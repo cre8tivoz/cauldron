@@ -114,19 +114,25 @@ export function TopBar({
           open={projectMenuOpen}
           onOpenChange={onProjectMenuOpenChange}
         >
-          <DropdownMenuTrigger asChild>
-            <button
-              className="topbar-project-btn"
-              type="button"
-              title="Switch project"
-              aria-label="Switch project"
-            >
-              <span className="site-name">
-                {site ? site.name : 'No site open'}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="topbar-project-btn"
+                    type="button"
+                    aria-label="Switch project"
+                  >
+                    <span className="site-name">
+                      {site ? site.name : 'No site open'}
+                    </span>
+                    <ChevronDown size={12} />
+                  </button>
+                </DropdownMenuTrigger>
               </span>
-              <ChevronDown size={12} />
-            </button>
-          </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>Switch project</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start">
             {recentProjectsProblem ? (
               <>
@@ -191,36 +197,46 @@ export function TopBar({
             aria-label="Workspace panels"
           >
             {showAgentToggle ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-none border-r border-border last:border-r-0"
-                type="button"
-                onClick={onToggleAgent}
-                aria-pressed={!agentCollapsed}
-                title={agentCollapsed ? 'Show Agent panel' : 'Hide Agent panel'}
-              >
-                <PanelLeft size={14} />
-                <span>Agent</span>
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-none border-r border-border last:border-r-0"
+                    type="button"
+                    onClick={onToggleAgent}
+                    aria-pressed={!agentCollapsed}
+                  >
+                    <PanelLeft size={14} />
+                    <span>Agent</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {agentCollapsed ? 'Show Agent panel' : 'Hide Agent panel'}
+                </TooltipContent>
+              </Tooltip>
             ) : null}
             {showInspectorToggle ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-none border-r border-border last:border-r-0"
-                type="button"
-                onClick={onToggleInspector}
-                aria-pressed={!inspectorCollapsed}
-                title={
-                  inspectorCollapsed
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="rounded-none border-r border-border last:border-r-0"
+                    type="button"
+                    onClick={onToggleInspector}
+                    aria-pressed={!inspectorCollapsed}
+                  >
+                    <PanelRight size={14} />
+                    <span>Element</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {inspectorCollapsed
                     ? 'Show Element panel'
-                    : 'Hide Element panel'
-                }
-              >
-                <PanelRight size={14} />
-                <span>Element</span>
-              </Button>
+                    : 'Hide Element panel'}
+                </TooltipContent>
+              </Tooltip>
             ) : null}
           </div>
         ) : null}
@@ -287,15 +303,23 @@ export function TopBar({
         ) : null}
 
         {site && view === 'build' ? (
-          <Toggle
-            variant="outline"
-            pressed={picking}
-            onPressedChange={() => onTogglePick()}
-            title="Click an element in the preview to edit it"
-          >
-            <SelectIcon size={13} />
-            <span>Select</span>
-          </Toggle>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Toggle
+                  variant="outline"
+                  pressed={picking}
+                  onPressedChange={() => onTogglePick()}
+                >
+                  <SelectIcon size={13} />
+                  <span>Select</span>
+                </Toggle>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              Click an element in the preview to edit it
+            </TooltipContent>
+          </Tooltip>
         ) : null}
 
         {site ? (

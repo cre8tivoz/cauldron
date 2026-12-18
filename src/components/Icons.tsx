@@ -1,52 +1,6 @@
 // App-identity glyphs stay hand-drawn (CauldronMark, the rail icons and the
-// pick-tool cursor). Standard utility glyphs are re-exported from lucide-react
-// so the icon language matches the wider ecosystem. Every re-export keeps the
-// default size the previous hand-drawn component had, so existing call sites
-// render at the same size.
-import type { ComponentProps } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import {
-  ChevronDown,
-  ExternalLink,
-  File,
-  FileArchive,
-  FilePlus2,
-  GitBranch,
-  PanelLeft,
-  PanelRight,
-  Play,
-  Plus,
-  Redo2,
-  RotateCw,
-  Sparkles,
-  Undo2,
-  X,
-} from 'lucide-react';
-
-function lucideIcon(Icon: LucideIcon, defaultSize: number) {
-  return function LucideWrapper({
-    size = defaultSize,
-    ...props
-  }: ComponentProps<typeof Icon>) {
-    return <Icon size={size} {...props} />;
-  };
-}
-
-export const ChevronDownIcon = lucideIcon(ChevronDown, 12);
-export const OpenSiteIcon = lucideIcon(ExternalLink, 13);
-export const FileIcon = lucideIcon(File, 14);
-export const ZipArchiveIcon = lucideIcon(FileArchive, 28);
-export const NewPageIcon = lucideIcon(FilePlus2, 14);
-export const GitBranchIcon = lucideIcon(GitBranch, 15);
-export const PanelLeftIcon = lucideIcon(PanelLeft, 14);
-export const PanelRightIcon = lucideIcon(PanelRight, 14);
-export const PlayIcon = lucideIcon(Play, 14);
-export const PlusIcon = lucideIcon(Plus, 14);
-export const RedoIcon = lucideIcon(Redo2, 14);
-export const ReloadIcon = lucideIcon(RotateCw, 14);
-export const SparkleIcon = lucideIcon(Sparkles, 15);
-export const UndoIcon = lucideIcon(Undo2, 14);
-export const CloseIcon = lucideIcon(X, 14);
+// pick-tool cursor). Standard utility icons come directly from lucide-react at
+// their call site.
 
 export function CauldronMark({ size = 32 }: { size?: number }) {
   return (
@@ -260,56 +214,6 @@ export function StopIcon({ size = 14 }: { size?: number }) {
       aria-hidden="true"
     >
       <rect x="5" y="5" width="14" height="14" rx="2" />
-    </svg>
-  );
-}
-
-export function CheckCircleIcon({
-  size = 16,
-  color = '#38a169',
-}: {
-  size?: number;
-  color?: string;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill={color}
-      aria-hidden="true"
-    >
-      <path
-        fillRule="evenodd"
-        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-export function WarningTriangleIcon({
-  size = 16,
-  color = 'var(--danger)',
-}: {
-  size?: number;
-  color?: string;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      style={{ stroke: color }}
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-      <line x1="12" y1="9" x2="12" y2="13" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
     </svg>
   );
 }

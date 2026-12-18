@@ -8,9 +8,11 @@ import {
 } from '../preview-compare';
 import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 import { Toggle } from './ui/toggle';
 import { usePreviewOverlayOpen } from './ui/preview-overlay';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import {
   Select,
   SelectContent,
@@ -187,14 +189,20 @@ export function PreviewStage({
                 disabled={!running}
                 onValueChange={onOpenPage}
               >
-                <SelectTrigger
-                  size="sm"
-                  className="mono w-auto max-w-[170px]"
-                  aria-label="Current page"
-                  title="Switch preview page"
-                >
-                  <SelectValue />
-                </SelectTrigger>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex">
+                      <SelectTrigger
+                        size="sm"
+                        className="mono w-auto max-w-[170px]"
+                        aria-label="Current page"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Switch preview page</TooltipContent>
+                </Tooltip>
                 <SelectContent>
                   {routeOptions.map((entry) => (
                     <SelectItem key={entry.page} value={entry.page}>
@@ -203,18 +211,22 @@ export function PreviewStage({
                   ))}
                 </SelectContent>
               </Select>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="New page"
-                aria-expanded={makingPage}
-                title="Create a new page"
-                className="aria-expanded:border-accent-border aria-expanded:bg-violet-soft aria-expanded:text-violet"
-                onClick={() => setMakingPage((open) => !open)}
-              >
-                <Plus size={13} />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="New page"
+                    aria-expanded={makingPage}
+                    className="aria-expanded:border-accent-border aria-expanded:bg-violet-soft aria-expanded:text-violet"
+                    onClick={() => setMakingPage((open) => !open)}
+                  >
+                    <Plus size={13} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Create a new page</TooltipContent>
+              </Tooltip>
             </div>
 
             <div className="stage-toolbar-center">
@@ -245,17 +257,23 @@ export function PreviewStage({
             </div>
 
             <div className="stage-toolbar-right">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                onClick={onReload}
-                disabled={!running}
-                aria-label="Reload preview"
-                title="Reload preview"
-              >
-                <RotateCw size={14} />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      onClick={onReload}
+                      disabled={!running}
+                      aria-label="Reload preview"
+                    >
+                      <RotateCw size={14} />
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>Reload preview</TooltipContent>
+              </Tooltip>
             </div>
           </div>
 
@@ -273,16 +291,16 @@ export function PreviewStage({
                 }
               }}
             >
-              <input
+              <Input
                 ref={pagePathRef}
-                className="stage-new-page-input"
+                className="h-7 w-[150px] bg-panel text-[12.5px]"
                 placeholder="about"
                 value={pagePath}
                 onChange={(event) => setPagePath(event.target.value)}
                 aria-label="Page address"
               />
-              <input
-                className="stage-new-page-input"
+              <Input
+                className="h-7 w-[150px] bg-panel text-[12.5px]"
                 placeholder="Page title"
                 value={pageTitle}
                 onChange={(event) => setPageTitle(event.target.value)}

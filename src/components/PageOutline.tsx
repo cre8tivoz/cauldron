@@ -23,6 +23,8 @@ import {
 } from '../canvas-drag';
 import { normalizeSiteRoute } from '../status-bar';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import {
   Select,
   SelectContent,
@@ -465,16 +467,20 @@ export function PageOutline({
                 ? 'at top'
                 : `after ${sections[slotIndex]?.name || 'section'}`}
             </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Close section picker"
-              title="Close section picker"
-              onClick={() => setInsertingAtIndex(null)}
-            >
-              <X size={14} />
-            </Button>
+            <Tooltip hidePreview={false}>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close section picker"
+                  onClick={() => setInsertingAtIndex(null)}
+                >
+                  <X size={14} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Close section picker</TooltipContent>
+            </Tooltip>
           </div>
           <div className="outline-insert-pieces">
             {quickPieces.map((piece) => (
@@ -508,18 +514,22 @@ export function PageOutline({
 
     return (
       <div key={`insert-chip-${slotIndex}`} className="outline-insert-divider">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-5 rounded-full border border-dashed border-hairline px-2.5 text-[10px] font-normal text-muted"
-          onClick={() => setInsertingAtIndex(slotIndex)}
-          aria-label={insertLabel}
-          title="Add section here"
-        >
-          <Plus size={12} />
-          <span>Add section here</span>
-        </Button>
+        <Tooltip hidePreview={false}>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-5 rounded-full border border-dashed border-hairline px-2.5 text-[10px] font-normal text-muted"
+              onClick={() => setInsertingAtIndex(slotIndex)}
+              aria-label={insertLabel}
+            >
+              <Plus size={12} />
+              <span>Add section here</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Add section here</TooltipContent>
+        </Tooltip>
       </div>
     );
   };
@@ -535,18 +545,24 @@ export function PageOutline({
         <div className="page-outline-title-group">
           <span className="page-outline-title">Page Structure</span>
           <span className="page-outline-count">{sections.length} blocks</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="page-outline-undo"
-            title="Undo last change (⌘Z)"
-            disabled={!canUndo || loading}
-            onClick={() => void undo()}
-          >
-            <Undo2 size={14} />
-            <span>Undo</span>
-          </Button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="page-outline-undo"
+                  disabled={!canUndo || loading}
+                  onClick={() => void undo()}
+                >
+                  <Undo2 size={14} />
+                  <span>Undo</span>
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>Undo last change (⌘Z)</TooltipContent>
+          </Tooltip>
         </div>
         {pages.length > 1 && (
           <Select
@@ -604,21 +620,27 @@ export function PageOutline({
                   }
                 >
                   <div className="outline-row-main">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="outline-drag-handle size-5"
-                      aria-label={`Drag to reorder ${sec.name}`}
-                      title="Drag to reorder section"
-                      disabled={loading || sections.length < 2}
-                      onPointerDown={(e) => onDragHandleDown(idx, e)}
-                      onPointerMove={onDragHandleMove}
-                      onPointerUp={onDragHandleUp}
-                      onPointerCancel={onDragHandleCancel}
-                    >
-                      <GripVertical size={12} />
-                    </Button>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="outline-drag-handle size-5"
+                            aria-label={`Drag to reorder ${sec.name}`}
+                            disabled={loading || sections.length < 2}
+                            onPointerDown={(e) => onDragHandleDown(idx, e)}
+                            onPointerMove={onDragHandleMove}
+                            onPointerUp={onDragHandleUp}
+                            onPointerCancel={onDragHandleCancel}
+                          >
+                            <GripVertical size={12} />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Drag to reorder section</TooltipContent>
+                    </Tooltip>
                     <div className="outline-row-text">
                       <div className="outline-row-title">
                         <span className="outline-row-name">{sec.name}</span>
@@ -637,78 +659,106 @@ export function PageOutline({
                   </div>
 
                   <div className="outline-row-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-5"
-                      title="Move up"
-                      aria-label={`Move ${sec.name} up`}
-                      disabled={idx === 0 || loading}
-                      onClick={() => void move(idx, idx - 1)}
-                    >
-                      <ChevronUp size={12} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-5"
-                      title="Move down"
-                      aria-label={`Move ${sec.name} down`}
-                      disabled={idx === sections.length - 1 || loading}
-                      onClick={() => void move(idx, idx + 1)}
-                    >
-                      <ChevronDown size={12} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-5"
-                      title="Duplicate section"
-                      aria-label={`Duplicate ${sec.name}`}
-                      disabled={loading}
-                      onClick={() => void duplicate(idx)}
-                    >
-                      <Copy size={12} />
-                    </Button>
-                    <Button
-                      ref={(node) => {
-                        anchorButtonRefs.current[idx] = node;
-                      }}
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-5"
-                      title="Set anchor tag"
-                      aria-label={`Set anchor for ${sec.name}`}
-                      aria-expanded={isEditingAnchor}
-                      onClick={() => {
-                        setEditingAnchorIndex(isEditingAnchor ? null : idx);
-                        setAnchorValue(sec.anchorId ?? '');
-                      }}
-                    >
-                      <Hash size={12} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-5"
-                      title="Delete section"
-                      aria-label={`Delete ${sec.name}`}
-                      disabled={loading}
-                      onClick={() => void remove(idx)}
-                    >
-                      <X size={12} />
-                    </Button>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-5"
+                            aria-label={`Move ${sec.name} up`}
+                            disabled={idx === 0 || loading}
+                            onClick={() => void move(idx, idx - 1)}
+                          >
+                            <ChevronUp size={12} />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Move up</TooltipContent>
+                    </Tooltip>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-5"
+                            aria-label={`Move ${sec.name} down`}
+                            disabled={idx === sections.length - 1 || loading}
+                            onClick={() => void move(idx, idx + 1)}
+                          >
+                            <ChevronDown size={12} />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Move down</TooltipContent>
+                    </Tooltip>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-5"
+                            aria-label={`Duplicate ${sec.name}`}
+                            disabled={loading}
+                            onClick={() => void duplicate(idx)}
+                          >
+                            <Copy size={12} />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Duplicate section</TooltipContent>
+                    </Tooltip>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <Button
+                          ref={(node) => {
+                            anchorButtonRefs.current[idx] = node;
+                          }}
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-5"
+                          aria-label={`Set anchor for ${sec.name}`}
+                          aria-expanded={isEditingAnchor}
+                          onClick={() => {
+                            setEditingAnchorIndex(isEditingAnchor ? null : idx);
+                            setAnchorValue(sec.anchorId ?? '');
+                          }}
+                        >
+                          <Hash size={12} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Set anchor tag</TooltipContent>
+                    </Tooltip>
+                    <Tooltip hidePreview={false}>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-5"
+                            aria-label={`Delete ${sec.name}`}
+                            disabled={loading}
+                            onClick={() => void remove(idx)}
+                          >
+                            <X size={12} />
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>Delete section</TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
 
                 {isEditingAnchor && (
                   <div ref={anchorEditorRef} className="outline-anchor-editor">
-                    <input
+                    <Input
                       type="text"
                       aria-label={`Anchor ID for ${sec.name}`}
                       placeholder="anchor-id (e.g. services)"
@@ -725,7 +775,7 @@ export function PageOutline({
                           setEditingAnchorIndex(null);
                         }
                       }}
-                      className="outline-anchor-input"
+                      className="h-6 flex-1 min-w-0 rounded-[3px] px-2 text-[11px]"
                     />
                     <Button
                       variant="outline"

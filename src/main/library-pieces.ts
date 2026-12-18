@@ -794,6 +794,7 @@ for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
   --ay: 0px;
   position: relative;
   overflow: hidden;
+  flex: 1 0 auto;
   padding: var(--cauldron-space-10) var(--cauldron-space-6);
   min-height: 340px;
   display: grid;
@@ -1377,7 +1378,7 @@ for (const cell of document.querySelectorAll('.cauldron-bento-grid .bg-cell')) {
   </div>
 </div>`,
     `.cauldron-holo-card {
-  background: var(--cauldron-c-ink);
+  background: color-mix(in srgb, var(--cauldron-c-primary) 12%, #0a0b12);
   padding: var(--cauldron-space-8) var(--cauldron-space-6);
   display: grid;
   place-items: center;

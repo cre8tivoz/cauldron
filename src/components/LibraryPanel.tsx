@@ -677,27 +677,29 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                 {palettes.map((palette) => (
                   <Tooltip key={palette.id} hidePreview={false}>
                     <TooltipTrigger asChild>
-                      <ToggleGroupItem
-                        value={palette.id}
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Palette: ${palette.label}`}
-                        className="h-6 min-w-0 rounded-full px-1.5 data-[state=on]:border-violet data-[state=on]:bg-accent data-[state=on]:text-foreground"
-                      >
-                        <span
-                          className="library-palette-swatch"
-                          aria-hidden="true"
+                      <span className="inline-flex">
+                        <ToggleGroupItem
+                          value={palette.id}
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Palette: ${palette.label}`}
+                          className="h-6 min-w-0 rounded-full px-1.5 data-[state=on]:border-violet data-[state=on]:bg-accent data-[state=on]:text-foreground"
                         >
                           <span
-                            className="library-palette-dot"
-                            style={{ backgroundColor: palette.bg }}
-                          />
-                          <span
-                            className="library-palette-dot"
-                            style={{ backgroundColor: palette.primary }}
-                          />
-                        </span>
-                      </ToggleGroupItem>
+                            className="library-palette-swatch"
+                            aria-hidden="true"
+                          >
+                            <span
+                              className="library-palette-dot"
+                              style={{ backgroundColor: palette.bg }}
+                            />
+                            <span
+                              className="library-palette-dot"
+                              style={{ backgroundColor: palette.primary }}
+                            />
+                          </span>
+                        </ToggleGroupItem>
+                      </span>
                     </TooltipTrigger>
                     <TooltipContent>{palette.label}</TooltipContent>
                   </Tooltip>

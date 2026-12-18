@@ -6,10 +6,11 @@ import {
   type AgentTool,
   type AgentTurn,
 } from '../agent-stream';
-import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
-import { File, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, File, Sparkles } from 'lucide-react';
 import { AiKeySettings } from './AiKeySettings';
 import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import {
   Select,
   SelectContent,
@@ -182,16 +183,20 @@ export function AgentPanel({
 
         {direction ? (
           <div className="agent-direction-subhead">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-auto justify-start px-0 py-0 text-[13px] font-normal text-foreground hover:bg-transparent hover:text-violet"
-              onClick={onOpenDesign}
-              title="Change design direction"
-            >
-              Building to <strong>{direction.name}</strong>
-            </Button>
+            <Tooltip hidePreview={false}>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto justify-start px-0 py-0 text-[13px] font-normal text-foreground hover:bg-transparent hover:text-violet"
+                  onClick={onOpenDesign}
+                >
+                  Building to <strong>{direction.name}</strong>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Change design direction</TooltipContent>
+            </Tooltip>
             <span className="agent-direction-fonts">
               {direction.fonts.display} · {direction.fonts.body}
             </span>
@@ -289,9 +294,9 @@ export function AgentPanel({
                   <div className="run-card-header">
                     <span className="run-status-icon">
                       {isFailed ? (
-                        <WarningTriangleIcon size={16} />
+                        <AlertTriangle size={16} color="var(--danger)" />
                       ) : (
-                        <CheckCircleIcon size={16} />
+                        <CheckCircle2 size={16} color="#38a169" />
                       )}
                     </span>
                     <div className="run-title-group">
@@ -426,20 +431,36 @@ export function AgentPanel({
                     >
                       {showing === run.id ? 'Hide changes' : 'Show changes'}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      onClick={() => void undoRun(run)}
-                      disabled={undoDisabled}
-                      title={
-                        backupMissing
-                          ? 'Pre-run backup is not available for this run.'
-                          : undefined
-                      }
-                    >
-                      Undo this run
-                    </Button>
+                    {backupMissing ? (
+                      <Tooltip hidePreview={false}>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              type="button"
+                              onClick={() => void undoRun(run)}
+                              disabled={undoDisabled}
+                            >
+                              Undo this run
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          Pre-run backup is not available for this run.
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => void undoRun(run)}
+                        disabled={undoDisabled}
+                      >
+                        Undo this run
+                      </Button>
+                    )}
                   </div>
                 </div>
                 {pairedTurn ? <TurnExchange turn={pairedTurn} /> : null}
@@ -507,10 +528,11 @@ export function AgentPanel({
         <label htmlFor="agent-request" className="composer-label">
           Ask for something
         </label>
-        <textarea
+        <Textarea
           ref={composerRef}
           id="agent-request"
           rows={3}
+          className="resize-none"
           value={request}
           onChange={(event) => setRequest(event.target.value)}
           placeholder="Ask for something"

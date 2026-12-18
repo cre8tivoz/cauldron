@@ -1320,13 +1320,20 @@ export function App() {
           role="group"
           aria-labelledby="rail-site-name"
         >
-          <span
-            id="rail-site-name"
-            className="rail-site-name"
-            title={site ? site.name : 'No site open'}
-          >
-            {site ? site.name : 'No site open'}
-          </span>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <span
+                id="rail-site-name"
+                className="rail-site-name"
+                data-has-site={site ? 'true' : undefined}
+              >
+                {site ? site.name : 'No site open'}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {site ? site.name : 'No site open'}
+            </TooltipContent>
+          </Tooltip>
 
           <Tooltip hidePreview={false}>
             <TooltipTrigger asChild>
