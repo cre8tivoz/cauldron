@@ -33,6 +33,8 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
     host?: 'cloudflare' | 'vercel' | 'github';
     message: string;
     url?: string;
+    distPath?: string;
+    isLocalBuild?: boolean;
     isAuthError?: boolean;
   } | null>(null);
 
@@ -138,7 +140,12 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
       if (res.ok) {
         setDeployResult({
           ok: true,
-          message: `Static site built into ${res.distPath ?? 'dist/'}. Opened folder in Finder.`,
+          url: res.previewUrl,
+          distPath: res.distPath,
+          isLocalBuild: true,
+          message: res.previewUrl
+            ? `Built static site to ${res.distPath ?? 'dist/'} and opened a local preview in your browser.`
+            : `Static site built into ${res.distPath ?? 'dist/'}.`,
         });
       } else {
         setDeployResult({
@@ -153,6 +160,23 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
       });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleOpenDistFolder = async () => {
+    try {
+      const res = await window.cauldron.openDistFolder();
+      if (!res.ok) {
+        setDeployResult({
+          ok: false,
+          message: res.problem ?? 'Could not open dist/ folder.',
+        });
+      }
+    } catch (e) {
+      setDeployResult({
+        ok: false,
+        message: e instanceof Error ? e.message : String(e),
+      });
     }
   };
 
@@ -262,22 +286,72 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
           style={{ marginTop: 10, fontSize: 11, padding: '8px 10px' }}
         >
           {deployResult.message}
-          {deployResult.ok && deployResult.url && (
-            <div style={{ marginTop: 6, fontWeight: 600 }}>
-              Live Edge Preview:{' '}
-              <a
-                href={deployResult.url}
-                target="_blank"
-                rel="noreferrer"
+          {deployResult.ok && deployResult.isLocalBuild && (
+            <div
+              style={{
+                marginTop: 8,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              {deployResult.url && (
+                <div style={{ fontWeight: 600 }}>
+                  Local Built Preview:{' '}
+                  <a
+                    href={deployResult.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      color: 'inherit',
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {deployResult.url} ↗
+                  </a>
+                </div>
+              )}
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleOpenDistFolder()}
+                >
+                  Show dist/ in Finder
+                </Button>
+              </div>
+              <p
                 style={{
-                  color: 'inherit',
-                  textDecoration: 'underline',
+                  margin: 0,
+                  fontSize: 10,
+                  color: 'var(--muted)',
+                  lineHeight: 1.4,
                 }}
               >
-                {deployResult.url} ↗
-              </a>
+                Upload dist/ to any static host, or preview via the link above —
+                opening index.html directly via file:// breaks root-relative
+                links and assets.
+              </p>
             </div>
           )}
+          {deployResult.ok &&
+            !deployResult.isLocalBuild &&
+            deployResult.url && (
+              <div style={{ marginTop: 6, fontWeight: 600 }}>
+                Live Edge Preview:{' '}
+                <a
+                  href={deployResult.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    color: 'inherit',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {deployResult.url} ↗
+                </a>
+              </div>
+            )}
           {!deployResult.ok && deployResult.isAuthError && (
             <div
               style={{

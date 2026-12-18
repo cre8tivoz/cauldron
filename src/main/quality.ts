@@ -492,6 +492,13 @@ export function serveDist(
       response.writeHead(403).end();
       return;
     }
+    if (!resolved && !candidate.endsWith('.html')) {
+      resolved = resolveContained(`${candidate}.html`);
+      if (resolved === 'outside') {
+        response.writeHead(403).end();
+        return;
+      }
+    }
     if (!resolved) {
       response
         .writeHead(404, { 'content-type': 'text/plain' })

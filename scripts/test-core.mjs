@@ -12145,5 +12145,95 @@ test('#168 addPiece handles JSX apostrophes in expressions, ignores </main>/</bo
   }
 });
 
+test('#183 starter astro.config.mjs inlines stylesheets and serveDist serves CSS, directory routes, .html routes, and main/UI wiring', async () => {
+  const { serveDist } = await import('../src/main/quality.ts');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-183-'));
+  try {
+    const projParent = path.join(tmp, 'sites');
+    fs.mkdirSync(projParent, { recursive: true });
+    const created = createProject({
+      parent: projParent,
+      name: 'Inline Styles Check',
+      astroVersion: '7.4.7',
+      template: 'minimal',
+    });
+    assert.equal(created.ok, true);
+    const astroCfg = fs.readFileSync(
+      path.join(created.project.root, 'astro.config.mjs'),
+      'utf8',
+    );
+    assert.match(astroCfg, /inlineStylesheets:\s*['"]always['"]/);
+
+    const outer = path.join(tmp, 'outer');
+    const dist = path.join(outer, 'dist');
+    fs.mkdirSync(path.join(dist, '_astro'), { recursive: true });
+    fs.mkdirSync(path.join(dist, 'work'), { recursive: true });
+    const secret = path.join(outer, 'secret.html');
+    fs.writeFileSync(secret, '<h1>Secret</h1>', 'utf8');
+    fs.writeFileSync(
+      path.join(dist, 'index.html'),
+      '<link rel="stylesheet" href="/_astro/Base.css"><h1>Home</h1>',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dist, '_astro', 'Base.css'),
+      'body { color: rebeccapurple; }',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dist, 'work', 'index.html'),
+      '<h1>Work Directory Route</h1>',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dist, 'about.html'),
+      '<h1>About File Route</h1>',
+      'utf8',
+    );
+    fs.symlinkSync(secret, path.join(dist, 'escape.html'));
+
+    const served = await serveDist(dist);
+    try {
+      const cssRes = await fetch(`${served.url}_astro/Base.css`);
+      assert.equal(cssRes.status, 200);
+      assert.match(cssRes.headers.get('content-type') || '', /^text\/css/);
+      assert.match(await cssRes.text(), /rebeccapurple/);
+
+      const workRes = await fetch(`${served.url}work`);
+      assert.equal(workRes.status, 200);
+      assert.match(await workRes.text(), /Work Directory Route/);
+
+      const aboutRes = await fetch(`${served.url}about`);
+      assert.equal(aboutRes.status, 200);
+      assert.match(await aboutRes.text(), /About File Route/);
+
+      const escapeRes = await fetch(`${served.url}escape`);
+      assert.equal(escapeRes.status, 403);
+    } finally {
+      served.close();
+    }
+
+    const mainSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/main/index.ts'),
+      'utf8',
+    );
+    assert.ok(mainSrc.includes('function stopDistPreview()'));
+    assert.match(
+      mainSrc,
+      /async function stopPreview[\s\S]*?stopDistPreview\(\);/,
+    );
+    assert.match(mainSrc, /app\.on\('before-quit'[\s\S]*?stopDistPreview\(\);/);
+
+    const panelSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/PublishPanel.tsx'),
+      'utf8',
+    );
+    assert.ok(panelSrc.includes('window.cauldron.openDistFolder()'));
+    assert.ok(panelSrc.includes('Show dist/ in Finder'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 await Promise.all(pendingTests);
 process.exitCode = failures ? 1 : 0;

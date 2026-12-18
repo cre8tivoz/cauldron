@@ -107,7 +107,12 @@ import {
   showcaseDirectionById,
 } from './library-demo-directions';
 import { EXTENDED_LIBRARY } from './library-pieces';
-import { checkSite, buildSiteAsync } from './quality';
+import {
+  checkSite,
+  buildSiteAsync,
+  serveDist,
+  resolveAstroOutDir,
+} from './quality';
 import { directionFromUrl } from './reference';
 import {
   publishAsync,
@@ -222,6 +227,12 @@ type Controller = {
   site: Site | null;
   preview: Preview;
   previewCompare: PreviewCompare;
+  distPreview: {
+    url: string;
+    distPath: string;
+    siteRoot: string;
+    close: () => void;
+  } | null;
   server: DevServer | null;
   selection: SelectionState | null;
   history: History;
@@ -245,6 +256,7 @@ const state: Controller = {
   site: null,
   preview: new Preview(),
   previewCompare: new PreviewCompare(),
+  distPreview: null,
   server: null,
   selection: null,
   history: new History(),
@@ -594,8 +606,16 @@ function pushHistory(): void {
   pushPreviewSections();
 }
 
+function stopDistPreview(): void {
+  if (!state.distPreview) return;
+  const prev = state.distPreview;
+  state.distPreview = null;
+  prev.close();
+}
+
 async function stopPreview(): Promise<void> {
   cancelThumbnailCapture();
+  stopDistPreview();
   if (state.server) {
     const s = state.server;
     state.server = null;
@@ -2482,12 +2502,69 @@ function registerIpc(): void {
     status('Building static site…');
     const result = await exportStaticSiteAsync(site.root);
     if (result.ok && result.distPath) {
-      status(`Built static site to ${result.distPath}`);
-      shell.openPath(result.distPath);
+      let previewUrl: string | undefined;
+      if (state.site?.root === site.root) {
+        stopDistPreview();
+        try {
+          const served = await serveDist(result.distPath);
+          if (state.site?.root === site.root) {
+            state.distPreview = {
+              url: served.url,
+              distPath: result.distPath,
+              siteRoot: site.root,
+              close: served.close,
+            };
+            previewUrl = served.url;
+          } else {
+            served.close();
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error('[publishing] Failed to start dist preview:', err);
+          fail(`Built static site, but could not start local preview: ${msg}`);
+        }
+      }
+      status(
+        previewUrl
+          ? `Built static site to ${result.distPath} (${previewUrl})`
+          : `Built static site to ${result.distPath}`,
+      );
+      if (!BACKGROUND_TEST && !SMOKE) {
+        if (previewUrl) {
+          void shell.openExternal(previewUrl);
+        } else {
+          const openErr = await shell.openPath(result.distPath);
+          if (openErr) fail(`Could not open ${result.distPath}: ${openErr}`);
+        }
+      }
+      return { ...result, previewUrl };
     } else {
       fail(result.problem || 'Static export failed.');
     }
     return result;
+  });
+
+  handle('cauldron:open-dist-folder', async () => {
+    const site = requireSite();
+    if ('problem' in site) return { ok: false, problem: site.problem };
+    const distPath =
+      state.distPreview?.siteRoot === site.root
+        ? state.distPreview.distPath
+        : resolveAstroOutDir(site.root);
+    if (!fs.existsSync(distPath)) {
+      const problem =
+        'No built dist/ folder found yet. Run Build Static Site first.';
+      fail(problem);
+      return { ok: false, problem };
+    }
+    if (!BACKGROUND_TEST && !SMOKE) {
+      const openErr = await shell.openPath(distPath);
+      if (openErr) {
+        fail(`Could not open ${distPath}: ${openErr}`);
+        return { ok: false, problem: openErr };
+      }
+    }
+    return { ok: true, distPath };
   });
 
   handle(
@@ -4115,6 +4192,7 @@ export function start(): void {
     state.prepare?.cancel(true);
     state.installPackages?.cancel(true);
     state.server?.stop();
+    stopDistPreview();
     state.mcp?.close();
   });
   // Surface uncaught errors and unhandled promise rejections visibly and in
@@ -4216,6 +4294,7 @@ export function start(): void {
     state.prepare?.cancel(true);
     state.installPackages?.cancel(true);
     state.server?.stop();
+    stopDistPreview();
     state.mcp?.close();
     clearHermesConnection();
     clearMcpCallsLog();

@@ -232,9 +232,16 @@ const api = {
     invoke<{
       ok: boolean;
       distPath?: string;
+      previewUrl?: string;
       problem?: string;
       log?: string;
     }>('cauldron:export-static'),
+  openDistFolder: () =>
+    invoke<{
+      ok: boolean;
+      distPath?: string;
+      problem?: string;
+    }>('cauldron:open-dist-folder'),
   deployCloudflare: (
     projectName?: string,
     options?: { writeWranglerConfig?: boolean },
