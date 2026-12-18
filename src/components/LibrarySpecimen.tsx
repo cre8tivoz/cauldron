@@ -3,13 +3,15 @@ import { useLayoutEffect, useRef, useState } from 'react';
 /** Scale the viewport, not the layout. A section's media queries still see its intended width. */
 export function LibrarySpecimen({
   html,
+  src,
   title,
   width = 768,
   height = 420,
   passive = false,
   interactive = false,
 }: {
-  html: string;
+  html?: string;
+  src?: string;
   title: string;
   width?: number;
   height?: number;
@@ -45,7 +47,8 @@ export function LibrarySpecimen({
     >
       <iframe
         title={title}
-        srcDoc={html}
+        src={src}
+        srcDoc={src ? undefined : (html ?? '')}
         sandbox={interactive && !passive ? 'allow-scripts' : ''}
         loading={passive ? 'lazy' : 'eager'}
         tabIndex={passive ? -1 : undefined}

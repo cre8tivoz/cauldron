@@ -116,8 +116,18 @@ try {
   await once(ws, 'open');
   let seq = 0;
   const pending = new Map();
+  const cspViolations = [];
   ws.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
+    if (m.method === 'Log.entryAdded') {
+      const entry = m.params?.entry;
+      if (
+        entry?.source === 'security' ||
+        /Content Security Policy|CSP/i.test(entry?.text ?? '')
+      ) {
+        cspViolations.push(entry.text);
+      }
+    }
     const cb = pending.get(m.id);
     if (cb) {
       pending.delete(m.id);
@@ -138,6 +148,80 @@ try {
       });
       ws.send(JSON.stringify({ id, method, params }));
     });
+  await send('Log.enable');
+  const previewFrameEval = async (pieceId, expression) => {
+    let iframeTarget;
+    for (let i = 0; i < 60 && !iframeTarget; i++) {
+      const list = await (
+        await fetch(`http://127.0.0.1:${port}/json/list`)
+      ).json();
+      iframeTarget = list.find(
+        (t) =>
+          t.type === 'iframe' &&
+          t.url?.startsWith(`cauldron-preview://piece/${pieceId}`),
+      );
+      if (!iframeTarget) await sleep(150);
+    }
+    if (!iframeTarget?.webSocketDebuggerUrl) {
+      throw new Error(
+        `Timed out waiting for cauldron-preview:// target for ${pieceId}`,
+      );
+    }
+    const fws = new WebSocket(iframeTarget.webSocketDebuggerUrl);
+    await once(fws, 'open');
+    let fseq = 0;
+    const fpending = new Map();
+    fws.addEventListener('message', (e) => {
+      const m = JSON.parse(e.data);
+      if (m.method === 'Log.entryAdded') {
+        const entry = m.params?.entry;
+        if (
+          entry?.source === 'security' ||
+          /Content Security Policy|CSP/i.test(entry?.text ?? '')
+        ) {
+          cspViolations.push(entry.text);
+        }
+      }
+      const cb = fpending.get(m.id);
+      if (cb) {
+        fpending.delete(m.id);
+        cb(m);
+      }
+    });
+    const fsend = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = ++fseq;
+        const timer = setTimeout(() => {
+          fpending.delete(id);
+          reject(new Error(`timeout iframe ${method}`));
+        }, 10000);
+        fpending.set(id, (r) => {
+          clearTimeout(timer);
+          if (r.error) reject(new Error(r.error.message));
+          else resolve(r.result);
+        });
+        fws.send(JSON.stringify({ id, method, params }));
+      });
+    try {
+      await fsend('Runtime.enable');
+      await fsend('Log.enable');
+      await sleep(300);
+      const res = await fsend('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (res.exceptionDetails) {
+        throw new Error(
+          res.exceptionDetails.exception?.description ??
+            res.exceptionDetails.text,
+        );
+      }
+      return res.result.value;
+    } finally {
+      fws.close();
+    }
+  };
   const js = async (expression) => {
     const r = await send('Runtime.evaluate', {
       expression,
@@ -212,10 +296,10 @@ try {
     `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open by path').click()`,
   );
   await until(
-    `document.querySelector('button[title="Components"]')`,
+    `document.querySelector('button[aria-label="Components"]')`,
     'site open',
   );
-  await js(`document.querySelector('button[title="Components"]').click()`);
+  await js(`document.querySelector('button[aria-label="Components"]').click()`);
   await until(
     `document.querySelector('.library-card-grid .library-card')`,
     'component library',
@@ -410,7 +494,7 @@ try {
       `document.querySelectorAll('.library-card-grid .library-card')[${i}].click()`,
     );
     await until(
-      `document.querySelectorAll('.library-card-grid .library-card')[${i}].getAttribute('aria-pressed') === 'true' && document.querySelector('.library-detail .library-specimen iframe')?.srcdoc.length > 500`,
+      `document.querySelectorAll('.library-card-grid .library-card')[${i}].getAttribute('aria-pressed') === 'true' && (document.querySelector('.library-detail .library-specimen iframe')?.src?.startsWith('cauldron-preview://') || (document.querySelector('.library-detail .library-specimen iframe')?.srcdoc?.length ?? 0) > 500)`,
       `select ${names[i]}`,
     );
     // The specimen iframe is sandboxed, so its paint can only be waited out,
@@ -449,6 +533,87 @@ try {
       JSON.stringify(blank),
     );
   }
+
+  // Interactive embedded stage verification in delivered Cauldron.app (#178 P1):
+  // Scripts run inside cauldron-preview:// without inheriting index.html script-src 'self',
+  // editor APIs remain unreachable across the opaque sandbox origin, and the shared
+  // ToggleGroup + Tooltip palette selector switches the preview live.
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Command Palette')?.click()`,
+  );
+  const cpState = await previewFrameEval(
+    'command-palette',
+    `(() => {
+      const hint = document.querySelector('.cp-hint');
+      const input = document.querySelector('[data-cp] input');
+      let parentBlocked = false;
+      try {
+        void window.parent.document;
+      } catch {
+        parentBlocked = true;
+      }
+      input.value = 'pri';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const shown = [...document.querySelectorAll('.cp-item')].filter((i) => !i.hidden).map((i) => i.textContent.trim());
+      return {
+        hintVisible: hint ? !hint.hidden : false,
+        cauldronHidden: typeof window.cauldron === 'undefined',
+        parentBlocked,
+        shown,
+      };
+    })()`,
+  );
+  check(
+    'delivered stage runs Command Palette script and preserves opaque sandbox isolation',
+    cpState.hintVisible &&
+      cpState.cauldronHidden &&
+      cpState.parentBlocked &&
+      cpState.shown.length === 1 &&
+      cpState.shown[0].endsWith('Pricing'),
+    JSON.stringify(cpState),
+  );
+
+  await js(
+    `[...document.querySelectorAll('.library-card-grid .library-card')].find((c) => c.querySelector('.library-card-name')?.textContent?.trim() === 'Coverflow')?.click()`,
+  );
+  const cfState = await previewFrameEval(
+    'coverflow',
+    `(() => {
+      const controls = document.querySelector('.cf-controls');
+      const before = document.querySelector('.cf-card[data-pos="0"] h3')?.textContent?.trim();
+      document.querySelector('.cf-next')?.click();
+      const after = document.querySelector('.cf-card[data-pos="0"] h3')?.textContent?.trim();
+      return { controlsVisible: controls ? !controls.hidden : false, before, after };
+    })()`,
+  );
+  check(
+    'delivered stage runs Coverflow controls (Editorial -> Motion)',
+    cfState.controlsVisible &&
+      cfState.before === 'Editorial' &&
+      cfState.after === 'Motion',
+    JSON.stringify(cfState),
+  );
+
+  await js(
+    `(() => {
+      const item = document.querySelector('[aria-label="Preview palette"] button[aria-label="Palette: Acid Noir"]');
+      item?.click();
+      return Boolean(item);
+    })()`,
+  );
+  await until(
+    `document.querySelector('.library-detail .library-specimen iframe')?.src.includes('palette=acid-noir') && document.querySelector('.library-specimen-toolbar')?.textContent?.includes('Acid Noir')`,
+    'palette switch to Acid Noir',
+  );
+  check(
+    'shared ToggleGroup palette selector switches live preview to Acid Noir',
+    true,
+  );
+  check(
+    'embedded cauldron-preview:// stage triggered zero CSP violations',
+    cspViolations.length === 0,
+    JSON.stringify(cspViolations),
+  );
 } catch (error) {
   failures.push(String(error.message));
   console.error(`FAIL - ${error.message}`);

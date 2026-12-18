@@ -4,6 +4,7 @@ import {
   app,
   dialog,
   ipcMain,
+  protocol,
   safeStorage,
   shell,
   webContents,
@@ -2663,7 +2664,7 @@ function registerIpc(): void {
           source: piece.source,
           needsScript: piece.needsScript,
           codeAllowed: piece.codeAllowed,
-          previewHtml: piecePreview(piece, demo, { interactive: true }),
+          previewHtml: piecePreview(piece, demo),
           directionName: demo.name,
         };
       }),
@@ -2675,32 +2676,14 @@ function registerIpc(): void {
   handle(
     'cauldron:library-preview',
     (_event, payload: { pieceId: string; paletteId: string }) => {
-      const piece = [...LIBRARY, ...EXTENDED_LIBRARY].find(
-        (item) => item.id === payload.pieceId,
-      );
-      if (!piece) {
-        return { ok: false, problem: 'Component not found.' };
-      }
-      let direction = demoDirectionFor(piece.id);
-      if (payload.paletteId === 'site') {
-        if (state.site) {
-          const read = readDirection(state.site.root);
-          if (read.problem) return { ok: false, problem: read.problem };
-          direction = read.direction ?? DIRECTIONS[0];
-        } else {
-          direction = DIRECTIONS[0];
-        }
-      } else if (payload.paletteId !== 'showcase') {
-        const picked = showcaseDirectionById(payload.paletteId);
-        if (!picked) {
-          return { ok: false, problem: 'Unknown showcase palette.' };
-        }
-        direction = picked;
+      const result = resolveLibraryPreview(payload.pieceId, payload.paletteId);
+      if (!result.ok) {
+        return { ok: false, problem: result.problem };
       }
       return {
         ok: true,
-        html: piecePreview(piece, direction, { interactive: true }),
-        directionName: direction.name,
+        html: result.html,
+        directionName: result.directionName,
       };
     },
   );
@@ -4041,7 +4024,92 @@ async function routeEditShortcut(kind: 'undo' | 'redo'): Promise<void> {
   send('cauldron:menu', { action: kind, editorFocused: true });
 }
 
+function resolveLibraryPreview(
+  pieceId: string,
+  paletteId: string,
+):
+  | {
+      ok: true;
+      html: string;
+      directionName: string;
+    }
+  | {
+      ok: false;
+      problem: string;
+      status: number;
+    } {
+  const piece = [...LIBRARY, ...EXTENDED_LIBRARY].find(
+    (item) => item.id === pieceId,
+  );
+  if (!piece) {
+    return { ok: false, problem: 'Component not found.', status: 404 };
+  }
+  let direction = demoDirectionFor(piece.id);
+  if (paletteId === 'site') {
+    if (state.site) {
+      const read = readDirection(state.site.root);
+      if (read.problem) {
+        return { ok: false, problem: read.problem, status: 500 };
+      }
+      direction = read.direction ?? DIRECTIONS[0];
+    } else {
+      direction = DIRECTIONS[0];
+    }
+  } else if (paletteId !== 'showcase') {
+    const picked = showcaseDirectionById(paletteId);
+    if (!picked) {
+      return { ok: false, problem: 'Unknown showcase palette.', status: 400 };
+    }
+    direction = picked;
+  }
+  return {
+    ok: true,
+    html: piecePreview(piece, direction, { interactive: true }),
+    directionName: direction.name,
+  };
+}
+
+function registerLibraryPreviewProtocol(): void {
+  protocol.handle('cauldron-preview', (request) => {
+    let url: URL;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return new Response('Invalid preview URL.', { status: 400 });
+    }
+    if (url.hostname !== 'piece') {
+      return new Response('Unknown preview host.', { status: 404 });
+    }
+    let pieceId = '';
+    try {
+      pieceId = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    } catch {
+      return new Response('Malformed component id.', { status: 400 });
+    }
+    const paletteId = url.searchParams.get('palette') ?? 'showcase';
+    const result = resolveLibraryPreview(pieceId, paletteId);
+    if (!result.ok) {
+      return new Response(result.problem, { status: result.status });
+    }
+    return new Response(result.html, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy':
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'none'; base-uri 'none'",
+      },
+    });
+  });
+}
+
 export function start(): void {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'cauldron-preview',
+      privileges: { standard: true, secure: true },
+    },
+  ]);
   process.on('exit', () => {
     state.agent?.cancel(true);
     state.prepare?.cancel(true);
@@ -4097,6 +4165,7 @@ export function start(): void {
       }),
     );
     if (!SMOKE) await cleanupOrphanedDevServers();
+    registerLibraryPreviewProtocol();
     registerIpc();
     createWindow(showSplash());
 
