@@ -11,9 +11,11 @@
 // The native Finder picker itself is NOT drivable from a background process
 // and is therefore NOT claimed as verified.
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 
 const repo = path.resolve(new URL('..', import.meta.url).pathname);
 const exe = path.join(
@@ -39,7 +41,10 @@ fs.mkdirSync(path.join(proofDir, 'workspace'), { recursive: true });
 const userData = path.join(proofDir, 'test-user-data');
 fs.mkdirSync(userData, { recursive: true });
 
-const PORT = 9223;
+const portServer = net.createServer().listen(0, '127.0.0.1');
+await once(portServer, 'listening');
+const { port: PORT } = portServer.address();
+await new Promise((r) => portServer.close(r));
 const GUI_ENV = {
   PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
   HOME: os.homedir(),

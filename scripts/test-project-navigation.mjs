@@ -245,7 +245,7 @@ try {
         );
       } else {
         const sitesClicked = await cdp.evaluate(`(() => {
-          const btn = document.querySelector('button[title="Editor"]');
+          const btn = document.querySelector('button[aria-label="Editor"]');
           if (!btn) return false;
           btn.click();
           return true;
