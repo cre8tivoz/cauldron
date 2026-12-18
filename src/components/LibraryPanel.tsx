@@ -5,8 +5,9 @@ import {
   libraryCardDimensions,
 } from '../library-filter';
 import { normalizeSiteRoute } from '../status-bar';
-import { LayoutGrid, List } from 'lucide-react';
+import { LayoutGrid, List, RotateCcw } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import {
@@ -34,6 +35,7 @@ type Props = {
  */
 export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const [pieces, setPieces] = useState<CauldronPiece[]>([]);
+  const [palettes, setPalettes] = useState<CauldronShowcasePalette[]>([]);
   const [links, setLinks] = useState<
     Array<{ name: string; url: string; why: string }>
   >([]);
@@ -95,6 +97,13 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const [category, setCategory] = useState('Featured');
   const [searchQuery, setSearchQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [paletteId, setPaletteId] = useState('showcase');
+  const [customPreview, setCustomPreview] = useState<{
+    pieceId: string;
+    paletteId: string;
+    html: string;
+    directionName: string;
+  } | null>(null);
   const [mobile, setMobile] = useState(false);
   const [replay, setReplay] = useState(0);
   // Grid is the default; the list is the dense mode and the choice sticks.
@@ -124,6 +133,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
       .then((result) => {
         if (cancelled) return;
         setPieces(result?.pieces ?? []);
+        setPalettes(result?.palettes ?? []);
         setLinks(result?.links ?? []);
       })
       .catch((error: unknown) => {
@@ -282,6 +292,62 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const displayPieces = filterLibraryPieces(pieceList, category, searchQuery);
   const piece =
     displayPieces.find((item) => item.id === selected) ?? displayPieces[0];
+  const selectedPieceId = piece?.id ?? '';
+
+  useEffect(() => {
+    if (!site?.root && paletteId === 'site') {
+      setPaletteId('showcase');
+    }
+  }, [site?.root, paletteId]);
+
+  useEffect(() => {
+    if (!selectedPieceId || paletteId === 'showcase') {
+      setCustomPreview(null);
+      return;
+    }
+    let cancelled = false;
+    window.cauldron
+      .libraryPreview({ pieceId: selectedPieceId, paletteId })
+      .then((result) => {
+        if (cancelled) return;
+        if (result.ok && result.html) {
+          setCustomPreview({
+            pieceId: selectedPieceId,
+            paletteId,
+            html: result.html,
+            directionName: result.directionName ?? paletteId,
+          });
+        } else {
+          setMessage(
+            result.problem ?? 'Could not render component in that palette.',
+          );
+          setCustomPreview(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setMessage(
+          `Could not switch component palette: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        setCustomPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedPieceId, paletteId]);
+
+  const activePreview =
+    piece &&
+    customPreview &&
+    customPreview.pieceId === piece.id &&
+    customPreview.paletteId === paletteId
+      ? customPreview
+      : null;
+  const activePreviewHtml = activePreview?.html ?? piece?.previewHtml ?? '';
+  const activeDirectionName =
+    activePreview?.directionName ?? piece?.directionName ?? '';
 
   return (
     <div
@@ -514,8 +580,13 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                       </span>
                       <span className="library-card-meta">
                         <span className="library-card-name">{item.name}</span>
-                        <span className="library-card-cat">
-                          {item.category}
+                        <span className="library-card-submeta">
+                          <span className="library-card-cat">
+                            {item.category}
+                          </span>
+                          {item.needsScript ? (
+                            <Badge variant="accent">Interactive</Badge>
+                          ) : null}
                         </span>
                       </span>
                     </button>
@@ -548,7 +619,12 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
           <section className="library-detail" aria-label={piece.name}>
             <header className="library-detail-head">
               <div>
-                <h3>{piece.name}</h3>
+                <div className="flex items-center gap-2">
+                  <h3>{piece.name}</h3>
+                  {piece.needsScript ? (
+                    <Badge variant="accent">Interactive</Badge>
+                  ) : null}
+                </div>
                 <p>{piece.description}</p>
               </div>
               <div className="component-btn-group">
@@ -572,37 +648,108 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
               </div>
             </header>
             <div className="library-specimen-toolbar">
-              <span>Shown in {piece.directionName}</span>
-              <ToggleGroup
-                type="single"
-                value={mobile ? 'phone' : 'desktop'}
-                onValueChange={(next) => {
-                  if (next) setMobile(next === 'phone');
-                }}
-                aria-label="Preview width"
+              <span>Shown in {activeDirectionName}</span>
+              <div
+                className="library-palette-strip"
+                role="group"
+                aria-label="Preview palette"
               >
-                <ToggleGroupItem value="desktop">Desktop</ToggleGroupItem>
-                <ToggleGroupItem value="phone">Phone</ToggleGroupItem>
-              </ToggleGroup>
-              {piece.id === 'heading-reveal' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={paletteId === 'showcase'}
+                  className={cn(
+                    'library-palette-chip h-6 rounded-full px-2 text-xs',
+                    paletteId === 'showcase' && 'border-violet bg-accent',
+                  )}
+                  onClick={() => setPaletteId('showcase')}
+                >
+                  Auto
+                </Button>
+                {site ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={paletteId === 'site'}
+                    className={cn(
+                      'library-palette-chip h-6 rounded-full px-2 text-xs',
+                      paletteId === 'site' && 'border-violet bg-accent',
+                    )}
+                    onClick={() => setPaletteId('site')}
+                  >
+                    My site
+                  </Button>
+                ) : null}
+                {palettes.map((palette) => {
+                  const active = paletteId === palette.id;
+                  return (
+                    <Button
+                      key={palette.id}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-pressed={active}
+                      aria-label={`Palette: ${palette.label}`}
+                      title={palette.label}
+                      className={cn(
+                        'library-palette-chip h-6 rounded-full px-1.5',
+                        active && 'border-violet bg-accent',
+                      )}
+                      onClick={() => setPaletteId(palette.id)}
+                    >
+                      <span
+                        className="library-palette-swatch"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="library-palette-dot"
+                          style={{ backgroundColor: palette.bg }}
+                        />
+                        <span
+                          className="library-palette-dot"
+                          style={{ backgroundColor: palette.primary }}
+                        />
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <ToggleGroup
+                  type="single"
+                  value={mobile ? 'phone' : 'desktop'}
+                  onValueChange={(next) => {
+                    if (next) setMobile(next === 'phone');
+                  }}
+                  aria-label="Preview width"
+                >
+                  <ToggleGroupItem value="desktop">Desktop</ToggleGroupItem>
+                  <ToggleGroupItem value="phone">Phone</ToggleGroupItem>
+                </ToggleGroup>
                 <Button
                   variant="ghost"
                   size="sm"
+                  type="button"
                   onClick={() => setReplay((value) => value + 1)}
+                  title="Replay preview"
                 >
-                  Replay reveal
+                  <RotateCcw className="size-3.5" />
+                  <span>Replay</span>
                 </Button>
-              )}
+              </div>
             </div>
             <div
               className={`library-canvas${mobile ? ' library-canvas-phone' : ''}`}
             >
               <LibrarySpecimen
-                key={`${piece.id}-${replay}`}
-                html={piece.previewHtml}
+                key={`${piece.id}-${paletteId}-${replay}`}
+                html={activePreviewHtml}
                 title={`${piece.name} preview`}
                 width={mobile ? 375 : 960}
                 height={mobile ? 570 : 520}
+                interactive
               />
             </div>
             <details className="library-source">

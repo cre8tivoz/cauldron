@@ -96,6 +96,14 @@ export type QualityReport = {
   measured: Array<{ label: string; value: string }>;
 };
 
+export type CauldronShowcasePalette = {
+  id: string;
+  label: string;
+  bg: string;
+  primary: string;
+  accent: string;
+};
+
 export type CauldronPiece = {
   id: string;
   name: string;

@@ -1,18 +1,11 @@
 import { DIRECTIONS, type DesignDirection } from './directions';
 
 /**
- * The library is a showcase: each component is demonstrated in a vibrant,
- * polished palette drawn from the researched colour families (terracotta,
- * forest, indigo, gold, ember, magenta, teal, olive), so browsing shows real,
- * varied colour and type — not one flat default. Inserting a component still
- * adopts the open site's own direction (see addPiece / tokens.css); this only
- * chooses the palette the specimen is shown in.
- *
- * Every palette is contrast-verified for the showcase: body ink on the field
- * >= 9:1, muted text on the field >= 4.7:1, white on primary >= 4.9:1, and the
- * light accent on the dark ink field >= 7.7:1 (used by the dark-section pieces
- * — footers and the shader hero — that paint --cauldron-c-ink as a dark field).
- * Each palette borrows its type pairing from a settled source-led direction.
+ * The library showcase runs across 8 distinct, high-contrast visual worlds
+ * (4 dark studio worlds and 4 saturated editorial worlds) so browsing shows
+ * real visual range rather than uniform beige pastels. Inserting a component
+ * still adopts the open site's own direction (see addPiece / tokens.css);
+ * these palettes drive only the showcase stage.
  */
 type Palette = {
   label: string;
@@ -21,164 +14,197 @@ type Palette = {
 };
 
 const PALETTES: Record<string, Palette> = {
-  terracotta: {
-    label: 'Terracotta',
-    base: 'long-lunch',
-    colours: {
-      bg: '#fdf0e7',
-      surface: '#ffffff',
-      ink: '#4a1510',
-      muted: '#8a5a4a',
-      primary: '#b84b30',
-      'primary-deep': '#7c2d12',
-      accent: '#f2b26b',
-      line: '#f0d9c8',
-    },
-  },
-  forest: {
-    label: 'Forest',
-    base: 'clear-ground',
-    colours: {
-      bg: '#eaf4ee',
-      surface: '#ffffff',
-      ink: '#06302b',
-      muted: '#4f6f66',
-      primary: '#0f766e',
-      'primary-deep': '#134e4a',
-      accent: '#f2d06b',
-      line: '#d4e6dd',
-    },
-  },
-  indigo: {
-    label: 'Indigo',
+  'obsidian-violet': {
+    label: 'Obsidian Violet',
     base: 'the-edit',
     colours: {
-      bg: '#eceefb',
-      surface: '#ffffff',
-      ink: '#1e1b4b',
-      muted: '#5a5f9e',
-      primary: '#4338ca',
-      'primary-deep': '#3730a3',
-      accent: '#67e8f9',
-      line: '#d8dcf5',
+      bg: '#0b0b12',
+      surface: '#151522',
+      ink: '#f4f4fa',
+      muted: '#a6a4be',
+      primary: '#a78bfa',
+      'primary-text': '#c4b5fd',
+      'primary-deep': '#ddd6fe',
+      accent: '#22d3ee',
+      line: '#28263d',
     },
   },
-  gold: {
-    label: 'Gold Noir',
-    base: 'after-hours',
+  'cobalt-studio': {
+    label: 'Electric Cobalt',
+    base: 'the-edit',
     colours: {
-      bg: '#f7f0df',
+      bg: '#eef2ff',
       surface: '#ffffff',
-      ink: '#211d16',
-      muted: '#6f675a',
-      primary: '#8a6a2f',
-      'primary-deep': '#6f5626',
-      accent: '#fbbf24',
-      line: '#e8dcc4',
+      ink: '#0f172a',
+      muted: '#475569',
+      primary: '#1d4ed8',
+      'primary-text': '#1d4ed8',
+      'primary-deep': '#1e3a8a',
+      accent: '#38bdf8',
+      line: '#c7d2fe',
     },
   },
-  ember: {
-    label: 'Ember',
-    base: 'open-house',
+  'coral-pop': {
+    label: 'Coral Pop',
+    base: 'long-lunch',
     colours: {
-      bg: '#fdeee2',
+      bg: '#fff3eb',
       surface: '#ffffff',
-      ink: '#431407',
-      muted: '#9a5b3a',
-      primary: '#c2410c',
-      'primary-deep': '#9a3412',
-      accent: '#fdba74',
-      line: '#f8d8c0',
+      ink: '#2d0c08',
+      muted: '#6e3b30',
+      primary: '#b52b0e',
+      'primary-text': '#9e2208',
+      'primary-deep': '#7f1d06',
+      accent: '#ffb142',
+      line: '#f5ccb8',
     },
   },
-  magenta: {
-    label: 'Magenta',
+  'acid-noir': {
+    label: 'Acid Noir',
+    base: 'componine',
+    colours: {
+      bg: '#0c0f0a',
+      surface: '#161b12',
+      ink: '#f3f7ec',
+      muted: '#a2b095',
+      primary: '#bef264',
+      'primary-text': '#bef264',
+      'primary-deep': '#d9f99d',
+      accent: '#34d399',
+      line: '#2a3322',
+    },
+  },
+  'berry-pulse': {
+    label: 'Berry Pulse',
     base: 'niki-studio',
     colours: {
-      bg: '#fceef5',
+      bg: '#fdf2f8',
       surface: '#ffffff',
-      ink: '#4a0d2e',
-      muted: '#9d4a72',
+      ink: '#2a0820',
+      muted: '#7a305b',
       primary: '#be185d',
-      'primary-deep': '#9d174d',
-      accent: '#f0abfc',
-      line: '#f4d4e4',
+      'primary-text': '#9d174d',
+      'primary-deep': '#831843',
+      accent: '#f472b6',
+      line: '#f5cde2',
     },
   },
-  teal: {
-    label: 'Teal',
+  'emerald-night': {
+    label: 'Emerald Night',
+    base: 'clear-ground',
+    colours: {
+      bg: '#061918',
+      surface: '#0d2927',
+      ink: '#ecfdf5',
+      muted: '#8ebfb4',
+      primary: '#2dd4bf',
+      'primary-text': '#5eead4',
+      'primary-deep': '#99f6e4',
+      accent: '#fbbf24',
+      line: '#1c423f',
+    },
+  },
+  'solar-amber': {
+    label: 'Solar Amber',
+    base: 'after-hours',
+    colours: {
+      bg: '#110e0a',
+      surface: '#1d1811',
+      ink: '#fdf6e7',
+      muted: '#b9ac92',
+      primary: '#f59e0b',
+      'primary-text': '#fbbf24',
+      'primary-deep': '#fde68a',
+      accent: '#fb7185',
+      line: '#332b1f',
+    },
+  },
+  'vermilion-press': {
+    label: 'Vermilion Press',
     base: 'silver-screen',
     colours: {
-      bg: '#e6f5f3',
+      bg: '#f2f3f5',
       surface: '#ffffff',
-      ink: '#11423e',
-      muted: '#456b67',
-      primary: '#0f766e',
-      'primary-deep': '#115e59',
-      accent: '#fcd34d',
-      line: '#cfe9e6',
-    },
-  },
-  olive: {
-    label: 'Olive',
-    base: 'solid-ground',
-    colours: {
-      bg: '#f0f2e2',
-      surface: '#ffffff',
-      ink: '#37421c',
-      muted: '#5f6a3e',
-      primary: '#4d7c0f',
-      'primary-deep': '#3f6212',
-      accent: '#fde047',
-      line: '#e0e4c8',
+      ink: '#0d0e11',
+      muted: '#4d5058',
+      primary: '#c82814',
+      'primary-text': '#b32210',
+      'primary-deep': '#8f190b',
+      accent: '#fb923c',
+      line: '#d6d8de',
     },
   },
 };
+
+export const SHOWCASE_PALETTES: ReadonlyArray<{
+  id: string;
+  label: string;
+  bg: string;
+  primary: string;
+  accent: string;
+}> = Object.entries(PALETTES).map(([id, palette]) => ({
+  id,
+  label: palette.label,
+  bg: palette.colours.bg,
+  primary: palette.colours.primary,
+  accent: palette.colours.accent,
+}));
 
 const PIECE_PALETTE: Record<string, string> = {
-  'editorial-intro': 'terracotta',
-  'newsletter-footer': 'gold',
-  'glow-action': 'indigo',
-  'heading-reveal': 'magenta',
-  'woven-cloth': 'ember',
-  'gradient-headline': 'indigo',
-  'shiny-sweep': 'gold',
-  'command-palette': 'indigo',
-  stepper: 'magenta',
-  'marquee-strip': 'forest',
-  'aurora-field': 'indigo',
-  'dot-matrix': 'teal',
-  'grain-gradient': 'ember',
-  'spotlight-card': 'forest',
-  'bento-grid': 'olive',
-  'holo-card': 'indigo',
-  'masonry-gallery': 'terracotta',
-  coverflow: 'gold',
-  'dock-nav': 'ember',
-  'pill-nav': 'teal',
-  'specular-button': 'indigo',
-  'glow-cta': 'magenta',
-  'stat-band': 'forest',
-  'editorial-hero': 'terracotta',
-  'pricing-ticket': 'olive',
-  'pull-quote': 'magenta',
-  'faq-list': 'forest',
-  'comparison-table': 'teal',
-  'team-grid': 'terracotta',
-  'location-hours': 'olive',
-  'post-list': 'indigo',
+  // Dark worlds (`bg`-canvas pieces)
+  'gradient-headline': 'obsidian-violet',
+  'command-palette': 'obsidian-violet',
+  'glow-action': 'obsidian-violet',
+  'post-list': 'obsidian-violet',
+  'marquee-strip': 'acid-noir',
+  'bento-grid': 'acid-noir',
+  'split-cta-button': 'acid-noir',
+  'comparison-table': 'acid-noir',
+  'dot-matrix': 'emerald-night',
+  'pricing-ticket': 'emerald-night',
+  'faq-list': 'emerald-night',
+  'dock-nav': 'emerald-night',
+  'woven-cloth': 'solar-amber',
+  stepper: 'solar-amber',
+  'location-hours': 'solar-amber',
+  // Deep-ink editorial worlds (`ink`-stage dark pieces + vivid editorial sections)
+  'aurora-field': 'cobalt-studio',
+  'holo-card': 'cobalt-studio',
+  'specular-button': 'cobalt-studio',
+  'pill-nav': 'cobalt-studio',
+  'shiny-sweep': 'berry-pulse',
+  'glow-cta': 'berry-pulse',
+  'heading-reveal': 'berry-pulse',
+  'pull-quote': 'berry-pulse',
+  'spotlight-card': 'berry-pulse',
+  'editorial-hero': 'coral-pop',
+  'editorial-intro': 'coral-pop',
+  'masonry-gallery': 'coral-pop',
+  'grain-gradient': 'coral-pop',
+  'team-grid': 'coral-pop',
+  coverflow: 'vermilion-press',
+  'stat-band': 'vermilion-press',
+  'newsletter-footer': 'vermilion-press',
+  'editorial-diptych': 'vermilion-press',
 };
 
-export function demoDirectionFor(pieceId: string): DesignDirection {
-  const key = PIECE_PALETTE[pieceId] ?? 'terracotta';
-  const palette = PALETTES[key];
+export function showcaseDirectionById(
+  paletteId: string,
+): DesignDirection | null {
+  const palette = PALETTES[paletteId];
+  if (!palette) return null;
   const base =
     DIRECTIONS.find((direction) => direction.id === palette.base) ??
     DIRECTIONS[0];
   return {
     ...base,
-    id: `demo-${key}`,
+    id: `demo-${paletteId}`,
     name: palette.label,
     colours: palette.colours,
   };
+}
+
+export function demoDirectionFor(pieceId: string): DesignDirection {
+  const key = PIECE_PALETTE[pieceId] ?? 'obsidian-violet';
+  return showcaseDirectionById(key) ?? DIRECTIONS[0];
 }

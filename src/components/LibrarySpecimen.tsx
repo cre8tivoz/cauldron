@@ -7,12 +7,14 @@ export function LibrarySpecimen({
   width = 768,
   height = 420,
   passive = false,
+  interactive = false,
 }: {
   html: string;
   title: string;
   width?: number;
   height?: number;
   passive?: boolean;
+  interactive?: boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -44,7 +46,7 @@ export function LibrarySpecimen({
       <iframe
         title={title}
         srcDoc={html}
-        sandbox=""
+        sandbox={interactive && !passive ? 'allow-scripts' : ''}
         loading={passive ? 'lazy' : 'eager'}
         tabIndex={passive ? -1 : undefined}
         style={{ width, height, transform: `scale(${scale})` }}

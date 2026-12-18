@@ -17,6 +17,7 @@ import type {
   CauldronSeoEntryDetail,
   CauldronSeoEntrySummary,
   CauldronSeoValues,
+  CauldronShowcasePalette,
   CauldronSite,
   CauldronStarterTemplate,
   CauldronStockPhoto,
@@ -193,7 +194,15 @@ const api = {
     invoke<{
       pieces: CauldronPiece[];
       links: Array<{ name: string; url: string; why: string }>;
+      palettes: CauldronShowcasePalette[];
     }>('cauldron:library'),
+  libraryPreview: (payload: { pieceId: string; paletteId: string }) =>
+    invoke<{
+      ok: boolean;
+      html?: string;
+      directionName?: string;
+      problem?: string;
+    }>('cauldron:library-preview', payload),
   repoState: () =>
     invoke<{
       isRepo: boolean;
