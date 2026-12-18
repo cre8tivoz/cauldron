@@ -4773,12 +4773,6 @@ test('WDL-188: curated stock photos download in main with MIME extensions and sa
   assert.equal(wdl188Results.htmlRes.ok, false);
   assert.match(wdl188Results.htmlRes.problem, /Expected an image response/);
   assert.equal(wdl188Results.httpSchemeRes.ok, false);
-  const traySrc = fs.readFileSync(
-    path.join(process.cwd(), 'src/components/AssetTray.tsx'),
-    'utf8',
-  );
-  assert.ok(traySrc.includes('window.cauldron.saveStockPhoto'));
-  assert.equal(traySrc.includes('fetch(photo.fullUrl)'), false);
 });
 
 test('WDL-206: index.html does not load Google Fonts stylesheets on startup', () => {

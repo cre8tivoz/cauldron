@@ -299,7 +299,7 @@ try {
           btn.click();
         })()`);
 
-        const unsavedDialogCountExpr = `[...document.querySelectorAll('dialog.cauldron-dialog[open]')].filter((d) => d.querySelector('.cauldron-dialog-title')?.textContent?.trim() === 'Unsaved edits in this project').length`;
+        const unsavedDialogCountExpr = `[...document.querySelectorAll('[role="dialog"]')].filter((d) => d.querySelector('[data-slot="dialog-title"]')?.textContent?.trim() === 'Unsaved edits in this project').length`;
         await waitFor(async () =>
           cdp.evaluate(`(${unsavedDialogCountExpr}) > 0`),
         );

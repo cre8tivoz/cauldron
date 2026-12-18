@@ -1,11 +1,24 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   TopBar,
   type StageMode,
   type WorkspaceView,
 } from './components/TopBar';
 import { Button } from './components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog';
 import { usePreviewOverlayOpen } from './components/ui/preview-overlay';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './components/ui/tooltip';
 import { AgentPanel } from './components/AgentPanel';
 import { Inspector } from './components/Inspector';
 import { PreviewStage } from './components/PreviewStage';
@@ -95,7 +108,6 @@ function ConfirmDialog({
   cancelLabel,
   confirmLabel,
   busy = false,
-  keepOpenOnConfirm = false,
   onCancel,
   onConfirm,
 }: {
@@ -108,49 +120,33 @@ function ConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    // Open once, and never close() in a cleanup: StrictMode re-runs this
-    // effect on the same node, and a cleanup close() fires `close`, which
-    // onClose reads as Cancel, so the dialog vanished within milliseconds.
-    // A real unmount removes the node, which leaves the top layer silently.
-    if (!dialog.open) dialog.showModal();
-  }, []);
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="cauldron-dialog"
-      aria-labelledby={titleId}
-      {...({ closedby: 'closerequest' } as Record<string, string>)}
-      onCancel={(event) => {
-        if (busy) event.preventDefault();
-      }}
-      onClose={() => {
-        const dialog = dialogRef.current;
-        const choice = dialog?.returnValue ?? '';
-        if (dialog) dialog.returnValue = '';
-        if (choice !== 'confirm') onCancel();
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel();
       }}
     >
-      <div className="cauldron-dialog-body">
-        <h1 id={titleId} className="cauldron-dialog-title">
-          {title}
-        </h1>
-        <p className="hint" style={{ margin: 0 }}>
-          {body}
-        </p>
-        <div className="cauldron-dialog-footer">
+      <DialogContent
+        showCloseButton={false}
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onPointerDownOutside={(event) => {
+          if (busy) event.preventDefault();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{body}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="sm:justify-start">
           <Button
             variant="default"
             type="button"
             autoFocus
             disabled={busy}
-            onClick={() => dialogRef.current?.close('cancel')}
+            onClick={onCancel}
           >
             {cancelLabel}
           </Button>
@@ -158,16 +154,13 @@ function ConfirmDialog({
             variant="outline"
             type="button"
             disabled={busy}
-            onClick={() => {
-              if (!keepOpenOnConfirm) dialogRef.current?.close('confirm');
-              onConfirm();
-            }}
+            onClick={onConfirm}
           >
             {confirmLabel}
           </Button>
-        </div>
-      </div>
-    </dialog>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1302,16 +1295,21 @@ export function App() {
         </div>
 
         {/* The home screen is a place too: say so, and show when you are on it. */}
-        <button
-          className="rail-button"
-          type="button"
-          aria-current={view === 'projects' ? 'page' : undefined}
-          title="Projects"
-          onClick={() => navigateTo('projects')}
-        >
-          <ProjectsIcon size={20} />
-          <span className="rail-label">Projects</span>
-        </button>
+        <Tooltip hidePreview={false}>
+          <TooltipTrigger asChild>
+            <button
+              className="rail-button"
+              type="button"
+              aria-current={view === 'projects' ? 'page' : undefined}
+              aria-label="Projects"
+              onClick={() => navigateTo('projects')}
+            >
+              <ProjectsIcon size={20} />
+              <span className="rail-label">Projects</span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Projects</TooltipContent>
+        </Tooltip>
 
         <span className="rail-divider" aria-hidden="true" />
 
@@ -1330,71 +1328,101 @@ export function App() {
             {site ? site.name : 'No site open'}
           </span>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'build' ? 'page' : undefined}
-            title="Editor"
-            onClick={() => navigateTo('build')}
-          >
-            <SitesIcon size={20} />
-            <span className="rail-label">Editor</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'build' ? 'page' : undefined}
+                aria-label="Editor"
+                onClick={() => navigateTo('build')}
+              >
+                <SitesIcon size={20} />
+                <span className="rail-label">Editor</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Editor</TooltipContent>
+          </Tooltip>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'content' ? 'page' : undefined}
-            title="Content"
-            onClick={() => navigateTo('content')}
-          >
-            <ContentIcon size={20} />
-            <span className="rail-label">Content</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'content' ? 'page' : undefined}
+                aria-label="Content"
+                onClick={() => navigateTo('content')}
+              >
+                <ContentIcon size={20} />
+                <span className="rail-label">Content</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Content</TooltipContent>
+          </Tooltip>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'seo' ? 'page' : undefined}
-            title="SEO"
-            onClick={() => navigateTo('seo')}
-          >
-            <SeoIcon size={20} />
-            <span className="rail-label">SEO</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'seo' ? 'page' : undefined}
+                aria-label="SEO"
+                onClick={() => navigateTo('seo')}
+              >
+                <SeoIcon size={20} />
+                <span className="rail-label">SEO</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">SEO</TooltipContent>
+          </Tooltip>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'library' ? 'page' : undefined}
-            title="Components"
-            onClick={() => navigateTo('library')}
-          >
-            <ComponentsIcon size={20} />
-            <span className="rail-label">Components</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'library' ? 'page' : undefined}
+                aria-label="Components"
+                onClick={() => navigateTo('library')}
+              >
+                <ComponentsIcon size={20} />
+                <span className="rail-label">Components</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Components</TooltipContent>
+          </Tooltip>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'design' ? 'page' : undefined}
-            title="Design directions"
-            onClick={() => navigateTo('design', { designReturn: 'build' })}
-          >
-            <DesignIcon size={20} />
-            <span className="rail-label">Design</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'design' ? 'page' : undefined}
+                aria-label="Design directions"
+                onClick={() => navigateTo('design', { designReturn: 'build' })}
+              >
+                <DesignIcon size={20} />
+                <span className="rail-label">Design</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Design directions</TooltipContent>
+          </Tooltip>
 
-          <button
-            className="rail-button"
-            type="button"
-            aria-current={view === 'quality' ? 'page' : undefined}
-            title="Quality checks"
-            onClick={() => navigateTo('quality')}
-          >
-            <QualityIcon size={20} />
-            <span className="rail-label">Quality</span>
-          </button>
+          <Tooltip hidePreview={false}>
+            <TooltipTrigger asChild>
+              <button
+                className="rail-button"
+                type="button"
+                aria-current={view === 'quality' ? 'page' : undefined}
+                aria-label="Quality checks"
+                onClick={() => navigateTo('quality')}
+              >
+                <QualityIcon size={20} />
+                <span className="rail-label">Quality</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Quality checks</TooltipContent>
+          </Tooltip>
         </div>
       </nav>
 

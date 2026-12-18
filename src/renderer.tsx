@@ -4,8 +4,8 @@ import { App } from './App';
 import { ErrorScreen } from './ErrorScreen';
 import { PreviewOverlayProvider } from './components/ui/preview-overlay';
 import { TooltipProvider } from './components/ui/tooltip';
-import '@fontsource/source-sans-3/400.css';
-import '@fontsource/source-sans-3/600.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/plus-jakarta-sans';
 import './design/tailwind.css';
 import './index.css';
 

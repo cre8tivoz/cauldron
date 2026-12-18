@@ -265,14 +265,20 @@ export function DesignPanel({
 
                 {/* Bottom Action Pill Button */}
                 <div className="direction-card-footer">
-                  <button
-                    className={`direction-action-btn ${active ? 'in-use-btn' : 'use-btn'}`}
+                  <Button
+                    variant={active ? 'default' : 'outline'}
+                    size="sm"
+                    className={
+                      active
+                        ? 'rounded-lg px-3.5 text-xs font-semibold'
+                        : 'rounded-lg border-primary px-3.5 text-xs font-semibold text-primary hover:bg-accent'
+                    }
                     type="button"
                     onClick={() => void choose(direction)}
                     disabled={!site || active}
                   >
                     {active ? 'In use' : 'Use this direction'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
