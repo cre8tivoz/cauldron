@@ -1,6 +1,6 @@
 # Roadmap
 
-Cauldron is a free, unsigned Mac app, currently at version 0.152.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here.
+Cauldron is a free, unsigned Mac app, currently at version 0.153.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here.
 
 ## Now
 
