@@ -4677,38 +4677,38 @@ test('inserting a piece next to an older copy adds only the missing shared parts
   fs.mkdirSync(path.join(dir, 'cauldron'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'cauldron/tokens.css'), ':root {}\n');
   const pageFile = path.join(dir, 'src/pages/index.astro');
-  // A Glow CTA inserted before the shared parts: its own CSS, no .c-btn.
-  // (Glow CTA's markup is unchanged since, so this copy counts as styled.)
+  // A Split Action Bar inserted before the shared parts: its own CSS, no .c-btn.
+  // (Split Action Bar's markup is unchanged since, so this copy counts as styled.)
   const legacy =
-    '---\n---\n<main>\n  <section class="cauldron-glow-cta"><a class="gc-primary" href="/contact/">Book</a></section>\n</main>\n\n<style>\n.cauldron-glow-cta.cauldron-glow-cta .gc-primary { padding: 13px 26px; }\n</style>\n';
+    '---\n---\n<main>\n  <section class="cauldron-split-cta-button"><a class="sa-primary" href="/book/">Reserve</a></section>\n</main>\n\n<style>\n.cauldron-split-cta-button.cauldron-split-cta-button .sa-primary { padding: 13px 26px; }\n</style>\n';
   fs.writeFileSync(pageFile, legacy);
   const once = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'glow-cta' },
+    { pieceId: 'split-cta-button' },
     hashOf(legacy),
   );
   assert.equal(once.ok, true);
   const first = fs.readFileSync(pageFile, 'utf8');
   assert.ok(
-    first.includes('.gc-primary { padding: 13px 26px; }'),
+    first.includes('.sa-primary { padding: 13px 26px; }'),
     'owner CSS kept',
   );
   assert.equal(
     first.split(
-      '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
+      '.cauldron-split-cta-button.cauldron-split-cta-button :where(.c-btn-primary:hover) {',
     ).length - 1,
     1,
     'the shared button rules are added once',
   );
   // The piece's full stylesheet is not appended a second time.
-  assert.equal(first.includes('.gc-wrap'), false);
+  assert.equal(first.includes('.sa-wrap'), false);
   const twice = insertPageSection(
     dir,
     '/',
     0,
-    { pieceId: 'glow-cta' },
+    { pieceId: 'split-cta-button' },
     hashOf(first),
   );
   assert.equal(twice.ok, true);
@@ -4716,7 +4716,7 @@ test('inserting a piece next to an older copy adds only the missing shared parts
     fs
       .readFileSync(pageFile, 'utf8')
       .split(
-        '.cauldron-glow-cta.cauldron-glow-cta :where(.c-btn-primary:hover) {',
+        '.cauldron-split-cta-button.cauldron-split-cta-button :where(.c-btn-primary:hover) {',
       ).length - 1,
     1,
     'and never duplicated',
@@ -4725,11 +4725,14 @@ test('inserting a piece next to an older copy adds only the missing shared parts
 
 test('shared parts appended next to an older copy never outrank its own CSS', async () => {
   const { inlineLibraryPiece } = await import('../src/main/library.ts');
-  const shared = inlineLibraryPiece('glow-cta').sharedCss;
+  const glow = inlineLibraryPiece('glow-cta');
+  const shared = glow.sharedCss;
   // Every part selector is wrapped in :where(), so the older copy's
   // .gc-kicker colour (and any owner edit) keeps winning.
   const parts = [
-    ...shared.matchAll(/\.cauldron-glow-cta\.cauldron-glow-cta ([^{,]+)/g),
+    ...shared.matchAll(
+      new RegExp(`\\.${glow.markerClass}\\.${glow.markerClass} ([^{,]+)`, 'g'),
+    ),
   ].map((m) => m[1].trim());
   assert.ok(parts.length >= 10);
   for (const part of parts)
@@ -11447,12 +11450,35 @@ test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per p
     'coverflow',
     'stepper',
     'pricing-ticket',
+    'aurora-field',
+    'dot-matrix',
+    'dock-nav',
+    'spotlight-card',
+    'bento-grid',
+    'holo-card',
+    'pill-nav',
+    'specular-button',
+    'glow-cta',
+    'stat-band',
   ]) {
     const piece = inlineLibraryPiece(pieceId);
     assert.ok(
       piece?.script && piece.script.length > 0,
       `${pieceId} exposes script`,
     );
+    if (pieceId !== 'command-palette' && pieceId !== 'coverflow') {
+      assert.ok(
+        piece.script.includes(`.${piece.markerClass}`),
+        `${pieceId} script queries .${piece.markerClass}`,
+      );
+      if (piece.markerClass !== `cauldron-${pieceId}`) {
+        assert.equal(
+          new RegExp(`\\.cauldron-${pieceId}(?!-r\\d+)`).test(piece.script),
+          false,
+          `${pieceId} script does not keep unrevisioned .cauldron-${pieceId}`,
+        );
+      }
+    }
 
     const dir = fs.mkdtempSync(
       path.join(os.tmpdir(), `cauldron-148-${pieceId}-`),
@@ -11501,6 +11527,61 @@ test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per p
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  for (const [pieceId, expectedCssNeedle] of [
+    ['pricing-ticket', '.pt-toggle'],
+    ['stepper', '.sp-trigger'],
+  ]) {
+    const piece = inlineLibraryPiece(pieceId);
+    const dir = fs.mkdtempSync(
+      path.join(os.tmpdir(), `cauldron-upgrade-${pieceId}-`),
+    );
+    try {
+      const pageFile = path.join(dir, 'src/pages/index.astro');
+      fs.mkdirSync(path.dirname(pageFile), { recursive: true });
+      const initial = [
+        '---',
+        '---',
+        '<main>',
+        `  <section class="cauldron-${pieceId}"><p>Old</p></section>`,
+        '</main>',
+        '<style>',
+        `.cauldron-${pieceId} { color: red; }`,
+        '</style>',
+        '',
+      ].join('\r\n');
+      fs.writeFileSync(pageFile, initial);
+
+      const inserted = insertPageSection(
+        dir,
+        '/',
+        0,
+        { pieceId },
+        hashOf(initial),
+      );
+      assert.equal(inserted.ok, true);
+      const after = fs.readFileSync(pageFile, 'utf8');
+      assert.ok(
+        after.includes(`cauldron-${pieceId}-r2`),
+        `${pieceId} inserts revisioned -r2 section alongside pre-upgrade copy`,
+      );
+      assert.ok(
+        after.includes(expectedCssNeedle),
+        `${pieceId} injects updated ${expectedCssNeedle} CSS alongside pre-upgrade copy`,
+      );
+      assert.ok(
+        after.includes(`.cauldron-${pieceId} { color: red; }`),
+        `${pieceId} preserves pre-upgrade CSS untouched`,
+      );
+      assert.ok(
+        after.includes(piece.script),
+        `${pieceId} appends revisioned script on pre-upgrade page`,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   assert.equal(inlineLibraryPiece('editorial-hero')?.script, undefined);
 });
 
