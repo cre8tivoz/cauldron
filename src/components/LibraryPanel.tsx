@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from './ui/select';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { LibrarySpecimen } from './LibrarySpecimen';
 
 type LibraryView = 'grid' | 'list';
@@ -101,7 +102,6 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const [customPreview, setCustomPreview] = useState<{
     pieceId: string;
     paletteId: string;
-    html: string;
     directionName: string;
   } | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -310,12 +310,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
       .libraryPreview({ pieceId: selectedPieceId, paletteId })
       .then((result) => {
         if (cancelled) return;
-        if (result.ok && result.html) {
+        if (result.ok && result.directionName) {
           setCustomPreview({
             pieceId: selectedPieceId,
             paletteId,
-            html: result.html,
-            directionName: result.directionName ?? paletteId,
+            directionName: result.directionName,
           });
         } else {
           setMessage(
@@ -345,7 +344,6 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     customPreview.paletteId === paletteId
       ? customPreview
       : null;
-  const activePreviewHtml = activePreview?.html ?? piece?.previewHtml ?? '';
   const activeDirectionName =
     activePreview?.directionName ?? piece?.directionName ?? '';
 
@@ -649,73 +647,62 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             </header>
             <div className="library-specimen-toolbar">
               <span>Shown in {activeDirectionName}</span>
-              <div
-                className="library-palette-strip"
-                role="group"
+              <ToggleGroup
+                type="single"
+                value={paletteId}
+                onValueChange={(next) => {
+                  if (next) setPaletteId(next);
+                }}
                 aria-label="Preview palette"
+                className="library-palette-strip flex-wrap"
               >
-                <Button
-                  type="button"
+                <ToggleGroupItem
+                  value="showcase"
                   variant="outline"
                   size="sm"
-                  aria-pressed={paletteId === 'showcase'}
-                  className={cn(
-                    'library-palette-chip h-6 rounded-full px-2 text-xs',
-                    paletteId === 'showcase' && 'border-violet bg-accent',
-                  )}
-                  onClick={() => setPaletteId('showcase')}
+                  className="h-6 rounded-full px-2 text-xs data-[state=on]:border-violet data-[state=on]:bg-accent data-[state=on]:text-foreground"
                 >
                   Auto
-                </Button>
+                </ToggleGroupItem>
                 {site ? (
-                  <Button
-                    type="button"
+                  <ToggleGroupItem
+                    value="site"
                     variant="outline"
                     size="sm"
-                    aria-pressed={paletteId === 'site'}
-                    className={cn(
-                      'library-palette-chip h-6 rounded-full px-2 text-xs',
-                      paletteId === 'site' && 'border-violet bg-accent',
-                    )}
-                    onClick={() => setPaletteId('site')}
+                    className="h-6 rounded-full px-2 text-xs data-[state=on]:border-violet data-[state=on]:bg-accent data-[state=on]:text-foreground"
                   >
                     My site
-                  </Button>
+                  </ToggleGroupItem>
                 ) : null}
-                {palettes.map((palette) => {
-                  const active = paletteId === palette.id;
-                  return (
-                    <Button
-                      key={palette.id}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-pressed={active}
-                      aria-label={`Palette: ${palette.label}`}
-                      title={palette.label}
-                      className={cn(
-                        'library-palette-chip h-6 rounded-full px-1.5',
-                        active && 'border-violet bg-accent',
-                      )}
-                      onClick={() => setPaletteId(palette.id)}
-                    >
-                      <span
-                        className="library-palette-swatch"
-                        aria-hidden="true"
+                {palettes.map((palette) => (
+                  <Tooltip key={palette.id} hidePreview={false}>
+                    <TooltipTrigger asChild>
+                      <ToggleGroupItem
+                        value={palette.id}
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Palette: ${palette.label}`}
+                        className="h-6 min-w-0 rounded-full px-1.5 data-[state=on]:border-violet data-[state=on]:bg-accent data-[state=on]:text-foreground"
                       >
                         <span
-                          className="library-palette-dot"
-                          style={{ backgroundColor: palette.bg }}
-                        />
-                        <span
-                          className="library-palette-dot"
-                          style={{ backgroundColor: palette.primary }}
-                        />
-                      </span>
-                    </Button>
-                  );
-                })}
-              </div>
+                          className="library-palette-swatch"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="library-palette-dot"
+                            style={{ backgroundColor: palette.bg }}
+                          />
+                          <span
+                            className="library-palette-dot"
+                            style={{ backgroundColor: palette.primary }}
+                          />
+                        </span>
+                      </ToggleGroupItem>
+                    </TooltipTrigger>
+                    <TooltipContent>{palette.label}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </ToggleGroup>
               <div className="flex items-center gap-2">
                 <ToggleGroup
                   type="single"
@@ -733,7 +720,6 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                   size="sm"
                   type="button"
                   onClick={() => setReplay((value) => value + 1)}
-                  title="Replay preview"
                 >
                   <RotateCcw className="size-3.5" />
                   <span>Replay</span>
@@ -745,7 +731,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             >
               <LibrarySpecimen
                 key={`${piece.id}-${paletteId}-${replay}`}
-                html={activePreviewHtml}
+                src={`cauldron-preview://piece/${encodeURIComponent(piece.id)}?palette=${encodeURIComponent(paletteId)}&r=${replay}`}
                 title={`${piece.name} preview`}
                 width={mobile ? 375 : 960}
                 height={mobile ? 570 : 520}

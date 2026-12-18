@@ -47,10 +47,11 @@ fs.writeFileSync(
   export const Menu = { buildFromTemplate: () => ({}), setApplicationMenu: () => {} };
   export const dialog = { showErrorBox: () => {} };
   export const ipcMain = { handle: () => {}, on: () => {} };
+  export const protocol = { registerSchemesAsPrivileged: () => {}, handle: () => {} };
   export const shell = { openExternal: async () => {} };
   export const webContents = {};
   export const safeStorage = { isEncryptionAvailable: () => false, encryptString: () => { throw new Error('no keychain in tests'); }, decryptString: () => '' };
-  export default { app, BrowserWindow, WebContentsView, Menu, dialog, ipcMain, shell, webContents, safeStorage };\n`,
+  export default { app, BrowserWindow, WebContentsView, Menu, dialog, ipcMain, protocol, shell, webContents, safeStorage };\n`,
 );
 
 registerHooks({
@@ -6381,6 +6382,21 @@ await (async () => {
         specimenSrc.includes('allow-same-origin'),
         false,
         'sandboxed library iframe must keep opaque origin without allow-same-origin',
+      );
+
+      const indexHtml = fs.readFileSync(
+        path.join(process.cwd(), 'index.html'),
+        'utf8',
+      );
+      assert.match(
+        indexHtml,
+        /script-src\s+'self'(?!\s+'unsafe-inline')/,
+        'editor CSP keeps script-src self without unsafe-inline',
+      );
+      assert.match(
+        indexHtml,
+        /frame-src\s+'self'\s+cauldron-preview:/,
+        'editor CSP allows dedicated cauldron-preview:// library frames',
       );
 
       assert.equal(SHOWCASE_PALETTES.length, 8);
