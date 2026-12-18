@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { directionFontsHref } from '../main/fonts';
+import { Check } from 'lucide-react';
+import {
+  ensureSpecimenFontsLoaded,
+  SPECIMEN_GOOGLE_FONTS_URL,
+} from '../lib/specimen-fonts';
 import { DirectionMiniSite } from './DirectionMiniSite';
+import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 
-const APP_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Archivo+Black&family=Bitter:wght@400;600&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Cormorant+Garamond:wght@400;600;700&family=EB+Garamond:wght@400;600;700&family=Figtree:wght@400;600&family=Fraunces:opsz,wght@9..144,400..700&family=Geist:wght@400;600;700&family=Instrument+Serif:ital@0;1&family=Jost:wght@400;500;600&family=Karla:wght@400;500;600&family=Libre+Franklin:wght@400;600&family=Lora:ital,wght@0,400..700;1,400..700&family=Manrope:wght@400;600;700&family=Newsreader:opsz,wght@6..72,400..700&family=Nunito:wght@400;600;700&family=Playfair+Display:ital,wght@0,400..700;1,400..700&family=Public+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;600;700&family=Syne:wght@400;700;800&family=Work+Sans:wght@400;500;600&family=Young+Serif&display=swap';
-
-export const SPECIMEN_GOOGLE_FONTS_URL = directionFontsHref(APP_FONTS_URL);
+export { SPECIMEN_GOOGLE_FONTS_URL };
 
 type Props = {
   site: CauldronSite | null;
@@ -35,17 +38,7 @@ export function DesignPanel({
   }, []);
 
   useEffect(() => {
-    if (document.getElementById('cauldron-specimen-fonts')) return;
-    const link = document.createElement('link');
-    link.id = 'cauldron-specimen-fonts';
-    link.rel = 'stylesheet';
-    link.href = SPECIMEN_GOOGLE_FONTS_URL;
-    link.onerror = () => {
-      console.warn(
-        'Specimen preview fonts could not be loaded; falling back to system fonts.',
-      );
-    };
-    document.head.appendChild(link);
+    ensureSpecimenFontsLoaded();
   }, []);
 
   const choose = async (direction: CauldronDirectionSummary) => {
@@ -112,14 +105,14 @@ export function DesignPanel({
         className="reference-measure-bar"
       >
         <span className="reference-label">Measure a site you like:</span>
-        <input
+        <Input
           aria-label="Reference URL"
           type="url"
           value={url}
           required
           onChange={(event) => setUrl(event.target.value)}
           placeholder="https://reference.example"
-          className="reference-input"
+          className="flex-1"
         />
         <Button type="submit" disabled={!site || measuring}>
           {measuring ? 'Measuring…' : 'Use a reference URL'}
@@ -182,7 +175,7 @@ export function DesignPanel({
         {notice && !notice.ok ? notice.text : ''}
       </div>
 
-      {/* 4-Column Visual Hero Specimen Cards Grid */}
+      {/* 3-Column Visual Hero Specimen Cards Grid */}
       <div className="directions-hero-grid">
         {directions.map((direction) => {
           const active = current?.id === direction.id;
@@ -195,24 +188,28 @@ export function DesignPanel({
 
               {/* Card Body */}
               <div className="direction-card-body">
-                <div className="direction-title-row">
-                  <strong className="direction-name">{direction.name}</strong>
-                  {active ? (
-                    <span className="current-direction-badge">Current</span>
-                  ) : null}
+                <div className="direction-card-head">
+                  <div className="direction-title-row">
+                    <strong className="direction-name">{direction.name}</strong>
+                    {active ? <Badge variant="accent">Current</Badge> : null}
+                  </div>
+                  <div className="direction-audience">{direction.forWhom}</div>
                 </div>
 
-                <div className="direction-audience">{direction.forWhom}</div>
+                <p className="direction-character-note">
+                  {direction.character}
+                </p>
 
                 <div
                   className="direction-token-strip"
                   aria-label="Direction palette"
                 >
-                  {['bg', 'surface', 'ink', 'muted', 'primary', 'accent'].map(
+                  {['bg', 'surface', 'ink', 'primary', 'accent'].map(
                     (role) =>
                       direction.colours[role] && (
                         <span
                           key={role}
+                          className="direction-token-dot"
                           title={`${role}: ${direction.colours[role]}`}
                           style={{ background: direction.colours[role] }}
                         />
@@ -223,61 +220,60 @@ export function DesignPanel({
                   </span>
                 </div>
 
-                {/* One-Line Editorial Note */}
-                <p className="direction-character-note">
-                  {direction.character}
-                </p>
+                {/* Collapsible specs & attribution keep the resting card scannable */}
+                <details className="direction-structure-details">
+                  <summary className="hint">Layout, states and mobile</summary>
+                  <div className="structure-guidance-content">
+                    {direction.structure ? (
+                      <>
+                        <p className="hint">
+                          <strong>Density:</strong>{' '}
+                          {direction.structure.density}
+                        </p>
+                        <p className="hint">
+                          <strong>Display:</strong>{' '}
+                          {direction.structure.displayType}
+                        </p>
+                        <p className="hint">
+                          <strong>Surfaces:</strong>{' '}
+                          {direction.structure.surfaces}
+                        </p>
+                        <p className="hint">
+                          <strong>States:</strong> {direction.structure.states}
+                        </p>
+                        <p className="hint">
+                          <strong>Mobile:</strong> {direction.structure.mobile}
+                        </p>
+                      </>
+                    ) : null}
+                    <p className="hint">
+                      <strong>Reference:</strong> Learned from{' '}
+                      {direction.learnedFrom}
+                    </p>
+                  </div>
+                </details>
 
-                {/* Collapsible Structure Details for Tests & Guidance */}
-                {direction.structure ? (
-                  <details className="direction-structure-details">
-                    <summary className="hint">
-                      Layout, states and mobile
-                    </summary>
-                    <div className="structure-guidance-content">
-                      <p className="hint">
-                        <strong>Density:</strong> {direction.structure.density}
-                      </p>
-                      <p className="hint">
-                        <strong>Display:</strong>{' '}
-                        {direction.structure.displayType}
-                      </p>
-                      <p className="hint">
-                        <strong>Surfaces:</strong>{' '}
-                        {direction.structure.surfaces}
-                      </p>
-                      <p className="hint">
-                        <strong>States:</strong> {direction.structure.states}
-                      </p>
-                      <p className="hint">
-                        <strong>Mobile:</strong> {direction.structure.mobile}
-                      </p>
-                    </div>
-                  </details>
-                ) : null}
-
-                <p
-                  className="hint direction-source-credit"
-                  style={{ margin: 0, color: 'var(--faint)' }}
-                >
-                  Learned from {direction.learnedFrom}
-                </p>
-
-                {/* Bottom Action Pill Button */}
                 <div className="direction-card-footer">
                   <Button
                     variant={active ? 'default' : 'outline'}
                     size="sm"
                     className={
                       active
-                        ? 'rounded-lg px-3.5 text-xs font-semibold'
-                        : 'rounded-lg border-primary px-3.5 text-xs font-semibold text-primary hover:bg-accent'
+                        ? 'w-full justify-center gap-1.5 font-semibold'
+                        : 'w-full justify-center font-semibold'
                     }
                     type="button"
                     onClick={() => void choose(direction)}
                     disabled={!site || active}
                   >
-                    {active ? 'In use' : 'Use this direction'}
+                    {active ? (
+                      <>
+                        <Check size={13} strokeWidth={2.5} />
+                        In use
+                      </>
+                    ) : (
+                      'Use this direction'
+                    )}
                   </Button>
                 </div>
               </div>

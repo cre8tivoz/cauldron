@@ -4786,11 +4786,17 @@ test('WDL-206: index.html does not load Google Fonts stylesheets on startup', ()
   );
   assert.equal(/<link[^>]*fonts\.googleapis\.com/i.test(indexHtml), false);
   assert.equal(/<link[^>]*fonts\.gstatic\.com/i.test(indexHtml), false);
+  const fontsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/lib/specimen-fonts.ts'),
+    'utf8',
+  );
+  assert.ok(fontsSrc.includes('cauldron-specimen-fonts'));
+  assert.ok(fontsSrc.includes('SPECIMEN_GOOGLE_FONTS_URL'));
   const designSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/DesignPanel.tsx'),
     'utf8',
   );
-  assert.ok(designSrc.includes('cauldron-specimen-fonts'));
+  assert.ok(designSrc.includes('ensureSpecimenFontsLoaded'));
   assert.ok(designSrc.includes('SPECIMEN_GOOGLE_FONTS_URL'));
 });
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LibrarySpecimen } from './LibrarySpecimen';
-import { Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
+import { directionImages } from '../assets/directions';
+import { ensureSpecimenFontsLoaded } from '../lib/specimen-fonts';
+import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -23,16 +25,196 @@ type Props = {
 
 type Recent = CauldronRecent;
 
+type StarterVisual = {
+  mode: 'split' | 'bleed' | 'blank';
+  bg: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  ctaBg: string;
+  ctaInk: string;
+  ctaRadius: string;
+  displayFont: string;
+  eyebrow: string;
+  headline: string;
+  cta: string;
+  image?: string;
+  italic?: boolean;
+  uppercase?: boolean;
+};
+
+const STARTER_VISUALS: Record<string, StarterVisual> = {
+  'sunday-table': {
+    mode: 'split',
+    bg: '#f8f4e9',
+    ink: '#2a1712',
+    muted: '#6e5248',
+    accent: '#b84b30',
+    ctaBg: '#b84b30',
+    ctaInk: '#ffffff',
+    ctaRadius: '999px',
+    displayFont: "'Fraunces', Georgia, serif",
+    eyebrow: 'Bakery & Dining',
+    headline: 'Sunday\nTable',
+    cta: 'Book a table',
+    image: directionImages['long-lunch'],
+  },
+  penta: {
+    mode: 'bleed',
+    bg: '#111111',
+    ink: '#ffffff',
+    muted: '#d4d4d8',
+    accent: '#e5e5e5',
+    ctaBg: '#ffffff',
+    ctaInk: '#111111',
+    ctaRadius: '0px',
+    displayFont: "'Space Grotesk', system-ui, sans-serif",
+    eyebrow: 'Architecture',
+    headline: 'PeNtA\nStudio',
+    cta: 'Selected work',
+    image: directionImages['the-edit'],
+    uppercase: false,
+  },
+  'good-trade': {
+    mode: 'split',
+    bg: '#f0ece3',
+    ink: '#23252a',
+    muted: '#59544e',
+    accent: '#a9714b',
+    ctaBg: '#23252a',
+    ctaInk: '#ffffff',
+    ctaRadius: '2px',
+    displayFont: "'Archivo', system-ui, sans-serif",
+    eyebrow: 'Craft & Build',
+    headline: 'BUILT\nTO LAST',
+    cta: 'Get a quote',
+    image: directionImages['solid-ground'],
+    uppercase: true,
+  },
+  'the-desk': {
+    mode: 'bleed',
+    bg: '#1d1b18',
+    ink: '#faf8f5',
+    muted: '#dcd5ca',
+    accent: '#e5e0d8',
+    ctaBg: '#faf8f5',
+    ctaInk: '#1d1b18',
+    ctaRadius: '0px',
+    displayFont: "'Bodoni Moda', Georgia, serif",
+    eyebrow: 'Essays & Print',
+    headline: 'The Desk /\nAtelier',
+    cta: 'Read latest',
+    image: directionImages['quiet-frame'],
+    italic: true,
+  },
+  minimal: {
+    mode: 'blank',
+    bg: 'var(--panel-sunken)',
+    ink: 'var(--text)',
+    muted: 'var(--muted)',
+    accent: 'var(--accent)',
+    ctaBg: 'var(--primary)',
+    ctaInk: 'var(--primary-text)',
+    ctaRadius: '4px',
+    displayFont: 'var(--font-heading)',
+    eyebrow: 'Astro Foundation',
+    headline: 'Blank Canvas',
+    cta: 'Clean base',
+  },
+};
+
 function StarterThumbnail({ tpl }: { tpl: CauldronStarterTemplate }) {
+  const visual = STARTER_VISUALS[tpl.id] ?? STARTER_VISUALS.minimal;
+  const pageCount = tpl.pages.length;
+  const pageLabel = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
+
   return (
-    <div className="starter-thumb" aria-hidden="true">
-      <LibrarySpecimen
-        html={tpl.previewHtml}
-        title={`${tpl.name} homepage`}
-        width={960}
-        height={540}
-        passive
-      />
+    <div
+      className={`starter-stage starter-stage-${visual.mode}`}
+      style={{ background: visual.bg, color: visual.ink }}
+      aria-hidden="true"
+    >
+      {visual.mode === 'blank' ? (
+        <div className="starter-blank-frame">
+          <span className="starter-blank-kicker">{visual.eyebrow}</span>
+          <span className="starter-blank-title">{visual.headline}</span>
+          <span className="starter-blank-sub">Clean Astro starter</span>
+        </div>
+      ) : null}
+
+      {visual.mode === 'split' ? (
+        <div className="starter-split">
+          <div className="starter-split-copy">
+            <span
+              className="starter-stage-eyebrow"
+              style={{ color: visual.accent }}
+            >
+              {visual.eyebrow}
+            </span>
+            <span
+              className="starter-stage-headline"
+              style={{
+                fontFamily: visual.displayFont,
+                textTransform: visual.uppercase ? 'uppercase' : 'none',
+              }}
+            >
+              {visual.headline}
+            </span>
+            <span
+              className="starter-stage-cta"
+              style={{
+                background: visual.ctaBg,
+                color: visual.ctaInk,
+                borderRadius: visual.ctaRadius,
+              }}
+            >
+              {visual.cta}
+            </span>
+          </div>
+          {visual.image ? (
+            <div className="starter-split-media">
+              <img
+                className="starter-stage-photo"
+                src={visual.image}
+                alt=""
+                loading="lazy"
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {visual.mode === 'bleed' ? (
+        <div className="starter-bleed">
+          {visual.image ? (
+            <img
+              className="starter-stage-photo starter-bleed-photo"
+              src={visual.image}
+              alt=""
+              loading="lazy"
+            />
+          ) : null}
+          <div className="starter-bleed-scrim" />
+          <div className="starter-bleed-copy">
+            <span className="starter-stage-eyebrow starter-bleed-eyebrow">
+              {visual.eyebrow}
+            </span>
+            <span
+              className="starter-stage-headline starter-bleed-headline"
+              style={{
+                fontFamily: visual.displayFont,
+                fontStyle: visual.italic ? 'italic' : 'normal',
+                textTransform: visual.uppercase ? 'uppercase' : 'none',
+              }}
+            >
+              {visual.headline}
+            </span>
+            <span className="starter-bleed-rule" />
+          </div>
+        </div>
+      ) : null}
+
+      <span className="starter-page-pill">{pageLabel}</span>
     </div>
   );
 }
@@ -234,6 +416,10 @@ export function ProjectHome({
         );
       });
   }, []);
+  useEffect(() => {
+    ensureSpecimenFontsLoaded();
+  }, []);
+
   useEffect(refresh, [refresh]);
 
   // The starter list comes only from the main process, so the cards always
@@ -507,13 +693,7 @@ export function ProjectHome({
         >
           Starter Template
         </span>
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-            gap: 8,
-          }}
-        >
+        <div className="starter-grid">
           {templatesProblem ? (
             <div className="notice" role="alert">
               {templatesProblem}
@@ -525,32 +705,38 @@ export function ProjectHome({
               <button
                 key={tpl.id}
                 type="button"
+                aria-pressed={active}
                 className={`starter-card${active ? ' starter-card-active' : ''}`}
                 onClick={() => setSelectedTemplate(tpl.id)}
                 disabled={!canFormEdit}
               >
-                <StarterThumbnail tpl={tpl} />
+                <div className="starter-card-visual">
+                  <StarterThumbnail tpl={tpl} />
+                  {active ? (
+                    <span className="starter-selected-dot" aria-hidden="true">
+                      <Check size={12} strokeWidth={2.5} />
+                    </span>
+                  ) : null}
+                </div>
                 <div className="starter-card-meta">
                   <div className="starter-card-top">
-                    <span
-                      className={`starter-card-badge${active ? ' starter-card-badge-active' : ''}`}
-                    >
+                    <span className="starter-card-name">{tpl.name}</span>
+                    <Badge variant={active ? 'accent' : 'secondary'}>
                       {tpl.badge}
-                    </span>
-                    {active ? (
-                      <span className="starter-card-check">✓</span>
-                    ) : null}
+                    </Badge>
                   </div>
-                  <div className="starter-card-name">{tpl.name}</div>
                   <div className="starter-card-cat">{tpl.category}</div>
-                  <div className="starter-card-swatches">
-                    {tpl.swatches.map((color, idx) => (
-                      <span
-                        key={idx}
-                        className="starter-card-swatch"
-                        style={{ background: color }}
-                      />
-                    ))}
+                  <div className="starter-card-footer">
+                    <div className="starter-card-swatches" aria-hidden="true">
+                      {tpl.swatches.slice(0, 4).map((color, idx) => (
+                        <span
+                          key={idx}
+                          className="starter-card-swatch"
+                          style={{ background: color }}
+                        />
+                      ))}
+                    </div>
+                    <span className="starter-card-fonts">{tpl.fonts}</span>
                   </div>
                 </div>
               </button>

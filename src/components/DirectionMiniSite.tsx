@@ -298,78 +298,36 @@ export function DirectionMiniSite({
     '--dm-body': `${fonts.body}, sans-serif`,
   } as unknown as CSSProperties;
 
-  const url = `${sample.business.toLowerCase().replace(/[^a-z]/g, '')}.com.au`;
-
   return (
     <div
-      className={`dm dm-${shape.photo} ${shape.align === 'centre' ? 'dm-centre' : ''} ${shape.flip ? 'dm-flip' : ''} ${shape.rows ? 'dm-rows' : ''}`}
+      className={`dm dm-${shape.photo} ${shape.align === 'centre' ? 'dm-centre' : ''} ${shape.flip ? 'dm-flip' : ''}`}
       style={vars}
       role="img"
       aria-label={`${direction.name}: ${sample.headline.replace(/\n/g, ' ')}`}
     >
-      <div className="dm-chrome">
-        <span className="dm-dots">
-          <span />
-          <span />
-          <span />
-        </span>
-        <span className="dm-back" />
-        <span className="dm-back dm-back-fwd" />
-        <span className="dm-url">
-          <span className="dm-lock" />
-          {url}
-        </span>
-      </div>
+      <div className="dm-hero">
+        {image ? (
+          <img className="dm-photo" src={image} alt="" loading="lazy" />
+        ) : (
+          <span className="dm-photo dm-photo-empty" />
+        )}
+        <span className="dm-scrim" />
 
-      <div className="dm-page">
-        <header className="dm-nav">
+        <div className="dm-top">
           <span className="dm-brand">{sample.business}</span>
           <span className="dm-meta">{sample.meta}</span>
-          <nav className="dm-links">
-            {sample.nav.map((item) => (
-              <span key={item}>{item}</span>
-            ))}
-            <span className="dm-util" />
-            <span className="dm-util" />
-          </nav>
-        </header>
-
-        <div className="dm-hero">
-          {image ? (
-            <img className="dm-photo" src={image} alt="" loading="lazy" />
-          ) : (
-            <span className="dm-photo dm-photo-empty" />
-          )}
-          <span className="dm-scrim" />
-          <div className="dm-hero-copy">
-            <span className="dm-eyebrow">{sample.eyebrow}</span>
-            <h3
-              className={`dm-headline ${shape.caps ? 'dm-caps' : ''} ${shape.loud ? 'dm-loud' : ''}`}
-            >
-              {sample.headline}
-            </h3>
-            <p className="dm-para">{sample.body}</p>
-            <span className="dm-cta">{sample.cta}</span>
-          </div>
         </div>
 
-        {/* The next section starts and is cut off by the card, the way a real
-            page runs past the bottom of the viewport. */}
-        <section className="dm-next">
-          <span className="dm-next-kicker">
-            {sample.next}
-            <span className="dm-next-more">View all →</span>
-          </span>
-          <p className="dm-next-body">{sample.nextBody}</p>
-          <div className="dm-list">
-            {sample.items.map(([left, right]) => (
-              <div className="dm-item" key={left + right}>
-                <span className="dm-item-left">{left}</span>
-                <span className="dm-item-right">{right}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <div className="dm-hero-copy">
+          <span className="dm-eyebrow">{sample.eyebrow}</span>
+          <h3
+            className={`dm-headline ${shape.caps ? 'dm-caps' : ''} ${shape.loud ? 'dm-loud' : ''}`}
+          >
+            {sample.headline}
+          </h3>
+          <p className="dm-para">{sample.body}</p>
+          <span className="dm-cta">{sample.cta}</span>
+        </div>
       </div>
     </div>
   );
