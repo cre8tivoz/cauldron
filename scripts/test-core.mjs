@@ -11442,7 +11442,12 @@ test('cancelling a quality probe skips the remaining widths and pages', async ()
 
 test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per page for interactive pieces', async () => {
   const { inlineLibraryPiece } = await import('../src/main/library.ts');
-  for (const pieceId of ['command-palette', 'coverflow']) {
+  for (const pieceId of [
+    'command-palette',
+    'coverflow',
+    'stepper',
+    'pricing-ticket',
+  ]) {
     const piece = inlineLibraryPiece(pieceId);
     assert.ok(
       piece?.script && piece.script.length > 0,
@@ -11496,7 +11501,7 @@ test('#148 inlineLibraryPiece and insertPageSection preserve <script> once per p
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
-  assert.equal(inlineLibraryPiece('glow-cta')?.script, undefined);
+  assert.equal(inlineLibraryPiece('editorial-hero')?.script, undefined);
 });
 
 test('#148 placeOnPage inserts before outer layout closing tag rather than inner unindented component', async () => {

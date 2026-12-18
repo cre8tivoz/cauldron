@@ -15,14 +15,14 @@ export const LIBRARY_CATEGORIES = [
  * across categories, so the library leads with real visual range.
  */
 export const FEATURED_IDS = [
-  'aurora-field',
-  'bento-grid',
-  'gradient-headline',
   'holo-card',
+  'spotlight-card',
+  'bento-grid',
   'coverflow',
-  'masonry-gallery',
   'dock-nav',
+  'aurora-field',
   'pricing-ticket',
+  'stepper',
 ] as const;
 
 /**

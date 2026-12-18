@@ -471,15 +471,40 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     'stepper',
     'Process Stepper',
     'Sections',
-    'A numbered process with a live progress track and a highlighted current step.',
-    `<div class="sp-wrap">
+    'An interactive four-stage process with a live progress track and keyboard navigation.',
+    `<div class="sp-wrap" data-sp>
   <h2 class="sp-head">How a project runs</h2>
   <ol class="sp-track">
-    <li class="sp-step sp-done"><span class="sp-dot">✓</span><b>Discovery</b><small>Goals, audience, scope</small></li>
-    <li class="sp-step sp-done"><span class="sp-dot">✓</span><b>Direction</b><small>Type, colour, layout</small></li>
-    <li class="sp-step sp-now"><span class="sp-dot">3</span><b>Build</b><small>Real pages in Astro</small></li>
-    <li class="sp-step"><span class="sp-dot">4</span><b>Launch</b><small>Checks, then live</small></li>
+    <li class="sp-step sp-done">
+      <button type="button" class="sp-trigger" data-step="0" data-detail="Align on goals, target audience, page map, and project scope.">
+        <span class="sp-dot" aria-hidden="true">✓</span>
+        <b>Discovery</b>
+        <small>Goals, audience, scope</small>
+      </button>
+    </li>
+    <li class="sp-step sp-done">
+      <button type="button" class="sp-trigger" data-step="1" data-detail="Set typography, colour contrast tokens, surface depth, and layout rules.">
+        <span class="sp-dot" aria-hidden="true">✓</span>
+        <b>Direction</b>
+        <small>Type, colour, layout</small>
+      </button>
+    </li>
+    <li class="sp-step sp-now">
+      <button type="button" class="sp-trigger" data-step="2" aria-current="step" data-detail="Assemble portable Astro components, responsive grids, and clean markup.">
+        <span class="sp-dot" aria-hidden="true">3</span>
+        <b>Build</b>
+        <small>Real pages in Astro</small>
+      </button>
+    </li>
+    <li class="sp-step">
+      <button type="button" class="sp-trigger" data-step="3" data-detail="Audit accessibility, contrast, mobile overflow, and publish to production.">
+        <span class="sp-dot" aria-hidden="true">4</span>
+        <b>Launch</b>
+        <small>Checks, then live</small>
+      </button>
+    </li>
   </ol>
+  <p class="sp-detail" aria-live="polite">Assemble portable Astro components, responsive grids, and clean markup.</p>
 </div>`,
     `.cauldron-stepper {
   background: var(--cauldron-c-bg);
@@ -513,16 +538,36 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   left: 12%;
   right: 12%;
   height: 3px;
-  background: linear-gradient(90deg, var(--cauldron-c-primary) 0 58%, var(--cauldron-c-line) 58% 100%);
+  background: linear-gradient(90deg, var(--cauldron-c-primary) 0 var(--sp-progress, 66%), var(--cauldron-c-line) var(--sp-progress, 66%) 100%);
   border-radius: 3px;
 }
 .cauldron-stepper .sp-step {
   position: relative;
   display: flex;
+  justify-content: center;
+}
+.cauldron-stepper .sp-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0 4px 6px;
+  border-radius: var(--cauldron-radius-control, 10px);
+  display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 6px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: transform var(--cauldron-motion-quick, 180ms) ease;
+}
+.cauldron-stepper .sp-trigger:hover {
+  transform: translateY(-2px);
+}
+.cauldron-stepper .sp-trigger:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary);
+  outline-offset: 4px;
 }
 .cauldron-stepper .sp-dot {
   width: 46px;
@@ -535,6 +580,11 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   color: var(--cauldron-c-muted);
   font-weight: 700;
   z-index: 1;
+  transition:
+    background-color var(--cauldron-motion-quick, 180ms) ease,
+    border-color var(--cauldron-motion-quick, 180ms) ease,
+    box-shadow var(--cauldron-motion-quick, 180ms) ease,
+    color var(--cauldron-motion-quick, 180ms) ease;
 }
 .cauldron-stepper .sp-done .sp-dot {
   background: var(--cauldron-c-primary);
@@ -547,15 +597,27 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   color: var(--cauldron-c-primary-deep, var(--cauldron-c-ink));
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--cauldron-c-primary) 18%, transparent);
 }
-.cauldron-stepper .sp-step b {
+.cauldron-stepper .sp-trigger b {
   font-family: var(--cauldron-font-display);
   color: var(--cauldron-c-ink);
   font-size: var(--cauldron-size-4);
   margin-top: var(--cauldron-space-2);
 }
-.cauldron-stepper .sp-step small {
+.cauldron-stepper .sp-trigger small {
   color: var(--cauldron-c-muted);
   font-size: var(--cauldron-size-2);
+}
+.cauldron-stepper .sp-detail {
+  margin: var(--cauldron-space-6) auto 0;
+  max-width: 560px;
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  border-radius: var(--cauldron-radius-card, 12px);
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  text-align: center;
+  line-height: 1.5;
 }
 @media (max-width: 768px) {
   .cauldron-stepper .sp-track {
@@ -565,7 +627,56 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   .cauldron-stepper .sp-track::before {
     display: none;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-stepper .sp-trigger,
+  .cauldron-stepper .sp-dot {
+    transition: none;
+  }
+  .cauldron-stepper .sp-trigger:hover {
+    transform: none;
+  }
 }`,
+    `
+// Switches active stage on click or Left/Right arrows and syncs the progress line.
+for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
+  if (wrap.dataset.ready) continue;
+  wrap.dataset.ready = '1';
+  const track = wrap.querySelector('.sp-track');
+  const steps = [...wrap.querySelectorAll('.sp-step')];
+  const triggers = [...wrap.querySelectorAll('.sp-trigger')];
+  const detail = wrap.querySelector('.sp-detail');
+  const select = (index) => {
+    const active = Math.max(0, Math.min(steps.length - 1, index));
+    const pct = Math.round((active / Math.max(1, steps.length - 1)) * 100);
+    if (track) track.style.setProperty('--sp-progress', pct + '%');
+    steps.forEach((step, i) => {
+      step.classList.toggle('sp-done', i < active);
+      step.classList.toggle('sp-now', i === active);
+      const btn = triggers[i];
+      const dot = step.querySelector('.sp-dot');
+      if (btn) {
+        if (i === active) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      }
+      if (dot) dot.textContent = i < active ? '✓' : String(i + 1);
+    });
+    const text = triggers[active]?.dataset.detail || '';
+    if (detail && text) detail.textContent = text;
+  };
+  triggers.forEach((btn, i) => {
+    btn.addEventListener('click', () => select(i));
+    btn.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const next = (i + (event.key === 'ArrowRight' ? 1 : -1) + triggers.length) % triggers.length;
+        select(next);
+        triggers[next]?.focus();
+      }
+    });
+  });
+}
+`,
   ),
 
   cataloguePiece(
@@ -666,9 +777,9 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     'aurora-field',
     'Aurora Field',
     'Backgrounds',
-    'A dark field with drifting aurora light and a headline over it.',
+    'A dark field with drifting, cursor-responsive aurora light and a crisp headline.',
     `<div class="af-stage">
-  <div class="af-aurora" aria-hidden="true"></div>
+  <div class="af-parallax" aria-hidden="true"><div class="af-aurora"></div></div>
   <div class="af-content">
     <h2>Light, moving softly.</h2>
     <p>Layered gradients drift behind the type.</p>
@@ -679,12 +790,20 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   padding: 0;
 }
 .cauldron-aurora-field .af-stage {
+  --ax: 0px;
+  --ay: 0px;
   position: relative;
   overflow: hidden;
   padding: var(--cauldron-space-10) var(--cauldron-space-6);
   min-height: 340px;
   display: grid;
   place-items: center;
+}
+.cauldron-aurora-field .af-parallax {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(var(--ax), var(--ay), 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .cauldron-aurora-field .af-aurora {
   position: absolute;
@@ -728,14 +847,37 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   .cauldron-aurora-field .af-aurora {
     animation: none;
   }
+  .cauldron-aurora-field .af-parallax {
+    transition: none;
+    transform: none;
+  }
 }`,
+    `
+// Subtle cursor parallax across the aurora field when reduced-motion is off.
+const afReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const stage of document.querySelectorAll('.cauldron-aurora-field .af-stage')) {
+  if (stage.dataset.ready || afReduced) continue;
+  stage.dataset.ready = '1';
+  stage.addEventListener('pointermove', (event) => {
+    const r = stage.getBoundingClientRect();
+    const nx = (event.clientX - r.left) / Math.max(1, r.width) - 0.5;
+    const ny = (event.clientY - r.top) / Math.max(1, r.height) - 0.5;
+    stage.style.setProperty('--ax', (nx * -26).toFixed(1) + 'px');
+    stage.style.setProperty('--ay', (ny * -18).toFixed(1) + 'px');
+  });
+  stage.addEventListener('pointerleave', () => {
+    stage.style.setProperty('--ax', '0px');
+    stage.style.setProperty('--ay', '0px');
+  });
+}
+`,
   ),
 
   cataloguePiece(
     'dot-matrix',
     'Dot Matrix',
     'Backgrounds',
-    'A fading dot grid with a warm glow and a centred statement.',
+    'A fading dot grid with a cursor-tracked glow and a centred statement.',
     `<div class="dm-stage">
   <div class="dm-dots" aria-hidden="true"></div>
   <div class="dm-glow" aria-hidden="true"></div>
@@ -749,6 +891,8 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   padding: 0;
 }
 .cauldron-dot-matrix .dm-stage {
+  --dx: 50%;
+  --dy: 42%;
   position: relative;
   overflow: hidden;
   padding: var(--cauldron-space-10) var(--cauldron-space-6);
@@ -761,18 +905,19 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   inset: 0;
   background-image: radial-gradient(color-mix(in srgb, var(--cauldron-c-ink) 34%, transparent) 1.4px, transparent 1.5px);
   background-size: 22px 22px;
-  -webkit-mask-image: radial-gradient(70% 70% at 50% 45%, #000 30%, transparent 78%);
-  mask-image: radial-gradient(70% 70% at 50% 45%, #000 30%, transparent 78%);
+  -webkit-mask-image: radial-gradient(70% 70% at var(--dx) var(--dy), #000 30%, transparent 78%);
+  mask-image: radial-gradient(70% 70% at var(--dx) var(--dy), #000 30%, transparent 78%);
 }
 .cauldron-dot-matrix .dm-glow {
   position: absolute;
-  left: 50%;
-  top: 42%;
-  width: 420px;
-  height: 280px;
+  left: var(--dx);
+  top: var(--dy);
+  width: 440px;
+  height: 300px;
   transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--cauldron-c-primary) 26%, transparent), transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--cauldron-c-primary) 28%, transparent), transparent);
   filter: blur(10px);
+  transition: left 220ms ease-out, top 220ms ease-out;
 }
 .cauldron-dot-matrix .dm-content {
   position: relative;
@@ -790,7 +935,31 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   color: var(--cauldron-c-ink);
   font-size: var(--cauldron-size-3);
   margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-dot-matrix .dm-glow {
+    transition: none;
+  }
 }`,
+    `
+// Moves the dot-field spotlight toward the pointer and recentres on leave.
+const dmReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage')) {
+  if (stage.dataset.ready || dmReduced) continue;
+  stage.dataset.ready = '1';
+  stage.addEventListener('pointermove', (event) => {
+    const r = stage.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    stage.style.setProperty('--dx', x.toFixed(1) + '%');
+    stage.style.setProperty('--dy', y.toFixed(1) + '%');
+  });
+  stage.addEventListener('pointerleave', () => {
+    stage.style.setProperty('--dx', '50%');
+    stage.style.setProperty('--dy', '42%');
+  });
+}
+`,
   ),
 
   cataloguePiece(
@@ -859,13 +1028,13 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
     'spotlight-card',
     'Spotlight Card',
     'Cards',
-    'A card lit by a soft spotlight, with grain and a gradient border.',
+    'A card lit by a live cursor spotlight and a gleaming gradient rim.',
     `<div class="sc-card">
   <div class="sc-light" aria-hidden="true"></div>
   <div class="sc-border" aria-hidden="true"></div>
   <span class="sc-tag">Featured</span>
   <h3>Everything in its place.</h3>
-  <p>A radial highlight, a fine grain, and a hairline gradient edge.</p>
+  <p>A radial highlight, a responsive rim glow, and smooth micro-elevation.</p>
   <a class="sc-link" href="/about/">Learn more<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></a>
 </div>`,
     `.cauldron-spotlight-card {
@@ -875,6 +1044,8 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   place-items: center;
 }
 .cauldron-spotlight-card .sc-card {
+  --mx: 22%;
+  --my: 0%;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -883,19 +1054,24 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   border-radius: var(--cauldron-radius-card, 20px);
   background: var(--cauldron-c-surface);
   box-shadow: 0 18px 50px color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.cauldron-spotlight-card .sc-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 26px 64px color-mix(in srgb, var(--cauldron-c-ink) 24%, transparent);
 }
 .cauldron-spotlight-card .sc-light {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(380px 260px at 22% 0%, color-mix(in srgb, var(--cauldron-c-primary) 22%, transparent), transparent 62%);
+  background: radial-gradient(420px 300px at var(--mx) var(--my), color-mix(in srgb, var(--cauldron-c-primary) 28%, transparent), transparent 64%);
 }
 .cauldron-spotlight-card .sc-border {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   padding: 1.5px;
-  background: linear-gradient(140deg, color-mix(in srgb, var(--cauldron-c-primary) 65%, transparent), transparent 45%, color-mix(in srgb, var(--cauldron-c-accent, var(--cauldron-c-primary)) 55%, transparent));
+  background: radial-gradient(280px 280px at var(--mx) var(--my), var(--cauldron-c-accent, var(--cauldron-c-primary)), color-mix(in srgb, var(--cauldron-c-primary) 45%, transparent) 48%, transparent 80%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -936,14 +1112,47 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   width: 1em;
   height: 1em;
   display: block;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-spotlight-card .sc-link:hover svg {
+  transform: translateX(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-spotlight-card .sc-card,
+  .cauldron-spotlight-card .sc-link svg {
+    transition: none;
+  }
+  .cauldron-spotlight-card .sc-card:hover,
+  .cauldron-spotlight-card .sc-link:hover svg {
+    transform: none;
+  }
 }`,
+    `
+// Tracks the pointer inside each card so the radial spotlight and rim glow follow smoothly.
+const scReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const card of document.querySelectorAll('.cauldron-spotlight-card .sc-card')) {
+  if (card.dataset.ready || scReduced) continue;
+  card.dataset.ready = '1';
+  card.addEventListener('pointermove', (event) => {
+    const r = card.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    card.style.setProperty('--mx', x.toFixed(1) + '%');
+    card.style.setProperty('--my', y.toFixed(1) + '%');
+  });
+  card.addEventListener('pointerleave', () => {
+    card.style.setProperty('--mx', '22%');
+    card.style.setProperty('--my', '0%');
+  });
+}
+`,
   ),
 
   cataloguePiece(
     'bento-grid',
     'Bento Grid',
     'Cards',
-    'A bento of mixed-size cells — a stat, a quote, a glow, a list.',
+    'An interactive bento of mixed-size cells — hover glows, animated metric bars, and clean hierarchy.',
     `<div class="bg-grid">
   <div class="bg-cell bg-stat"><span class="bg-num">98%</span><span class="bg-lab">On-time delivery</span></div>
   <div class="bg-cell bg-quote"><p>“The calmest launch we've ever had.”</p><span>— Ada, Northcote</span></div>
@@ -976,11 +1185,31 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   grid-area: list;
 }
 .cauldron-bento-grid .bg-cell {
+  --bx: 50%;
+  --by: 50%;
+  position: relative;
   border-radius: var(--cauldron-radius-card, 18px);
   padding: var(--cauldron-space-5);
   border: 1px solid var(--cauldron-c-line);
   background: var(--cauldron-c-surface);
   overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
+}
+.cauldron-bento-grid .bg-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(240px 180px at var(--bx) var(--by), color-mix(in srgb, var(--cauldron-c-primary) 16%, transparent), transparent 70%);
+  transition: opacity 200ms ease;
+}
+.cauldron-bento-grid .bg-cell:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+}
+.cauldron-bento-grid .bg-cell:hover::after {
+  opacity: 1;
 }
 .cauldron-bento-grid .bg-stat {
   display: flex;
@@ -1028,22 +1257,37 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   flex: 1;
   border-radius: 4px 4px 0 0;
   background: color-mix(in srgb, var(--on-primary) 32%, transparent);
+  transform-origin: bottom;
+  animation: bg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .cauldron-bento-grid .bg-bars i:nth-child(1) {
   height: 30%;
+  animation-delay: 0ms;
 }
 .cauldron-bento-grid .bg-bars i:nth-child(2) {
   height: 48%;
+  animation-delay: 80ms;
 }
 .cauldron-bento-grid .bg-bars i:nth-child(3) {
   height: 40%;
+  animation-delay: 160ms;
 }
 .cauldron-bento-grid .bg-bars i:nth-child(4) {
   height: 70%;
+  animation-delay: 240ms;
 }
 .cauldron-bento-grid .bg-bars i:nth-child(5) {
   height: 100%;
   background: var(--on-primary);
+  animation-delay: 320ms;
+}
+@keyframes bg-rise {
+  from {
+    transform: scaleY(0.15);
+  }
+  to {
+    transform: scaleY(1);
+  }
 }
 .cauldron-bento-grid .bg-up {
   display: inline-block;
@@ -1062,6 +1306,9 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   align-items: stretch;
   background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
   border: none;
+}
+.cauldron-bento-grid .bg-glow::after {
+  background: radial-gradient(240px 180px at var(--bx) var(--by), color-mix(in srgb, var(--on-primary) 20%, transparent), transparent 70%);
 }
 .cauldron-bento-grid .bg-glow h3 {
   font-family: var(--cauldron-font-display);
@@ -1086,14 +1333,41 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   .cauldron-bento-grid .bg-cell {
     grid-area: auto;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-bento-grid .bg-bars i {
+    animation: none;
+  }
+  .cauldron-bento-grid .bg-cell,
+  .cauldron-bento-grid .bg-cell::after {
+    transition: none;
+  }
+  .cauldron-bento-grid .bg-cell:hover {
+    transform: none;
+  }
 }`,
+    `
+// Paints a subtle cursor spotlight inside each hovered bento cell.
+const bgReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const cell of document.querySelectorAll('.cauldron-bento-grid .bg-cell')) {
+  if (cell.dataset.ready || bgReduced) continue;
+  cell.dataset.ready = '1';
+  cell.addEventListener('pointermove', (event) => {
+    const r = cell.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    cell.style.setProperty('--bx', x.toFixed(1) + '%');
+    cell.style.setProperty('--by', y.toFixed(1) + '%');
+  });
+}
+`,
   ),
 
   cataloguePiece(
     'holo-card',
     'Holo Card',
     'Cards',
-    'An iridescent holographic card with a moving sheen.',
+    'An iridescent 3D holographic card with pointer tilt and an interactive foil glint.',
     `<div class="hc-wrap">
   <div class="hc-card">
     <div class="hc-shine" aria-hidden="true"></div>
@@ -1108,15 +1382,26 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
   display: grid;
   place-items: center;
 }
+.cauldron-holo-card .hc-wrap {
+  perspective: 900px;
+  width: min(420px, 100%);
+}
 .cauldron-holo-card .hc-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --hx: 50%;
+  --hy: 50%;
   position: relative;
   overflow: hidden;
-  width: min(420px, 100%);
+  width: 100%;
   padding: var(--cauldron-space-7);
   border-radius: var(--cauldron-radius-card, 22px);
   color: #fff;
   background: conic-gradient(from 210deg at 30% 30%, #ff6ad5, #c774e8, #ad8cff, #8795e8, #94d0ff, #8af5c8, #ffe58a, #ff9a8a, #ff6ad5);
   box-shadow: 0 0 0 1.5px rgba(255,255,255,0.55) inset, 0 26px 70px rgba(120, 80, 255, 0.45);
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
 }
 .cauldron-holo-card .hc-card::before {
   content: '';
@@ -1127,10 +1412,13 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
 .cauldron-holo-card .hc-shine {
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,0.24) 46%, rgba(255,255,255,0.06) 54%, transparent 68%);
-  background-size: 260% 100%;
+  background:
+    radial-gradient(280px 220px at var(--hx) var(--hy), rgba(255,255,255,0.34), transparent 62%),
+    linear-gradient(115deg, transparent 32%, rgba(255,255,255,0.24) 46%, rgba(255,255,255,0.06) 54%, transparent 68%);
+  background-size: 100% 100%, 260% 100%;
   mix-blend-mode: overlay;
   animation: hc-sheen 5s ease-in-out infinite;
+  pointer-events: none;
 }
 .cauldron-holo-card .hc-chip {
   position: relative;
@@ -1158,17 +1446,46 @@ for (const panel of document.querySelectorAll('[data-cp]')) {
 }
 @keyframes hc-sheen {
   0%, 100% {
-    background-position: 0% 50%;
+    background-position: 50% 50%, 0% 50%;
   }
   50% {
-    background-position: 100% 50%;
+    background-position: 50% 50%, 100% 50%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .cauldron-holo-card .hc-shine {
     animation: none;
   }
+  .cauldron-holo-card .hc-card {
+    transition: none;
+    transform: none;
+  }
 }`,
+    `
+// Applies smooth 3D pointer tilt and foil glint tracking across each holo card.
+const hcReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const card of document.querySelectorAll('.cauldron-holo-card .hc-card')) {
+  if (card.dataset.ready || hcReduced) continue;
+  card.dataset.ready = '1';
+  card.addEventListener('pointermove', (event) => {
+    const r = card.getBoundingClientRect();
+    const px = (event.clientX - r.left) / Math.max(1, r.width);
+    const py = (event.clientY - r.top) / Math.max(1, r.height);
+    const ry = (px - 0.5) * 18;
+    const rx = (0.5 - py) * 14;
+    card.style.setProperty('--rx', Math.max(-11, Math.min(11, rx)).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', Math.max(-11, Math.min(11, ry)).toFixed(2) + 'deg');
+    card.style.setProperty('--hx', (px * 100).toFixed(1) + '%');
+    card.style.setProperty('--hy', (py * 100).toFixed(1) + '%');
+  });
+  card.addEventListener('pointerleave', () => {
+    card.style.setProperty('--rx', '0deg');
+    card.style.setProperty('--ry', '0deg');
+    card.style.setProperty('--hx', '50%');
+    card.style.setProperty('--hy', '50%');
+  });
+}
+`,
   ),
 
   // ── Galleries ─────────────────────────────────────────────────────────────
@@ -1593,7 +1910,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'dock-nav',
     'Dock Navigation',
     'Navigation',
-    'A floating dock of five labelled destinations over the page it sits on.',
+    'A floating dock with proximity wave magnification over the page it sits on.',
     `<div class="dk-scene">
   <article class="dk-page">
     <p class="dk-meta">Journal — 07</p>
@@ -1679,6 +1996,8 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   box-shadow: 0 10px 24px color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
 }
 .cauldron-dock-nav .dk-item {
+  --dk-scale: 1;
+  --dk-lift: 0px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1690,8 +2009,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   font-size: var(--cauldron-size-1);
   font-weight: 500;
   line-height: 1.15;
+  transform-origin: bottom center;
+  transform: translateY(var(--dk-lift));
   transition:
-    transform var(--cauldron-motion-quick, 180ms) ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
     color var(--cauldron-motion-quick, 180ms) ease,
     background-color var(--cauldron-motion-quick, 180ms) ease;
 }
@@ -1699,17 +2020,14 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   display: block;
   width: 24px;
   height: 24px;
-  transition: transform var(--cauldron-motion-quick, 180ms) ease;
+  transform: scale(var(--dk-scale));
+  transform-origin: bottom center;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .cauldron-dock-nav .dk-item:hover,
 .cauldron-dock-nav .dk-item:focus-visible {
   color: var(--cauldron-c-ink);
   background: color-mix(in srgb, var(--cauldron-c-ink) 6%, transparent);
-  transform: translateY(-3px);
-}
-.cauldron-dock-nav .dk-item:hover .dk-icon,
-.cauldron-dock-nav .dk-item:focus-visible .dk-icon {
-  transform: scale(1.06);
 }
 /* One signal for the current page: the icon takes the accent, the label takes ink. */
 .cauldron-dock-nav .dk-item[aria-current="page"] {
@@ -1732,23 +2050,45 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   .cauldron-dock-nav .dk-item,
   .cauldron-dock-nav .dk-icon {
     transition: none;
-  }
-  .cauldron-dock-nav .dk-item:hover,
-  .cauldron-dock-nav .dk-item:focus-visible,
-  .cauldron-dock-nav .dk-item:hover .dk-icon,
-  .cauldron-dock-nav .dk-item:focus-visible .dk-icon {
     transform: none;
   }
 }`,
+    `
+// Applies smooth macOS-style proximity wave magnification across dock items.
+const dkReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const dock of document.querySelectorAll('.cauldron-dock-nav .dk-dock')) {
+  if (dock.dataset.ready || dkReduced) continue;
+  dock.dataset.ready = '1';
+  const items = [...dock.querySelectorAll('.dk-item')];
+  const reset = () => {
+    for (const item of items) {
+      item.style.setProperty('--dk-scale', '1');
+      item.style.setProperty('--dk-lift', '0px');
+    }
+  };
+  dock.addEventListener('pointermove', (event) => {
+    for (const item of items) {
+      const r = item.getBoundingClientRect();
+      const dist = Math.abs(event.clientX - (r.left + r.width / 2));
+      const t = Math.max(0, 1 - dist / 140);
+      const ease = t * t * (3 - 2 * t);
+      item.style.setProperty('--dk-scale', (1 + ease * 0.34).toFixed(3));
+      item.style.setProperty('--dk-lift', (-ease * 7).toFixed(2) + 'px');
+    }
+  });
+  dock.addEventListener('pointerleave', reset);
+}
+`,
   ),
 
   cataloguePiece(
     'pill-nav',
     'Pill Navigation',
     'Navigation',
-    'A floating glass pill with an active indicator.',
+    'A floating glass pill with a gliding hover indicator and crisp active badge.',
     `<div class="pn-wrap">
   <nav class="pn-pill" aria-label="Primary">
+    <span class="pn-indicator" aria-hidden="true"></span>
     <a class="pn-brand" href="/">Atelier</a>
     <a href="/work/" aria-current="page">Work</a>
     <a href="/studio/">Studio</a>
@@ -1779,6 +2119,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   text-align: center;
 }
 .cauldron-pill-nav .pn-pill {
+  position: relative;
   display: inline-flex;
   gap: 4px;
   padding: 6px;
@@ -1787,13 +2128,34 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   border: 1px solid var(--cauldron-c-line);
   box-shadow: 0 14px 40px color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
 }
+.cauldron-pill-nav .pn-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 0;
+  opacity: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 14%, transparent);
+  pointer-events: none;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
 .cauldron-pill-nav .pn-pill a {
+  position: relative;
+  z-index: 1;
   padding: 9px 18px;
   border-radius: 999px;
   color: var(--cauldron-c-muted);
   text-decoration: none;
   font-size: var(--cauldron-size-2);
   font-weight: 600;
+  transition: color 160ms ease;
+}
+.cauldron-pill-nav .pn-pill a:hover {
+  color: var(--cauldron-c-ink);
 }
 .cauldron-pill-nav .pn-pill a[aria-current="page"] {
   background: var(--cauldron-c-primary);
@@ -1833,7 +2195,39 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   .cauldron-pill-nav .pn-pill a:not(.pn-brand):not([aria-current="page"]):not(.pn-cta) {
     display: none;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-pill-nav .pn-indicator,
+  .cauldron-pill-nav .pn-pill a {
+    transition: none;
+  }
 }`,
+    `
+// Slides a soft highlight pill under whichever link is hovered or focused.
+for (const pill of document.querySelectorAll('.cauldron-pill-nav .pn-pill')) {
+  if (pill.dataset.ready) continue;
+  pill.dataset.ready = '1';
+  const indicator = pill.querySelector('.pn-indicator');
+  const links = [...pill.querySelectorAll('a')];
+  const current = pill.querySelector('a[aria-current="page"]') || links[0];
+  if (!indicator) continue;
+  const moveTo = (el, visible = true) => {
+    if (!el || el.offsetWidth === 0) return;
+    indicator.style.width = el.offsetWidth + 'px';
+    indicator.style.transform = 'translateX(' + el.offsetLeft + 'px)';
+    indicator.style.opacity = visible ? '1' : '0';
+  };
+  const snapBack = () => moveTo(current, false);
+  links.forEach((link) => {
+    link.addEventListener('pointerenter', () => moveTo(link, link !== current && !link.classList.contains('pn-cta')));
+    link.addEventListener('focus', () => moveTo(link, link !== current && !link.classList.contains('pn-cta')));
+  });
+  pill.addEventListener('pointerleave', snapBack);
+  pill.addEventListener('focusout', (event) => {
+    if (!pill.contains(event.relatedTarget)) snapBack();
+  });
+}
+`,
   ),
 
   // ── Buttons ───────────────────────────────────────────────────────────────
@@ -1841,10 +2235,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'specular-button',
     'Specular Button',
     'Buttons',
-    'A button with a gradient edge and a specular shine sweep.',
+    'A magnetic button with a gradient edge and a specular shine sweep.',
     `<div class="sb-wrap">
   <h2 class="sb-head">Ready when you are.</h2>
-  <p class="sb-lede">Two actions, one with a moving specular sheen.</p>
+  <p class="sb-lede">Two actions, one with a magnetic pull and specular sheen.</p>
   <div class="sb-row">
     <a class="c-btn c-btn-primary c-btn-lg sb-btn" href="/contact/"><span>Start a project</span></a>
     <a class="sb-ghost" href="/work/">See the work<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></a>
@@ -1892,12 +2286,23 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   width: 1em;
   height: 1em;
   display: block;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-specular-button .sb-ghost:hover svg {
+  transform: translateX(4px);
 }
 .cauldron-specular-button .sb-btn {
+  --tx: 0px;
+  --ty: 0px;
   position: relative;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--on-primary) 35%, transparent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--cauldron-c-primary) 30%, transparent), 0 14px 40px color-mix(in srgb, var(--cauldron-c-primary) 45%, transparent);
+  transform: translate3d(var(--tx), var(--ty), 0);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease;
+}
+.cauldron-specular-button .sb-btn:active {
+  transform: translate3d(var(--tx), var(--ty), 0) scale(0.98);
 }
 .cauldron-specular-button .sb-btn span {
   position: relative;
@@ -1927,28 +2332,65 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   .cauldron-specular-button .sb-btn::after {
     animation: none;
   }
+  .cauldron-specular-button .sb-btn,
+  .cauldron-specular-button .sb-ghost svg {
+    transition: none;
+    transform: none;
+  }
 }`,
+    `
+// Adds subtle magnetic micro-pull on pointer movement across the primary button.
+const sbReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const btn of document.querySelectorAll('.cauldron-specular-button .sb-btn')) {
+  if (btn.dataset.ready || sbReduced) continue;
+  btn.dataset.ready = '1';
+  btn.addEventListener('pointermove', (event) => {
+    const r = btn.getBoundingClientRect();
+    const dx = ((event.clientX - (r.left + r.width / 2)) / Math.max(1, r.width)) * 12;
+    const dy = ((event.clientY - (r.top + r.height / 2)) / Math.max(1, r.height)) * 8;
+    btn.style.setProperty('--tx', Math.max(-6, Math.min(6, dx)).toFixed(1) + 'px');
+    btn.style.setProperty('--ty', Math.max(-5, Math.min(5, dy)).toFixed(1) + 'px');
+  });
+  btn.addEventListener('pointerleave', () => {
+    btn.style.setProperty('--tx', '0px');
+    btn.style.setProperty('--ty', '0px');
+  });
+}
+`,
   ),
 
   cataloguePiece(
     'glow-cta',
     'Glow Call to Action',
     'Buttons',
-    'A pulsing glow around a single decisive button.',
-    `<div class="gc-wrap">
+    'A pulsing glow around a single decisive button with a pointer-reactive backdrop halo.',
+    `<div class="gc-aura" aria-hidden="true"></div>
+<div class="gc-wrap">
   <span class="c-kicker gc-kicker">Limited spots this season</span>
   <h2 class="gc-head">Let's make something good.</h2>
   <a class="c-btn c-btn-primary c-btn-lg gc-btn" href="/contact/">Book a chat</a>
   <p class="gc-note">Free 20-minute call. No obligation.</p>
 </div>`,
     `.cauldron-glow-cta {
+  --gx: 50%;
+  --gy: 48%;
+  position: relative;
+  overflow: hidden;
   background: var(--cauldron-c-ink);
   padding: var(--cauldron-space-10) var(--cauldron-space-6);
   display: grid;
   place-items: center;
   text-align: center;
 }
+.cauldron-glow-cta .gc-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(400px 280px at var(--gx) var(--gy), color-mix(in srgb, var(--cauldron-c-primary) 34%, transparent), transparent 68%);
+}
 .cauldron-glow-cta .gc-wrap {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1975,6 +2417,13 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   outline: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--cauldron-c-primary) 55%, transparent);
   animation: gc-pulse 2.6s ease-out infinite;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-glow-cta .gc-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+}
+.cauldron-glow-cta .gc-btn:active {
+  transform: scale(0.98);
 }
 @keyframes gc-pulse {
   0% {
@@ -1990,8 +2439,28 @@ for (const root of document.querySelectorAll('[data-cf]')) {
 @media (prefers-reduced-motion: reduce) {
   .cauldron-glow-cta .gc-btn {
     animation: none;
+    transition: none;
+  }
+  .cauldron-glow-cta .gc-btn:hover,
+  .cauldron-glow-cta .gc-btn:active {
+    transform: none;
   }
 }`,
+    `
+// Moves the atmospheric backdrop halo toward the pointer inside the CTA band.
+const gcReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
+  if (root.dataset.ready || gcReduced) continue;
+  root.dataset.ready = '1';
+  root.addEventListener('pointermove', (event) => {
+    const r = root.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    root.style.setProperty('--gx', x.toFixed(1) + '%');
+    root.style.setProperty('--gy', y.toFixed(1) + '%');
+  });
+}
+`,
   ),
 
   cataloguePiece(
@@ -2070,11 +2539,11 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'stat-band',
     'Stat Band',
     'Sections',
-    'Oversized figures in a glowing band with hairline dividers and trend chips.',
-    `<div class="st-band">
-  <div class="st-item"><span class="st-chip">▲ 2 this year</span><span class="st-num">12</span><span class="st-lab">Years practising</span></div>
-  <div class="st-item"><span class="st-chip">▲ 18%</span><span class="st-num">140<em>+</em></span><span class="st-lab">Sites shipped</span></div>
-  <div class="st-item"><span class="st-chip">★ Awwwards</span><span class="st-num">9</span><span class="st-lab">Design awards</span></div>
+    'Oversized figures with viewport count-up, glowing gradient backdrop, and trend chips.',
+    `<div class="st-band" data-st>
+  <div class="st-item"><span class="st-chip">▲ 2 this year</span><span class="st-num"><span class="st-val" data-count="12">12</span></span><span class="st-lab">Years practising</span></div>
+  <div class="st-item"><span class="st-chip">▲ 18%</span><span class="st-num"><span class="st-val" data-count="140">140</span><em>+</em></span><span class="st-lab">Sites shipped</span></div>
+  <div class="st-item"><span class="st-chip">★ Awwwards</span><span class="st-num"><span class="st-val" data-count="9">9</span></span><span class="st-lab">Design awards</span></div>
 </div>`,
     `.cauldron-stat-band {
   background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--cauldron-c-primary) 30%, var(--cauldron-c-ink)) 0%, var(--cauldron-c-ink) 70%);
@@ -2097,6 +2566,10 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   flex-direction: column;
   align-items: center;
   gap: var(--cauldron-space-2);
+  transition: background-color 180ms ease;
+}
+.cauldron-stat-band .st-item:hover {
+  background: color-mix(in srgb, var(--cauldron-c-surface) 5%, transparent);
 }
 .cauldron-stat-band .st-item + .st-item {
   border-left: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 16%, transparent);
@@ -2114,6 +2587,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   font-size: clamp(3rem, 7vw, 5rem);
   font-weight: 700;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
   color: var(--cauldron-c-surface);
 }
 .cauldron-stat-band .st-num em {
@@ -2134,7 +2608,49 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     border-left: none;
     border-top: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 16%, transparent);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-stat-band .st-item {
+    transition: none;
+  }
 }`,
+    `
+// Counts figures smoothly from 0 to their target once the band enters view.
+const stReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const band of document.querySelectorAll('.cauldron-stat-band [data-st]')) {
+  if (band.dataset.ready || stReduced) continue;
+  band.dataset.ready = '1';
+  const vals = [...band.querySelectorAll('.st-val[data-count]')];
+  let started = false;
+  const run = () => {
+    if (started) return;
+    started = true;
+    const t0 = performance.now();
+    const dur = 750;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      for (const el of vals) {
+        const target = Number(el.dataset.count) || 0;
+        el.textContent = String(Math.round(target * ease));
+      }
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        run();
+        io.disconnect();
+      }
+    }, { threshold: 0.25 });
+    io.observe(band);
+  } else {
+    run();
+  }
+}
+`,
   ),
 
   cataloguePiece(
@@ -2258,8 +2774,12 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     'pricing-ticket',
     'Pricing Ticket',
     'Sections',
-    'A perforated ticket-stub price card, not a generic box.',
-    `<div class="pt-wrap">
+    'A perforated ticket-stub price card with live Project / Retainer billing toggle.',
+    `<div class="pt-wrap" data-pt>
+  <div class="pt-toggle" role="group" aria-label="Billing cadence">
+    <button type="button" class="pt-mode" data-mode="project" aria-pressed="true">Project</button>
+    <button type="button" class="pt-mode" data-mode="retainer" aria-pressed="false">Retainer</button>
+  </div>
   <div class="pt-ticket">
     <div class="pt-main">
       <span class="pt-tier">Studio</span>
@@ -2267,7 +2787,7 @@ for (const root of document.querySelectorAll('[data-cf]')) {
       <span class="pt-per">per project</span>
     </div>
     <div class="pt-stub">
-      <ul><li>Full design system</li><li>Up to 8 pages</li><li>Handover &amp; support</li></ul>
+      <ul class="pt-list"><li>Full design system</li><li>Up to 8 pages</li><li>Handover &amp; support</li></ul>
       <a class="c-btn c-btn-primary pt-cta" href="/contact/">Choose Studio</a>
     </div>
   </div>
@@ -2278,16 +2798,52 @@ for (const root of document.querySelectorAll('[data-cf]')) {
   display: grid;
   place-items: center;
 }
+.cauldron-pricing-ticket .pt-wrap {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cauldron-space-5);
+}
+.cauldron-pricing-ticket .pt-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+}
+.cauldron-pricing-ticket .pt-mode {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--cauldron-c-ink);
+  font: inherit;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.cauldron-pricing-ticket .pt-mode[aria-pressed="true"] {
+  background: var(--cauldron-c-primary-solid, var(--cauldron-c-primary));
+  color: var(--on-primary);
+}
 .cauldron-pricing-ticket .pt-ticket {
   position: relative;
   display: grid;
   grid-template-columns: 200px 1fr;
-  width: min(560px, 100%);
+  width: 100%;
   border-radius: var(--cauldron-radius-card, 18px);
   overflow: hidden;
   background: var(--cauldron-c-surface);
   border: 1px solid var(--cauldron-c-line);
   box-shadow: 0 18px 50px color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-pricing-ticket .pt-ticket:hover {
+  transform: translateY(-2px);
 }
 .cauldron-pricing-ticket .pt-main {
   background: var(--cauldron-c-primary-solid, var(--cauldron-c-primary));
@@ -2339,7 +2895,59 @@ for (const root of document.querySelectorAll('[data-cf]')) {
     border-left: none;
     border-top: 2px dashed var(--cauldron-c-line);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-pricing-ticket .pt-mode,
+  .cauldron-pricing-ticket .pt-ticket {
+    transition: none;
+  }
+  .cauldron-pricing-ticket .pt-ticket:hover {
+    transform: none;
+  }
 }`,
+    `
+// Switches pricing details between one-off Project and ongoing Retainer tiers.
+for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]')) {
+  if (wrap.dataset.ready) continue;
+  wrap.dataset.ready = '1';
+  const MODES = {
+    project: {
+      tier: 'Studio',
+      price: '$3,400',
+      per: 'per project',
+      items: ['Full design system', 'Up to 8 pages', 'Handover & support'],
+      cta: 'Choose Studio',
+    },
+    retainer: {
+      tier: 'Partner',
+      price: '$1,850',
+      per: 'per month',
+      items: ['Weekly design sprints', 'Component updates', 'Priority Astro care'],
+      cta: 'Start Retainer',
+    },
+  };
+  const buttons = [...wrap.querySelectorAll('.pt-mode')];
+  const tierEl = wrap.querySelector('.pt-tier');
+  const priceEl = wrap.querySelector('.pt-price');
+  const perEl = wrap.querySelector('.pt-per');
+  const itemsEl = [...wrap.querySelectorAll('.pt-list li')];
+  const ctaEl = wrap.querySelector('.pt-cta');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = MODES[btn.dataset.mode];
+      if (!mode) return;
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      if (tierEl) tierEl.textContent = mode.tier;
+      if (priceEl) priceEl.textContent = mode.price;
+      if (perEl) perEl.textContent = mode.per;
+      itemsEl.forEach((li, i) => {
+        if (mode.items[i]) li.textContent = mode.items[i];
+      });
+      if (ctaEl) ctaEl.textContent = mode.cta;
+    });
+  });
+}
+`,
   ),
 
   cataloguePiece(
