@@ -283,7 +283,7 @@ export function createProject(options: {
     );
     fs.writeFileSync(
       path.join(root, 'astro.config.mjs'),
-      `import { defineConfig } from 'astro/config';\n\n// https://astro.build/config\nexport default defineConfig({});\n`,
+      `import { defineConfig } from 'astro/config';\n\n// https://astro.build/config\nexport default defineConfig({\n  build: {\n    inlineStylesheets: 'always',\n  },\n});\n`,
     );
     fs.writeFileSync(
       path.join(root, 'tsconfig.json'),
