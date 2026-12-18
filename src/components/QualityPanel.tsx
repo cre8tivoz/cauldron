@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { AGENT_TOOL_LABELS, type AgentTool } from '../agent-stream';
-import { CheckCircleIcon, WarningTriangleIcon } from './Icons';
-import { ChevronDown } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
 import {
   Select,
   SelectContent,
@@ -97,7 +97,7 @@ export function QualityPanel({
   const renderFailingRow = (finding: QualityFinding) => (
     <div className="notice bad quality-failure-card" key={finding.id}>
       <div className="failure-card-left">
-        <WarningTriangleIcon size={18} />
+        <AlertTriangle size={18} color="var(--danger)" />
         <div className="failure-title-group">
           <strong className="failure-label">{finding.label}</strong>
           <span className="failure-loc">
@@ -255,7 +255,7 @@ export function QualityPanel({
                 <ul className="hint passing-checks-list">
                   {passes.map((finding) => (
                     <li key={finding.id} className="passing-check-row">
-                      <CheckCircleIcon size={16} color="#38a169" />
+                      <CheckCircle2 size={16} color="#38a169" />
                       <span className="passing-check-text">
                         <strong>{finding.label}</strong>
                         {finding.page ? ` · ${finding.page}` : ''}
@@ -300,14 +300,14 @@ export function QualityPanel({
                 In plain English — “tighter spacing”, “make the header bolder”.
               </p>
 
-              <div className="field" style={{ margin: '12px 0' }}>
-                <textarea
+              <div className="my-3">
+                <Textarea
                   id="quality-feedback"
                   rows={3}
                   value={feedback}
                   onChange={(event) => setFeedback(event.target.value)}
                   placeholder="Fix the navigation overflow at 375px and add useful alt text to the café photograph. Keep the Long Lunch design direction."
-                  className="quality-feedback-textarea"
+                  className="resize-y"
                 />
               </div>
 

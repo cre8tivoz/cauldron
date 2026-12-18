@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CauldronAiProvider, CauldronAiStatus } from '../cauldron-types';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 import {
   Select,
   SelectContent,
@@ -162,7 +163,7 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
 
       <label className="ai-key-field">
         <span>Model</span>
-        <input
+        <Input
           aria-label="Model id"
           value={model}
           spellCheck={false}
@@ -183,7 +184,7 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
       {takesKey ? (
         <label className="ai-key-field">
           <span>Key</span>
-          <input
+          <Input
             aria-label={`${info.label} key`}
             type="password"
             autoComplete="off"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
 
 type Props = {
   site: CauldronSite | null;
@@ -559,13 +560,13 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
                 >
                   Commit message
                 </label>
-                <textarea
+                <Textarea
                   id="commit-message"
                   rows={3}
                   value={message}
                   onChange={(event) => setMessage(event.target.value)}
                   placeholder="Warm up the homepage and tighten the navigation"
-                  className="commit-message-input"
+                  className="resize-y"
                 />
 
                 <div className="commit-actions-row">

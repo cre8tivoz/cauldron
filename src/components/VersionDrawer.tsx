@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { History, Undo2 } from 'lucide-react';
 import { Button } from './ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import {
   Dialog,
   DialogContent,
@@ -50,16 +51,16 @@ export function VersionDrawer({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Version history"
-          title="Version history"
-        >
-          <History size={15} />
-        </Button>
-      </DialogTrigger>
+      <Tooltip>
+        <DialogTrigger asChild>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Version history">
+              <History size={15} />
+            </Button>
+          </TooltipTrigger>
+        </DialogTrigger>
+        <TooltipContent>Version history</TooltipContent>
+      </Tooltip>
       <DialogContent className="gap-3" side="right">
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>

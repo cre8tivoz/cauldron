@@ -1,5 +1,5 @@
 import * as CollapsiblePrimitive from '@radix-ui/react-collapsible';
-import { ChevronDownIcon } from '../Icons';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 /**
@@ -41,7 +41,7 @@ export function PanelSection({
         }}
       >
         {title}
-        <ChevronDownIcon
+        <ChevronDown
           size={12}
           className="transition-transform group-data-[state=open]:rotate-180"
         />

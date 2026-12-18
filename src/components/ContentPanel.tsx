@@ -7,6 +7,8 @@ import {
 } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
 import { Toggle } from './ui/toggle';
 import {
   Select,
@@ -434,14 +436,14 @@ export function ContentPanel({
 
               {asText !== null ? (
                 <div className="plain-text-editor-wrap">
-                  <textarea
+                  <Textarea
                     rows={18}
                     value={asText}
                     onChange={(event) => {
                       setAsText(event.target.value);
                       keepDraft('text', event.target.value);
                     }}
-                    className="plain-text-textarea"
+                    className="font-mono text-[13px] leading-relaxed"
                     aria-label="Entry text"
                   />
                   <div className="notice-actions mt-3">
@@ -504,7 +506,7 @@ export function ContentPanel({
                               structure.
                             </span>
                           ) : (
-                            <input
+                            <Input
                               id={`content-${field.name}`}
                               type={
                                 field.type === 'number'
@@ -514,7 +516,7 @@ export function ContentPanel({
                                     : 'text'
                               }
                               value={values[field.name] ?? ''}
-                              className="content-field-input"
+                              className="h-9 rounded-lg bg-panel px-3 text-[13px]"
                               onChange={(event) => {
                                 setValues((current) => ({
                                   ...current,

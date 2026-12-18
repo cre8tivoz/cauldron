@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { normalizeSiteRoute } from '../status-bar';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
 
 const TITLE_RECOMMENDED_MAX = 60;
 const DESCRIPTION_RECOMMENDED_MAX = 160;
@@ -440,11 +442,10 @@ export function SeoPanel({
                         {titleLength > TITLE_RECOMMENDED_MAX ? ' · Long' : ''}
                       </span>
                     </div>
-                    <input
+                    <Input
                       id={titleId}
                       name="title"
                       type="text"
-                      className="seo-input"
                       value={values.title}
                       disabled={Boolean(detail.fields.title.locked)}
                       placeholder={
@@ -485,11 +486,11 @@ export function SeoPanel({
                           : ''}
                       </span>
                     </div>
-                    <textarea
+                    <Textarea
                       id={descId}
                       name="description"
                       rows={3}
-                      className="seo-textarea"
+                      className="min-h-[76px] leading-[1.45] resize-y"
                       value={values.description}
                       disabled={Boolean(detail.fields.description.locked)}
                       placeholder={
@@ -520,12 +521,12 @@ export function SeoPanel({
                     <label htmlFor={imageId} className="seo-label">
                       Share image path or URL
                     </label>
-                    <input
+                    <Input
                       id={imageId}
                       name="image"
                       type="text"
                       list={publicImages.length > 0 ? imageListId : undefined}
-                      className="seo-input mono"
+                      className="mono"
                       autoCorrect="off"
                       autoCapitalize="none"
                       spellCheck={false}
@@ -562,11 +563,10 @@ export function SeoPanel({
                     <label htmlFor={imageAltId} className="seo-label">
                       Share image alt text
                     </label>
-                    <input
+                    <Input
                       id={imageAltId}
                       name="imageAlt"
                       type="text"
-                      className="seo-input"
                       value={values.imageAlt}
                       disabled={Boolean(detail.fields.imageAlt.locked)}
                       placeholder={

@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Textarea } from './ui/textarea';
 import { Toggle } from './ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
 type Props = {
   site?: CauldronSite | null;
@@ -233,23 +234,26 @@ export function Inspector({
                                 selection.responsiveStyles?.[layer.id] ?? {},
                               ).length;
                         return (
-                          <ToggleGroupItem
-                            key={layer.id}
-                            value={layer.id}
-                            className="h-[26px] text-[11px] font-semibold"
-                            title={
-                              layer.mediaQuery
+                          <Tooltip key={layer.id} hidePreview={false}>
+                            <TooltipTrigger asChild>
+                              <ToggleGroupItem
+                                value={layer.id}
+                                className="h-[26px] text-[11px] font-semibold"
+                              >
+                                <span>{layer.shortLabel}</span>
+                                {count > 0 ? (
+                                  <span className="inspector-layer-count">
+                                    {count}
+                                  </span>
+                                ) : null}
+                              </ToggleGroupItem>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {layer.mediaQuery
                                 ? `Edit styles inside @media ${layer.mediaQuery}`
-                                : 'Edit base styles for all widths'
-                            }
-                          >
-                            <span>{layer.shortLabel}</span>
-                            {count > 0 ? (
-                              <span className="inspector-layer-count">
-                                {count}
-                              </span>
-                            ) : null}
-                          </ToggleGroupItem>
+                                : 'Edit base styles for all widths'}
+                            </TooltipContent>
+                          </Tooltip>
                         );
                       })}
                     </ToggleGroup>
@@ -337,28 +341,37 @@ export function Inspector({
                                           choice.value,
                                         );
                                         return (
-                                          <Toggle
+                                          <Tooltip
                                             key={choice.value}
-                                            type="button"
-                                            variant="outline"
-                                            aria-label={`${row.label} colour: ${choice.title}`}
-                                            pressed={active}
-                                            title={choice.title}
-                                            className="size-7 rounded-md data-[state=on]:outline data-[state=on]:outline-2 data-[state=on]:outline-offset-2 data-[state=on]:outline-violet"
-                                            style={{
-                                              backgroundColor: choice.swatch,
-                                            }}
-                                            onPressedChange={(pressed) =>
-                                              onApplyStyle(
-                                                {
-                                                  [row.property]: pressed
-                                                    ? choice.value
-                                                    : '',
-                                                },
-                                                editingLayer,
-                                              )
-                                            }
-                                          />
+                                            hidePreview={false}
+                                          >
+                                            <TooltipTrigger asChild>
+                                              <Toggle
+                                                type="button"
+                                                variant="outline"
+                                                aria-label={`${row.label} colour: ${choice.title}`}
+                                                pressed={active}
+                                                className="size-7 rounded-md data-[state=on]:outline data-[state=on]:outline-2 data-[state=on]:outline-offset-2 data-[state=on]:outline-violet"
+                                                style={{
+                                                  backgroundColor:
+                                                    choice.swatch,
+                                                }}
+                                                onPressedChange={(pressed) =>
+                                                  onApplyStyle(
+                                                    {
+                                                      [row.property]: pressed
+                                                        ? choice.value
+                                                        : '',
+                                                    },
+                                                    editingLayer,
+                                                  )
+                                                }
+                                              />
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                              {choice.title}
+                                            </TooltipContent>
+                                          </Tooltip>
                                         );
                                       })}
                                     </div>
@@ -374,27 +387,35 @@ export function Inspector({
                                           choice.value,
                                         );
                                         return (
-                                          <Toggle
+                                          <Tooltip
                                             key={choice.value}
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="px-2 font-normal"
-                                            pressed={active}
-                                            title={choice.title}
-                                            onPressedChange={(pressed) =>
-                                              onApplyStyle(
-                                                {
-                                                  [row.property]: pressed
-                                                    ? choice.value
-                                                    : '',
-                                                },
-                                                editingLayer,
-                                              )
-                                            }
+                                            hidePreview={false}
                                           >
-                                            {choice.shortLabel}
-                                          </Toggle>
+                                            <TooltipTrigger asChild>
+                                              <Toggle
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="px-2 font-normal"
+                                                pressed={active}
+                                                onPressedChange={(pressed) =>
+                                                  onApplyStyle(
+                                                    {
+                                                      [row.property]: pressed
+                                                        ? choice.value
+                                                        : '',
+                                                    },
+                                                    editingLayer,
+                                                  )
+                                                }
+                                              >
+                                                {choice.shortLabel}
+                                              </Toggle>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                              {choice.title}
+                                            </TooltipContent>
+                                          </Tooltip>
                                         );
                                       })}
                                     </div>
