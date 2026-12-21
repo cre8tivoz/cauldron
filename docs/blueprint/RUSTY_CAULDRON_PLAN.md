@@ -1,6 +1,6 @@
 # Rusty Cauldron — Ground-Up Rust Migration, De-Clauding & Living Starters Plan (v2)
 
-> **Integration Branch:** `rusty-cauldron` (via per-milestone sub-branches `rusty-cauldron/m1-*` .. `m6-*`)  
+> **Integration Branch:** `rusty-cauldron` (via per-milestone sub-branches `rusty-cauldron-m1-*` .. `m6-*`)  
 > **Baseline:** Cauldron `v0.153.0` (Electron + Node.js + React/TypeScript, ~68,750 LOC)  
 > **Target:** Native **Rust + Tauri v2** Desktop Engine, **Ban-Proof Official Agent Integrations**, **Shadcn Streaming Chat**, and **Rebuilt Living Astro Starter Sites**  
 > **Companion Visual PDF:** [`docs/blueprint/Rusty-Cauldron-Blueprint.pdf`](./Rusty-Cauldron-Blueprint.pdf)
@@ -136,12 +136,12 @@ You don't need to manage any git branching commands yourself — I will set up a
 ```text
 main                                    (Untouched production Electron app)
  └── rusty-cauldron                     (Our integration branch — holds this blueprint)
-      ├── rusty-cauldron/m1-foundation  (Merged into rusty-cauldron when M1 tests pass)
-      ├── rusty-cauldron/m2-core-engine (Merged into rusty-cauldron when M2 tests pass)
-      ├── rusty-cauldron/m3-tauri-shell (Merged into rusty-cauldron when M3 Linux smoke passes)
-      ├── rusty-cauldron/m4-agents      (Merged into rusty-cauldron when M4 CLI fixtures pass)
-      ├── rusty-cauldron/m5-starters    (Merged into rusty-cauldron when M5 render audits pass)
-      └── rusty-cauldron/m6-chat-polish (Merged into rusty-cauldron before final Mac test)
+      ├── rusty-cauldron-m1-foundation  (Merged into rusty-cauldron when M1 tests pass)
+      ├── rusty-cauldron-m2-core-engine (Merged into rusty-cauldron when M2 tests pass)
+      ├── rusty-cauldron-m3-tauri-shell (Merged into rusty-cauldron when M3 Linux smoke passes)
+      ├── rusty-cauldron-m4-agents      (Merged into rusty-cauldron when M4 CLI fixtures pass)
+      ├── rusty-cauldron-m5-starters    (Merged into rusty-cauldron when M5 render audits pass)
+      └── rusty-cauldron-m6-chat-polish (Merged into rusty-cauldron before final Mac test)
 ```
 
 ### D. Remote Build vs. When We Actually Need Your Mac
@@ -155,9 +155,9 @@ Because you are currently away from your Mac, the roadmap is ordered so **you do
 
 ## 7. Phased Roadmap (~6 Focused Sessions / Milestones, No Rush)
 
-1. **Milestone 1 (`rusty-cauldron/m1-foundation` — 100% Remote):** Scaffold Cargo workspace with strict safety lints; extract all 10 directions and 33 library components out of TS strings into real `catalogue/` `.astro` and `.json` files with parity tests.
-2. **Milestone 2 (`rusty-cauldron/m2-core-engine` — 100% Remote):** Build `cauldron-core` & `cauldron-edit` (`lightningcss` + span HTML/Astro editing, atomic hash-checked writes, undo history, runs) backed by native `cargo test`.
-3. **Milestone 3 (`rusty-cauldron/m3-tauri-shell` — Remote Linux Smoke + Max 1 Approved 12-Min Mac CI Run):** Boot Cauldron UI inside Tauri v2 (`~15 MB`), wire `astro dev` lifecycle + isolated child webviews + quality checks; verify on Linux WebKitGTK first.
-4. **Milestone 4 (`rusty-cauldron/m4-agents` — 100% Remote):** Loopback `axum` MCP server, 1:1 port of all signed-off Codex/Hermes/Claude protocol fixtures + first-class `agy acp` / `stream-json` driver, native Rust OpenRouter client + OS Keychain, and complete removal of the Vercel AI SDK.
-5. **Milestone 5 (`rusty-cauldron/m5-starters` — 100% Remote):** Rebuild *Sunday Table*, *PeNtA Studio*, *Good Trade*, and *The Desk* from scratch as living, motion-rich multi-page Astro starter projects; upgrade flat legacy pieces; prove across all 10 directions in headless Chrome.
-6. **Milestone 6 (`rusty-cauldron/m6-chat-polish` — Remote + Max 1 Approved 12-Min Mac CI Run → Local Mac Sign-Off Later):** Upgrade `AgentPanel.tsx` transcript to clean **shadcn streaming chat** primitives (`src/components/ui/chat.tsx`) while preserving Run/Undo cards, split `App.tsx` / `index.css`, delete Electron completely, and prepare final Mac hardware sign-off for when you're back at your desk.
+1. **Milestone 1 (`rusty-cauldron-m1-foundation` — 100% Remote):** Scaffold Cargo workspace with strict safety lints; extract all 10 directions and 33 library components out of TS strings into real `catalogue/` `.astro` and `.json` files with parity tests.
+2. **Milestone 2 (`rusty-cauldron-m2-core-engine` — 100% Remote):** Build `cauldron-core` & `cauldron-edit` (`lightningcss` + span HTML/Astro editing, atomic hash-checked writes, undo history, runs) backed by native `cargo test`.
+3. **Milestone 3 (`rusty-cauldron-m3-tauri-shell` — Remote Linux Smoke + Max 1 Approved 12-Min Mac CI Run):** Boot Cauldron UI inside Tauri v2 (`~15 MB`), wire `astro dev` lifecycle + isolated child webviews + quality checks; verify on Linux WebKitGTK first.
+4. **Milestone 4 (`rusty-cauldron-m4-agents` — 100% Remote):** Loopback `axum` MCP server, 1:1 port of all signed-off Codex/Hermes/Claude protocol fixtures + first-class `agy acp` / `stream-json` driver, native Rust OpenRouter client + OS Keychain, and complete removal of the Vercel AI SDK.
+5. **Milestone 5 (`rusty-cauldron-m5-starters` — 100% Remote):** Rebuild *Sunday Table*, *PeNtA Studio*, *Good Trade*, and *The Desk* from scratch as living, motion-rich multi-page Astro starter projects; upgrade flat legacy pieces; prove across all 10 directions in headless Chrome.
+6. **Milestone 6 (`rusty-cauldron-m6-chat-polish` — Remote + Max 1 Approved 12-Min Mac CI Run → Local Mac Sign-Off Later):** Upgrade `AgentPanel.tsx` transcript to clean **shadcn streaming chat** primitives (`src/components/ui/chat.tsx`) while preserving Run/Undo cards, split `App.tsx` / `index.css`, delete Electron completely, and prepare final Mac hardware sign-off for when you're back at your desk.
