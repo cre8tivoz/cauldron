@@ -1,0 +1,52 @@
+---
+// Heading reveal — Cauldron starter piece.
+---
+
+<section class="cauldron-heading-reveal">
+  <h2 class="reveal">
+    <span style="--i: 0">Built slowly,</span>
+    <span style="--i: 1">so it lasts.</span>
+  </h2>
+</section>
+
+<style>
+.cauldron-heading-reveal {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-7) var(--cauldron-space-5);
+}
+.cauldron-heading-reveal .reveal {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-9);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  margin: 0;
+  display: grid;
+  gap: var(--cauldron-space-2);
+}
+.cauldron-heading-reveal .reveal span {
+  display: block;
+  animation: cauldron-rise 700ms var(--cauldron-motion-easing) both;
+  animation-delay: calc(var(--i) * 90ms);
+}
+@keyframes cauldron-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 640px) {
+  .cauldron-heading-reveal .reveal { font-size: var(--cauldron-size-6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-heading-reveal .reveal span {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+</style>

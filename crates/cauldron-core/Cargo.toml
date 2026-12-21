@@ -1,0 +1,14 @@
+[package]
+name = "cauldron-core"
+description = "Core project detection, atomic file operations, undo history, runs, and drafts for Cauldron."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

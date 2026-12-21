@@ -1,0 +1,94 @@
+---
+// Shiny Sweep — Cauldron catalogue piece.
+---
+
+<section class="cauldron-shiny-sweep">
+  <div class="ss-wrap">
+    <span class="ss-kicker">Specular Type</span>
+    <h2 class="ss-title">Made to catch the eye.</h2>
+    <span class="ss-rule" aria-hidden="true"></span>
+    <p class="ss-sub">A moving highlight, clipped to the text.</p>
+  </div>
+</section>
+
+<style>
+.cauldron-shiny-sweep {
+  display: grid;
+  place-items: center;
+  flex: 1 0 auto;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--cauldron-c-primary) 26%, #0b0c14), #08090f 75%);
+  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+  text-align: center;
+}
+.cauldron-shiny-sweep .ss-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cauldron-shiny-sweep .ss-kicker {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  margin-bottom: var(--cauldron-space-5);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6eaf6;
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.cauldron-shiny-sweep .ss-title {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2.2rem, 5.5vw, var(--cauldron-size-8));
+  line-height: 1.06;
+  margin: 0 0 calc(var(--cauldron-space-4) - 0.18em);
+  padding-bottom: 0.18em;
+  /* descenders sit inside the clipped paint box */
+  font-weight: 700;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(100deg, transparent 38%, #ffffff 48%, #ffffff 52%, transparent 62%), linear-gradient(#d8dfef, #d8dfef);
+  background-size: 240% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-position: 120% 0, 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ss-sweep 3.4s linear infinite;
+}
+.cauldron-shiny-sweep .ss-rule {
+  display: block;
+  width: 140px;
+  height: 2px;
+  margin-bottom: var(--cauldron-space-4);
+  border-radius: 999px;
+  background-image: linear-gradient(100deg, transparent 35%, #ffffff 50%, transparent 65%), linear-gradient(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.22));
+  background-size: 240% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-position: 120% 0, 0 0;
+  animation: ss-sweep 3.4s linear infinite;
+}
+.cauldron-shiny-sweep .ss-sub {
+  color: #c7cde0;
+  font-size: var(--cauldron-size-3);
+  margin: 0;
+}
+@keyframes ss-sweep {
+  0% {
+    background-position: 120% 0, 0 0;
+  }
+  100% {
+    background-position: -20% 0, 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-shiny-sweep .ss-title,
+  .cauldron-shiny-sweep .ss-rule {
+    animation: none;
+    background-position: 120% 0, 0 0;
+  }
+}
+</style>

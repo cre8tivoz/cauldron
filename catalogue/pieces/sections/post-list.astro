@@ -1,0 +1,253 @@
+---
+// Post List — Cauldron catalogue piece.
+---
+
+<section class="cauldron-post-list">
+  <div class="pl-wrap" data-pl>
+    <header class="pl-head">
+      <div class="pl-heading">
+        <span class="c-kicker">Journal</span>
+        <h2>Notes from the counter</h2>
+      </div>
+      <a class="pl-all" href="/posts/">All entries</a>
+    </header>
+    <div class="pl-filters" role="group" aria-label="Filter journal entries">
+      <button type="button" class="pl-filter" data-pl-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="pl-filter" data-pl-filter="Menu" aria-pressed="false">Menu</button>
+      <button type="button" class="pl-filter" data-pl-filter="Sourcing" aria-pressed="false">Sourcing</button>
+      <button type="button" class="pl-filter" data-pl-filter="The room" aria-pressed="false">The room</button>
+    </div>
+    <div class="pl-list">
+      <article class="pl-item" data-pl-cat="Menu">
+        <time class="pl-date" datetime="2026-11-18">18 Nov 2026</time>
+        <div class="pl-body">
+          <span class="c-kicker">Menu</span>
+          <h3 class="pl-title"><a href="/posts/winter-menu/">The winter menu, and the three dishes we cut</a></h3>
+          <p class="pl-summary">Twelve dishes became nine. Here is what left the card, and why.</p>
+        </div>
+        <span class="pl-arrow" aria-hidden="true">→</span>
+      </article>
+      <article class="pl-item" data-pl-cat="Sourcing">
+        <time class="pl-date" datetime="2026-10-02">2 Oct 2026</time>
+        <div class="pl-body">
+          <span class="c-kicker">Sourcing</span>
+          <h3 class="pl-title"><a href="/posts/yirgacheffe-lot-14/">A single lot from Yirgacheffe, and how we brew it</a></h3>
+          <p class="pl-summary">Brighter than anything we have poured. The recipe, in grams.</p>
+        </div>
+        <span class="pl-arrow" aria-hidden="true">→</span>
+      </article>
+      <article class="pl-item" data-pl-cat="The room">
+        <time class="pl-date" datetime="2026-09-09">9 Sep 2026</time>
+        <div class="pl-body">
+          <span class="c-kicker">The room</span>
+          <h3 class="pl-title"><a href="/posts/quiet-mornings/">Quiet mornings are the whole point</a></h3>
+          <p class="pl-summary">We keep the music off until nine. It started as a compromise.</p>
+        </div>
+        <span class="pl-arrow" aria-hidden="true">→</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-post-list {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+}
+.cauldron-post-list .pl-wrap {
+  /* Full width up to the cap: the specimen frame centres as a flex column,
+     so a wrap without width would shrink to its widest title. */
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.cauldron-post-list .pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  /* Last baseline: the archive link sits on the heading's baseline in every
+     direction, including the condensed faces whose line box crops it. */
+  align-items: last baseline;
+  justify-content: space-between;
+  gap: var(--cauldron-space-3) var(--cauldron-space-6);
+  padding-bottom: var(--cauldron-space-4);
+}
+.cauldron-post-list .pl-heading h2 {
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.cauldron-post-list .pl-all {
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cauldron-post-list .pl-all:hover {
+  text-decoration-thickness: 2px;
+}
+.cauldron-post-list .pl-all:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-post-list .pl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cauldron-space-2);
+  margin-bottom: var(--cauldron-space-4);
+}
+.cauldron-post-list .pl-filter {
+  appearance: none;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.cauldron-post-list .pl-filter[aria-pressed="true"] {
+  background: var(--cauldron-c-ink);
+  border-color: var(--cauldron-c-ink);
+  color: var(--cauldron-c-bg);
+}
+.cauldron-post-list .pl-filter:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-post-list .pl-list {
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-post-list .pl-item[hidden] {
+  display: none;
+}
+.cauldron-post-list .pl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  /* Baselines line up, so the date sits level with the kicker beside it. */
+  align-items: baseline;
+  gap: var(--cauldron-space-2) var(--cauldron-space-6);
+  padding: var(--cauldron-space-4) 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+/* The hit area is the whole row but there is still one link and one tab stop.
+   Hover and focus show on the title (full-ink underline, focus ring), not as a
+   row tint: even a 4% tint drops the muted date and summary under 4.5:1 in the
+   palest directions. */
+.cauldron-post-list .pl-item:hover .pl-title a {
+  text-decoration-color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-arrow {
+  font-size: var(--cauldron-size-4);
+  color: color-mix(in srgb, var(--cauldron-c-ink) 78%, var(--cauldron-c-muted));
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.cauldron-post-list .pl-item:hover .pl-arrow,
+.cauldron-post-list .pl-item:focus-within .pl-arrow {
+  transform: translateX(4px);
+  color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-date {
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cauldron-post-list .pl-item .c-kicker {
+  margin: 0 0 var(--cauldron-space-2);
+  color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-title {
+  margin: 0 0 var(--cauldron-space-2);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.cauldron-post-list .pl-title a {
+  color: var(--cauldron-c-ink);
+  /* A quiet underline keeps the row readable as a link without turning the
+     index into a wall of blue; hover and focus bring it to full ink. */
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--cauldron-c-ink) 28%, transparent);
+  text-underline-offset: 4px;
+}
+.cauldron-post-list .pl-title a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.cauldron-post-list .pl-title a:hover {
+  text-decoration-color: var(--cauldron-c-ink);
+}
+.cauldron-post-list .pl-title a:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 4px;
+}
+.cauldron-post-list .pl-summary {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-post-list .pl-item,
+  .cauldron-post-list .pl-arrow,
+  .cauldron-post-list .pl-filter {
+    transition: none;
+  }
+  .cauldron-post-list .pl-item:hover .pl-arrow,
+  .cauldron-post-list .pl-item:focus-within .pl-arrow {
+    transform: none;
+  }
+}
+@media (max-width: 620px) {
+  .cauldron-post-list {
+    padding: var(--cauldron-space-6) var(--cauldron-space-4);
+  }
+  .cauldron-post-list .pl-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cauldron-space-2);
+    padding: var(--cauldron-space-4) 0;
+  }
+  .cauldron-post-list .pl-arrow {
+    display: none;
+  }
+  .cauldron-post-list .pl-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--cauldron-space-4);
+  }
+}
+</style>
+
+<script>
+for (const root of document.querySelectorAll('.cauldron-post-list [data-pl]')) {
+  if (root.dataset.plBound) continue;
+  root.dataset.plBound = '1';
+  const buttons = [...root.querySelectorAll('[data-pl-filter]')];
+  const items = [...root.querySelectorAll('[data-pl-cat]')];
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.plFilter || 'all';
+      for (const b of buttons) {
+        b.setAttribute('aria-pressed', String(b === btn));
+      }
+      for (const item of items) {
+        item.hidden = cat !== 'all' && item.dataset.plCat !== cat;
+      }
+    });
+  }
+}
+</script>

@@ -1,0 +1,218 @@
+---
+// Bento Grid — Cauldron catalogue piece.
+---
+
+<section class="cauldron-bento-grid">
+  <div class="bg-grid">
+    <div class="bg-cell bg-stat"><span class="bg-num">98%</span><span class="bg-lab">On-time delivery</span></div>
+    <div class="bg-cell bg-quote"><p>“The calmest launch we've ever had.”</p><span>— Ada, Northcote</span></div>
+    <div class="bg-cell bg-glow"><div class="bg-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><span class="bg-up">▲ 3× faster pages</span><h3>One system, every screen.</h3></div>
+    <div class="bg-cell bg-list"><span class="bg-lab">Included</span><ul><li>Design tokens</li><li>Responsive layout</li><li>Accessible by default</li></ul></div>
+  </div>
+</section>
+
+<style>
+.cauldron-bento-grid {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-6) var(--cauldron-space-6);
+}
+.cauldron-bento-grid .bg-grid {
+  max-width: 900px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 150px;
+  gap: var(--cauldron-space-4);
+  grid-template-areas: "glow quote quote" "glow stat list";
+}
+.cauldron-bento-grid .bg-stat {
+  grid-area: stat;
+}
+.cauldron-bento-grid .bg-quote {
+  grid-area: quote;
+}
+.cauldron-bento-grid .bg-glow {
+  grid-area: glow;
+}
+.cauldron-bento-grid .bg-list {
+  grid-area: list;
+}
+.cauldron-bento-grid .bg-cell {
+  --bx: 50%;
+  --by: 50%;
+  position: relative;
+  border-radius: var(--cauldron-radius-card, 18px);
+  padding: var(--cauldron-space-5);
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
+}
+.cauldron-bento-grid .bg-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(240px 180px at var(--bx) var(--by), color-mix(in srgb, var(--cauldron-c-primary) 16%, transparent), transparent 70%);
+  transition: opacity 200ms ease;
+}
+.cauldron-bento-grid .bg-cell:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+}
+.cauldron-bento-grid .bg-cell:hover::after {
+  opacity: 1;
+}
+.cauldron-bento-grid .bg-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.cauldron-bento-grid .bg-num {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-8);
+  font-weight: 700;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  line-height: 1;
+}
+.cauldron-bento-grid .bg-lab {
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-muted);
+  margin-top: var(--cauldron-space-2);
+}
+.cauldron-bento-grid .bg-quote {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.cauldron-bento-grid .bg-quote p {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-5);
+  color: var(--cauldron-c-ink);
+  margin: 0 0 var(--cauldron-space-2);
+  font-style: italic;
+}
+.cauldron-bento-grid .bg-quote span {
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-bento-grid .bg-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 64px;
+  margin-bottom: auto;
+}
+.cauldron-bento-grid .bg-bars i {
+  flex: 1;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--on-primary) 32%, transparent);
+  transform-origin: bottom;
+  animation: bg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.cauldron-bento-grid .bg-bars i:nth-child(1) {
+  height: 30%;
+  animation-delay: 0ms;
+}
+.cauldron-bento-grid .bg-bars i:nth-child(2) {
+  height: 48%;
+  animation-delay: 80ms;
+}
+.cauldron-bento-grid .bg-bars i:nth-child(3) {
+  height: 40%;
+  animation-delay: 160ms;
+}
+.cauldron-bento-grid .bg-bars i:nth-child(4) {
+  height: 70%;
+  animation-delay: 240ms;
+}
+.cauldron-bento-grid .bg-bars i:nth-child(5) {
+  height: 100%;
+  background: var(--on-primary);
+  animation-delay: 320ms;
+}
+@keyframes bg-rise {
+  from {
+    transform: scaleY(0.15);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.cauldron-bento-grid .bg-up {
+  display: inline-block;
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  color: var(--on-primary);
+  background: color-mix(in srgb, var(--off-primary) 22%, transparent);
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin: var(--cauldron-space-3) 0 var(--cauldron-space-2);
+  align-self: flex-start;
+}
+.cauldron-bento-grid .bg-glow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: linear-gradient(160deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
+  border: none;
+}
+.cauldron-bento-grid .bg-glow::after {
+  background: radial-gradient(240px 180px at var(--bx) var(--by), color-mix(in srgb, var(--on-primary) 20%, transparent), transparent 70%);
+}
+.cauldron-bento-grid .bg-glow h3 {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  color: var(--on-primary);
+  margin: 0;
+  font-weight: 700;
+}
+.cauldron-bento-grid .bg-list ul {
+  margin: var(--cauldron-space-2) 0 0;
+  padding-left: 1.1em;
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.7;
+}
+@media (max-width: 768px) {
+  .cauldron-bento-grid .bg-grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+    grid-template-areas: none;
+  }
+  .cauldron-bento-grid .bg-cell {
+    grid-area: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-bento-grid .bg-bars i {
+    animation: none;
+  }
+  .cauldron-bento-grid .bg-cell,
+  .cauldron-bento-grid .bg-cell::after {
+    transition: none;
+  }
+  .cauldron-bento-grid .bg-cell:hover {
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Paints a subtle cursor spotlight inside each hovered bento cell.
+const bgReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const cell of document.querySelectorAll('.cauldron-bento-grid .bg-cell')) {
+  if (cell.dataset.ready || bgReduced) continue;
+  cell.dataset.ready = '1';
+  cell.addEventListener('pointermove', (event) => {
+    const r = cell.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    cell.style.setProperty('--bx', x.toFixed(1) + '%');
+    cell.style.setProperty('--by', y.toFixed(1) + '%');
+  });
+}
+</script>

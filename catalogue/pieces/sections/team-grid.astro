@@ -1,0 +1,195 @@
+---
+// Team Grid — Cauldron catalogue piece.
+---
+
+<section class="cauldron-team-grid">
+  <div class="tg-wrap">
+    <div class="tg-head">
+      <div class="tg-title">
+        <span class="c-kicker">The studio</span>
+        <h2>Three of us, one long bench</h2>
+      </div>
+      <p>We are a three-person design studio on Gertrude Street in Fitzroy, building small, fast websites for people who care how a page reads and how quickly it opens.</p>
+    </div>
+    <ul class="tg-people">
+      <li class="tg-person">
+        <div class="tg-top">
+          <span class="tg-monogram" aria-hidden="true">MO</span>
+          <span class="tg-index">01</span>
+        </div>
+        <h3>Mira Okonkwo</h3>
+        <p class="tg-role">Founder, design lead</p>
+        <p class="tg-bio">Trained in editorial design, she still draws every grid on paper before it reaches a screen.</p>
+      </li>
+      <li class="tg-person">
+        <div class="tg-top">
+          <span class="tg-monogram" aria-hidden="true">TM</span>
+          <span class="tg-index">02</span>
+        </div>
+        <h3>Theo Marchetti</h3>
+        <p class="tg-role">Developer</p>
+        <p class="tg-bio">Builds the Astro sites and the motion, and keeps each page under forty kilobytes of script.</p>
+      </li>
+      <li class="tg-person">
+        <div class="tg-top">
+          <span class="tg-monogram" aria-hidden="true">PR</span>
+          <span class="tg-index">03</span>
+        </div>
+        <h3>Priya Raman</h3>
+        <p class="tg-role">Words and content</p>
+        <p class="tg-bio">Writes the copy, chases the photographs, and runs the handover call when a site goes live.</p>
+      </li>
+    </ul>
+    <p class="tg-foot">We take on four projects a quarter. <a href="/contact/">Tell us what you are building</a>.</p>
+  </div>
+</section>
+
+<style>
+.cauldron-team-grid {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-team-grid .tg-wrap {
+  /* Full width up to the cap: the specimen frame is a centring flex column,
+     so without this the wrap shrink-wraps instead of filling the frame. */
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.cauldron-team-grid .tg-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: end;
+  gap: var(--cauldron-space-4) var(--cauldron-space-7);
+  margin-bottom: var(--cauldron-space-6);
+}
+.cauldron-team-grid .tg-head h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 3.4vw, var(--cauldron-size-7));
+  line-height: 1.06;
+  margin: 0;
+  text-wrap: balance;
+}
+.cauldron-team-grid .tg-head p {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.cauldron-team-grid .tg-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cauldron-space-5);
+}
+.cauldron-team-grid .tg-person {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--cauldron-space-5);
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 14px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.24s ease;
+}
+.cauldron-team-grid .tg-person:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.08);
+}
+.cauldron-team-grid .tg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: var(--cauldron-space-4);
+}
+/* The monogram is drawn from the person's initials; the name follows in text,
+   so the initials are decoration and stay out of the accessibility tree. */
+.cauldron-team-grid .tg-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.cauldron-team-grid .tg-index {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-team-grid .tg-person h3 {
+  margin: 0 0 var(--cauldron-space-1);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.2;
+}
+.cauldron-team-grid .tg-role {
+  margin: 0 0 var(--cauldron-space-3);
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.cauldron-team-grid .tg-bio {
+  margin: 0;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.cauldron-team-grid .tg-foot {
+  margin: var(--cauldron-space-6) 0 0;
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+}
+.cauldron-team-grid .tg-foot a {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-team-grid .tg-person {
+    transition: none;
+  }
+  .cauldron-team-grid .tg-person:hover {
+    transform: none;
+  }
+}
+@media (max-width: 720px) {
+  .cauldron-team-grid {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-team-grid .tg-people {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-4);
+  }
+  .cauldron-team-grid .tg-head {
+    grid-template-columns: 1fr;
+    align-items: start;
+    margin-bottom: var(--cauldron-space-5);
+  }
+}
+</style>

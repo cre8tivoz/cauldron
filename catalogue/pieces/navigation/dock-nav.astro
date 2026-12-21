@@ -1,0 +1,178 @@
+---
+// Dock Navigation — Cauldron catalogue piece.
+---
+
+<section class="cauldron-dock-nav">
+  <div class="dk-scene">
+    <article class="dk-page">
+      <p class="dk-meta">Journal — 07</p>
+      <h2 class="dk-title">A kitchen that gave the terrace its light back</h2>
+      <p class="dk-text">Two metres of north wall opened, the 1890s floorboards lifted and relaid, and a bench four people can work at.</p>
+      <p class="dk-read">6 min read</p>
+    </article>
+    <nav class="dk-dock" aria-label="Primary">
+      <a class="dk-item" href="/">
+        <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10.4 12 3.6l8 6.8" /><path d="M6 9.2V19a1.4 1.4 0 0 0 1.4 1.4h9.2A1.4 1.4 0 0 0 18 19V9.2" /><path d="M10 20.4v-5.2h4v5.2" /></svg>
+        <span>Home</span>
+      </a>
+      <a class="dk-item" href="/work/">
+        <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.8" y="3.8" width="6.6" height="6.6" rx="1" /><rect x="13.6" y="3.8" width="6.6" height="6.6" rx="1" /><rect x="3.8" y="13.6" width="6.6" height="6.6" rx="1" /><rect x="13.6" y="13.6" width="6.6" height="6.6" rx="1" /></svg>
+        <span>Work</span>
+      </a>
+      <a class="dk-item" href="/studio/">
+        <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8.2" r="3.4" /><path d="M5.4 20c.7-3.7 3.3-5.6 6.6-5.6s5.9 1.9 6.6 5.6" /></svg>
+        <span>Studio</span>
+      </a>
+      <a class="dk-item" href="/journal/" aria-current="page">
+        <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.2 3.8h8.3l3.9 4v12.4H6.2z" /><path d="M14.4 3.8v4.1h4" /><path d="M9 12h6.2" /><path d="M9 15.4h4.3" /></svg>
+        <span>Journal</span>
+      </a>
+      <a class="dk-item" href="/contact/">
+        <svg class="dk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.4" y="5.6" width="17.2" height="12.8" rx="1.4" /><path d="m4.6 7.2 7.4 5.8 7.4-5.8" /></svg>
+        <span>Contact</span>
+      </a>
+    </nav>
+  </div>
+</section>
+
+<style>
+.cauldron-dock-nav {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  display: grid;
+  place-items: center;
+}
+.cauldron-dock-nav .dk-scene {
+  width: 100%;
+  max-width: 600px;
+}
+/* The page the dock belongs to: a masthead rule and an article opening, not a
+   second card around the card. */
+.cauldron-dock-nav .dk-page {
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid var(--cauldron-c-line);
+}
+.cauldron-dock-nav .dk-meta {
+  margin: 0 0 var(--cauldron-space-3);
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-title {
+  margin: 0 0 var(--cauldron-space-3);
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-5);
+  line-height: 1.25;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-dock-nav .dk-text {
+  margin: 0 0 var(--cauldron-space-3);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.6;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-read {
+  margin: 0;
+  font-size: var(--cauldron-size-1);
+  color: var(--cauldron-c-muted);
+}
+.cauldron-dock-nav .dk-dock {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--cauldron-space-1);
+  width: min(420px, 100%);
+  margin: var(--cauldron-space-7) auto 0;
+  padding: var(--cauldron-space-3);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 16%, transparent);
+  border-radius: var(--cauldron-radius-card, 16px);
+  background: var(--cauldron-c-surface);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
+}
+.cauldron-dock-nav .dk-item {
+  --dk-scale: 1;
+  --dk-lift: 0px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cauldron-space-2);
+  padding: var(--cauldron-space-2) var(--cauldron-space-1) var(--cauldron-space-2);
+  border-radius: var(--cauldron-radius-card, 12px);
+  color: var(--cauldron-c-muted);
+  text-decoration: none;
+  font-size: var(--cauldron-size-1);
+  font-weight: 500;
+  line-height: 1.15;
+  transform-origin: bottom center;
+  transform: translateY(var(--dk-lift));
+  transition:
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    color var(--cauldron-motion-quick, 180ms) ease,
+    background-color var(--cauldron-motion-quick, 180ms) ease;
+}
+.cauldron-dock-nav .dk-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  transform: scale(var(--dk-scale));
+  transform-origin: bottom center;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-dock-nav .dk-item:hover,
+.cauldron-dock-nav .dk-item:focus-visible {
+  color: var(--cauldron-c-ink);
+  background: color-mix(in srgb, var(--cauldron-c-ink) 6%, transparent);
+}
+/* One signal for the current page: the icon takes the accent, the label takes ink. */
+.cauldron-dock-nav .dk-item[aria-current="page"] {
+  color: var(--cauldron-c-ink);
+  background: color-mix(in srgb, var(--cauldron-c-primary) 12%, transparent);
+  font-weight: 600;
+}
+.cauldron-dock-nav .dk-item[aria-current="page"] .dk-icon {
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+@media (max-width: 480px) {
+  .cauldron-dock-nav {
+    padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+  .cauldron-dock-nav .dk-dock {
+    margin-top: var(--cauldron-space-6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-dock-nav .dk-item,
+  .cauldron-dock-nav .dk-icon {
+    transition: none;
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Applies smooth macOS-style proximity wave magnification across dock items.
+const dkReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const dock of document.querySelectorAll('.cauldron-dock-nav .dk-dock')) {
+  if (dock.dataset.ready || dkReduced) continue;
+  dock.dataset.ready = '1';
+  const items = [...dock.querySelectorAll('.dk-item')];
+  const reset = () => {
+    for (const item of items) {
+      item.style.setProperty('--dk-scale', '1');
+      item.style.setProperty('--dk-lift', '0px');
+    }
+  };
+  dock.addEventListener('pointermove', (event) => {
+    for (const item of items) {
+      const r = item.getBoundingClientRect();
+      const dist = Math.abs(event.clientX - (r.left + r.width / 2));
+      const t = Math.max(0, 1 - dist / 140);
+      const ease = t * t * (3 - 2 * t);
+      item.style.setProperty('--dk-scale', (1 + ease * 0.34).toFixed(3));
+      item.style.setProperty('--dk-lift', (-ease * 7).toFixed(2) + 'px');
+    }
+  });
+  dock.addEventListener('pointerleave', reset);
+}
+</script>

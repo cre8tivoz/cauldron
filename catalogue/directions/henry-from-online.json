@@ -1,0 +1,83 @@
+{
+  "id": "henry-from-online",
+  "name": "Henry From Online",
+  "forWhom": "Designers and writer-portfolios",
+  "learnedFrom": "henry.codes — https://henry.codes/",
+  "colours": {
+    "bg": "#fafafa",
+    "surface": "#f2f1ed",
+    "ink": "#2a2722",
+    "muted": "#6b655e",
+    "primary": "#2a2722",
+    "primary-soft": "#e8e4dc",
+    "line": "#dedad2"
+  },
+  "fonts": {
+    "display": {
+      "family": "Bodoni Moda",
+      "package": "@fontsource/bodoni-moda",
+      "weights": [
+        400,
+        500
+      ]
+    },
+    "body": {
+      "family": "Hanken Grotesk",
+      "package": "@fontsource/hanken-grotesk",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 0,
+    "card": 0
+  },
+  "motion": {
+    "quick": "120ms",
+    "settle": "200ms",
+    "easing": "cubic-bezier(0.25, 0.1, 0.25, 1)"
+  },
+  "character": "Typographically rigorous and analogue: warm off-white paper, warm brown-black ink, uppercase running as the default grammar, and one high-contrast display serif that sits quieter than the body. A full footer inversion is the only colour event.",
+  "watch": "No accent colour, no bold and no rounded corners: the restraint is the identity. Keep uppercase body only if line length and size stay readable; switch long prose to sentence case rather than shrinking it.",
+  "structure": {
+    "density": "Newspaper-tight: content in a narrow 60-68 character measure capped at 64rem, with space-5 (16px) section padding and space-9 (64px) chapter gaps. The page can run long and text-led; do not spread it into a wide marketing grid. Use a single column for prose and at most two columns for an index or list.",
+    "displayType": "H1 display serif uppercase at size-6 (31px), weight 400, leading 0.9 and normal tracking, set in muted grey rather than ink. H2, H3 and body use the geometric sans, uppercase for headings and labels; body is size-3 (17px) with 1.5 leading. No bold anywhere and no accent colour.",
+    "surfaces": "Two surfaces only: a near-white page and a full footer inversion to ink brown with near-white text. Sharp corners (radius-0), no shadows and no card borders; 1px line rules may separate lists. The inverted footer is the only depth event.",
+    "states": "Links are muted with a 1px line underline; hover removes the underline and shifts to ink, focus-visible draws a 2px ink outline with 2px offset. Buttons, where needed, are uppercase text-only with a line rule; disabled uses muted grey at 4.5:1 or better and keeps the rule. No state colour beyond the ink and grey pair.",
+    "mobile": "Below 768px keep the single reading column, drop H1 to size-5 or size-6 while keeping leading at 0.9-1, and keep body at size-3 (17px) or larger; section padding stays space-5 while chapter gaps drop to space-8 (48px). The nav becomes a text-only list, the footer inverts as on desktop, and link and focus transitions stop under reduced motion."
+  }
+}

@@ -1,0 +1,252 @@
+---
+// Location & Opening Hours — Cauldron catalogue piece.
+---
+
+<section class="cauldron-location-hours">
+  <div class="lh-wrap" data-lh>
+    <div class="lh-intro">
+      <span class="c-kicker">Visit us</span>
+      <h2>On Gertrude Street, at the George corner</h2>
+      <address class="lh-contact">
+        <span class="lh-name">Gertrude &amp; George</span>
+        <span class="lh-street">214 Gertrude Street<br />Fitzroy VIC 3065</span>
+        <a class="lh-link" href="tel:+61394172840">(03) 9417 2840</a>
+        <a class="lh-link" href="mailto:hello@gertrudeandgeorge.com.au">hello@gertrudeandgeorge.com.au</a>
+      </address>
+      <p class="lh-note">The 86 tram stops at the corner, and there are racks out front for bikes.</p>
+      <div class="lh-actions">
+        <a class="c-btn c-btn-secondary lh-directions" href="https://www.openstreetmap.org/search?query=214%20Gertrude%20Street%2C%20Fitzroy%20VIC%203065">Directions<span class="lh-arrow" aria-hidden="true">→</span></a>
+        <button type="button" class="c-btn c-btn-secondary lh-copy" data-lh-copy="214 Gertrude Street, Fitzroy VIC 3065">Copy address</button>
+      </div>
+      <p class="lh-status" data-lh-status aria-live="polite"></p>
+    </div>
+    <div class="lh-hours">
+      <h3>Opening hours</h3>
+      <dl class="lh-schedule">
+        <div class="lh-row" data-day="1"><dt>Monday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd>Closed</dd></div>
+        <div class="lh-row" data-day="2"><dt>Tuesday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd>Closed</dd></div>
+        <div class="lh-row" data-day="3"><dt>Wednesday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+        <div class="lh-row" data-day="4"><dt>Thursday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+        <div class="lh-row" data-day="5"><dt>Friday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="07:00">7am</time> to <time datetime="15:00">3pm</time></dd></div>
+        <div class="lh-row" data-day="6"><dt>Saturday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="08:00">8am</time> to <time datetime="15:00">3pm</time></dd></div>
+        <div class="lh-row" data-day="0"><dt>Sunday<span class="lh-today" data-lh-badge hidden>Today</span></dt><dd><time datetime="08:00">8am</time> to <time datetime="14:00">2pm</time></dd></div>
+      </dl>
+      <p class="lh-foot">Kitchen closes half an hour before the doors.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-location-hours {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-location-hours .lh-wrap {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: var(--cauldron-space-7);
+  align-items: start;
+}
+.cauldron-location-hours .lh-intro h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 3.4vw, var(--cauldron-size-7));
+  line-height: 1.05;
+  margin: var(--cauldron-space-2) 0 var(--cauldron-space-5);
+  text-wrap: balance;
+}
+/* The browser italicises address by default; the street is set in the body face. */
+.cauldron-location-hours .lh-contact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cauldron-space-1);
+  padding-top: var(--cauldron-space-5);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+  font-style: normal;
+  font-size: var(--cauldron-size-3);
+  line-height: 1.5;
+}
+.cauldron-location-hours .lh-name {
+  font-weight: 700;
+}
+.cauldron-location-hours .lh-street {
+  color: var(--cauldron-c-muted);
+  margin-bottom: var(--cauldron-space-3);
+}
+.cauldron-location-hours .lh-link {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.cauldron-location-hours .lh-link:hover {
+  text-decoration-thickness: 2px;
+}
+.cauldron-location-hours .lh-link:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-location-hours .lh-note {
+  margin: var(--cauldron-space-5) 0;
+  max-width: 34ch;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.55;
+}
+.cauldron-location-hours .lh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cauldron-space-3);
+}
+.cauldron-location-hours .lh-arrow {
+  display: inline-block;
+  margin-left: 0.4em;
+  transition: transform 0.2s ease;
+}
+.cauldron-location-hours .lh-directions:hover .lh-arrow {
+  transform: translateX(3px);
+}
+.cauldron-location-hours .lh-status {
+  margin: var(--cauldron-space-2) 0 0;
+  min-height: 1.25em;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-location-hours .lh-hours {
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 14px);
+  padding: var(--cauldron-space-6);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.05);
+}
+.cauldron-location-hours .lh-hours h3 {
+  margin: 0 0 var(--cauldron-space-4);
+  font-size: var(--cauldron-size-4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cauldron-location-hours .lh-schedule {
+  margin: 0;
+}
+/* Hairlines between rows keep the week one list, not seven little cards. */
+.cauldron-location-hours .lh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--cauldron-space-4);
+  align-items: baseline;
+  padding: var(--cauldron-space-3) var(--cauldron-space-2);
+  border-radius: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
+}
+.cauldron-location-hours .lh-row:first-child {
+  border-top: none;
+}
+.cauldron-location-hours .lh-row.is-today {
+  background: color-mix(in srgb, var(--cauldron-c-primary) 10%, transparent);
+  font-weight: 700;
+}
+.cauldron-location-hours .lh-row dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cauldron-space-2);
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-location-hours .lh-today[hidden] {
+  display: none;
+}
+.cauldron-location-hours .lh-today {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cauldron-location-hours .lh-row dd {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cauldron-location-hours .lh-foot {
+  margin: var(--cauldron-space-4) 0 0;
+  padding-top: var(--cauldron-space-3);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-1);
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-location-hours .lh-arrow {
+    transition: none;
+  }
+  .cauldron-location-hours .lh-directions:hover .lh-arrow {
+    transform: none;
+  }
+}
+@media (max-width: 768px) {
+  .cauldron-location-hours .lh-wrap {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-6);
+  }
+  .cauldron-location-hours .lh-hours {
+    padding: var(--cauldron-space-5);
+  }
+}
+@media (max-width: 640px) {
+  .cauldron-location-hours {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-location-hours .lh-intro h2 {
+    font-size: var(--cauldron-size-6);
+  }
+}
+</style>
+
+<script>
+const todayDay = String(new Date().getDay());
+for (const root of document.querySelectorAll('.cauldron-location-hours [data-lh]')) {
+  if (root.dataset.lhBound) continue;
+  root.dataset.lhBound = '1';
+  const todayRow = root.querySelector('[data-day="' + todayDay + '"]');
+  if (todayRow) {
+    todayRow.classList.add('is-today');
+    const badge = todayRow.querySelector('[data-lh-badge]');
+    if (badge) badge.hidden = false;
+  }
+  const copyBtn = root.querySelector('[data-lh-copy]');
+  const statusEl = root.querySelector('[data-lh-status]');
+  if (copyBtn) {
+    let resetTimer;
+    const flashStatus = (label, message) => {
+      copyBtn.textContent = label;
+      if (statusEl) statusEl.textContent = message;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => {
+        copyBtn.textContent = 'Copy address';
+        if (statusEl) statusEl.textContent = '';
+      }, 2000);
+    };
+    copyBtn.addEventListener('click', () => {
+      const addr = copyBtn.dataset.lhCopy || '';
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        flashStatus('Copy failed', 'Clipboard unavailable — copy the address above.');
+        return;
+      }
+      navigator.clipboard.writeText(addr).then(
+        () => flashStatus('Copied address', 'Address copied to clipboard.'),
+        () => flashStatus('Copy failed', 'Clipboard unavailable — copy the address above.'),
+      );
+    });
+  }
+}
+</script>

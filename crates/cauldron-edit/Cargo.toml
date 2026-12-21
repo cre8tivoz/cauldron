@@ -1,0 +1,14 @@
+[package]
+name = "cauldron-edit"
+description = "AST-backed CSS and span-accurate Astro/HTML editing, section operations, SEO, and content collections."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

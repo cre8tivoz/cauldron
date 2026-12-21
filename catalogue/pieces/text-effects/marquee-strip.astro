@@ -1,0 +1,164 @@
+---
+// Marquee Strip — Cauldron catalogue piece.
+---
+
+<section class="cauldron-marquee-strip">
+  <div class="mq-wrap" data-mq aria-label="Clients and disciplines">
+    <div class="mq-bar">
+      <span class="mq-label">Selected clients &amp; disciplines</span>
+      <button type="button" class="mq-toggle" data-mq-toggle>Pause motion</button>
+    </div>
+    <div class="mq-row"><div class="mq-track mq-left">
+      <span class="mq-group"><span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span></span>
+      <span class="mq-group" aria-hidden="true"><span class="mq-mark">Harbour&amp;Co</span><span class="mq-mark mq-serif">Solstice</span><span class="mq-mark">NORTHPIER</span><span class="mq-mark mq-serif">Kestrel</span><span class="mq-mark">Loom/Kiln</span><span class="mq-mark mq-serif">Meridian</span></span>
+    </div></div>
+    <div class="mq-row"><div class="mq-track mq-right">
+      <span class="mq-group"><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span></span>
+      <span class="mq-group" aria-hidden="true"><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Identity</span><span class="mq-pill">Web</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Editorial</span><span class="mq-pill">Motion</span><span class="mq-pill"><span class="mq-star" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M12 3.4 13.9 10.1 20.6 12 13.9 13.9 12 20.6 10.1 13.9 3.4 12 10.1 10.1Z"/></svg></span>Packaging</span><span class="mq-pill">Type</span></span>
+    </div></div>
+  </div>
+</section>
+
+<style>
+.cauldron-marquee-strip {
+  background: var(--cauldron-c-primary);
+  padding: var(--cauldron-space-7) 0 var(--cauldron-space-8);
+  overflow: hidden;
+}
+.cauldron-marquee-strip .mq-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-5);
+}
+.cauldron-marquee-strip .mq-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cauldron-space-3);
+  padding: 0 var(--cauldron-space-6);
+}
+.cauldron-marquee-strip .mq-label {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--on-primary);
+}
+.cauldron-marquee-strip .mq-toggle {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--on-primary) 35%, transparent);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.cauldron-marquee-strip .mq-toggle:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+.cauldron-marquee-strip .mq-toggle:focus-visible {
+  outline: 2px solid var(--on-primary);
+  outline-offset: 2px;
+}
+.cauldron-marquee-strip .mq-row {
+  overflow: hidden;
+  /* Hard-clipped, not faded: a vignette washes out both a word and a pill's own
+     background as they leave, which drops the pair to 4:1 at the edges. */
+}
+.cauldron-marquee-strip .mq-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+.cauldron-marquee-strip .mq-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cauldron-space-6);
+  padding-right: var(--cauldron-space-6);
+}
+.cauldron-marquee-strip .mq-left {
+  animation: mq-left 26s linear infinite;
+}
+.cauldron-marquee-strip .mq-right {
+  animation: mq-right 30s linear infinite;
+}
+.cauldron-marquee-strip .mq-row:hover .mq-track,
+.cauldron-marquee-strip .mq-wrap.is-paused .mq-track {
+  animation-play-state: paused;
+}
+.cauldron-marquee-strip .mq-mark {
+  font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-6);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--on-primary);
+}
+.cauldron-marquee-strip .mq-mark.mq-serif {
+  font-family: var(--cauldron-font-display);
+  font-style: italic;
+  font-weight: 600;
+}
+.cauldron-marquee-strip .mq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: var(--cauldron-size-3);
+  font-weight: 700;
+  color: var(--cauldron-c-ink);
+  background: var(--cauldron-c-surface);
+  padding: 10px 20px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease;
+}
+.cauldron-marquee-strip .mq-pill:hover {
+  transform: translateY(-2px);
+}
+.cauldron-marquee-strip .mq-star svg {
+  width: 0.8em;
+  height: 0.8em;
+  display: block;
+}
+@keyframes mq-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes mq-right {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-marquee-strip .mq-left, .cauldron-marquee-strip .mq-right {
+    animation: none;
+  }
+  .cauldron-marquee-strip .mq-toggle, .cauldron-marquee-strip .mq-pill {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+for (const root of document.querySelectorAll('.cauldron-marquee-strip [data-mq]')) {
+  const btn = root.querySelector('[data-mq-toggle]');
+  if (!btn || btn.dataset.mqBound) continue;
+  btn.dataset.mqBound = '1';
+  btn.addEventListener('click', () => {
+    const paused = root.classList.toggle('is-paused');
+    btn.textContent = paused ? 'Resume motion' : 'Pause motion';
+  });
+}
+</script>

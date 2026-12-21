@@ -1,0 +1,119 @@
+---
+// Editorial Hero — Cauldron catalogue piece.
+---
+
+<section class="cauldron-editorial-hero">
+  <div class="eh-split">
+    <div class="eh-copy">
+      <span class="c-kicker eh-kicker">Stone conservation — Fitzroy, Melbourne</span>
+      <h1>Old stone, given <br />another hundred years.</h1>
+      <p>A four-person studio on Gertrude Street. We clean, repair and recarve bluestone, sandstone and granite, by hand, and add only what the building can carry.</p>
+      <div class="eh-actions"><a class="c-btn c-btn-primary" href="/work/">See recent work</a><a class="c-btn c-btn-secondary" href="/contact/">Book a site visit</a></div>
+      <p class="eh-note">Last completed: the bluestone plinth of the Hartley Street warehouse, Collingwood&nbsp;(2025).</p>
+    </div>
+    <figure class="eh-figure"><img src="{{lookbook:pavilion}}" width="560" height="700" loading="eager" decoding="async" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" /><figcaption>From our reference shelf: carved granite at Madurai, c.&nbsp;1868. Cleveland Museum of Art (CC0).</figcaption></figure>
+  </div>
+</section>
+
+<style>
+.cauldron-editorial-hero {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-6);
+}
+.cauldron-editorial-hero .eh-split {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: var(--cauldron-space-7);
+  align-items: center;
+}
+.cauldron-editorial-hero .eh-kicker {
+  --kicker-ink: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  margin-bottom: var(--cauldron-space-4);
+  /* Breaks as two even lines on a phone, never one word on its own. */
+  text-wrap: balance;
+}
+/* 400 is the display face's own weight; the size carries the headline. 1.14
+   keeps Anton's caps and descenders apart in Silver Screen, and Instrument
+   Serif's long descenders clear the next line in Componine. */
+.cauldron-editorial-hero .eh-copy h1 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2rem, 4.4vw, var(--cauldron-size-8));
+  font-weight: 400;
+  line-height: 1.14;
+  text-wrap: balance;
+  color: var(--cauldron-c-ink);
+  margin: 0 0 var(--cauldron-space-4);
+}
+.cauldron-editorial-hero .eh-copy p {
+  max-width: 44ch;
+  /* Softer than ink, firmer than muted: body copy still has to be read. */
+  color: color-mix(in srgb, var(--cauldron-c-ink) 76%, var(--cauldron-c-muted));
+  font-size: var(--cauldron-size-3);
+  line-height: 1.6;
+  margin: 0 0 var(--cauldron-space-6);
+}
+.cauldron-editorial-hero .eh-actions {
+  display: flex;
+  gap: var(--cauldron-space-3);
+  flex-wrap: wrap;
+}
+/* Higher specificity than .eh-copy p, so the note keeps its size and spacing. */
+.cauldron-editorial-hero .eh-copy .eh-note {
+  max-width: none;
+  margin: var(--cauldron-space-6) 0 0;
+  padding-top: var(--cauldron-space-3);
+  border-top: 1px solid var(--cauldron-c-line);
+  font-size: var(--cauldron-size-1);
+  line-height: 1.4;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-editorial-hero .eh-figure {
+  width: 100%;
+  margin: 0;
+  border-radius: var(--cauldron-radius-card, 18px);
+  overflow: hidden;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+}
+/* Cropped into the carved wall, past the plate's pale scan edge and the empty
+   sky; the stonework runs to the frame on every side. */
+.cauldron-editorial-hero .eh-figure img {
+  display: block;
+  width: 150%;
+  height: clamp(300px, 40vw, 380px);
+  margin-left: -9%;
+  object-fit: cover;
+  object-position: 50% 72%;
+}
+.cauldron-editorial-hero .eh-figure figcaption {
+  padding: var(--cauldron-space-3);
+  font-size: var(--cauldron-size-1);
+  line-height: 1.45;
+  color: var(--cauldron-c-muted);
+}
+@media (max-width: 768px) {
+  .cauldron-editorial-hero {
+    padding: var(--cauldron-space-5) var(--cauldron-space-5);
+  }
+  .cauldron-editorial-hero .eh-split {
+    grid-template-columns: 1fr;
+    gap: var(--cauldron-space-6);
+  }
+  /* The desktop break is a considered two lines; on a phone the browser can
+     balance better than a fixed br. */
+  .cauldron-editorial-hero .eh-copy h1 br {
+    display: none;
+  }
+  .cauldron-editorial-hero .eh-figure img {
+    height: 300px;
+  }
+}
+@media (max-width: 480px) {
+  .cauldron-editorial-hero .eh-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+</style>
