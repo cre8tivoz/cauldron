@@ -1,17 +1,43 @@
 //! AST-backed CSS (`lightningcss`) and span-accurate Astro/HTML editing engine
-//! for Cauldron.
-//!
-//! Populated in Milestone 2 (`rusty-cauldron-m2-core-engine`).
+//! for Cauldron: element editing, responsive stylesheets, page sections, SEO,
+//! content collections, and the unified checked `actions` boundary.
 
-/// Workspace crate identifier used by integration sanity checks.
-pub const CRATE_NAME: &str = "cauldron-edit";
+pub mod actions;
+pub mod content;
+pub mod css;
+pub mod error;
+pub mod html;
+pub mod sections;
+pub mod seo;
 
-#[cfg(test)]
-mod tests {
-    use super::CRATE_NAME;
-
-    #[test]
-    fn crate_identity_is_set() {
-        assert_eq!(CRATE_NAME, "cauldron-edit");
-    }
-}
+pub use actions::{
+    ActionClash, ActionRequest, ActionResult, ActionWriteRecord, MAX_SOURCE_BYTES,
+    is_read_only_action, run_action, source_at, validate_page_slug,
+};
+pub use content::{
+    ContentCollection, ContentEntry, ContentEntryRef, ContentField, ContentFieldType,
+    compute_schema_hash, is_iso_date, list_collections, read_entry, save_entry_fields,
+};
+pub use css::{
+    ParsedResponsiveCss, RESPONSIVE_END, RESPONSIVE_START, ResponsiveBreakpoint, ResponsiveRuleSet,
+    edit_css_rule_in_text, format_css_ast, is_safe_responsive_value, is_valid_css_property,
+    is_valid_responsive_id, parse_responsive_css, serialize_responsive_css, validate_css,
+    wire_responsive_import,
+};
+pub use error::EditError;
+pub use html::{
+    Attribute, EditOperation, EditResult, ElementSnapshot, Location, NamedAttr, Tag, apply_edit,
+    find_closing_tag, find_expression_block_end, find_tag, frontmatter_end, is_valid_attr_name,
+    is_valid_tag_name, line_col_to_offset, offset_to_line_col, parse_tag, snapshot_element,
+    split_style_declarations,
+};
+pub use sections::{
+    PageSection, SectionSpan, delete_section_in_text, duplicate_section_in_text,
+    find_section_blocks, insert_section_in_text, is_valid_anchor_id, reorder_sections_in_text,
+    set_section_anchor_in_text,
+};
+pub use seo::{
+    SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SeoEntrySummary, SeoStorage, SeoValues,
+    evaluate_seo_issues, is_safe_image_ref, list_seo_pages, sanitize_single_line,
+    write_page_head_seo,
+};
