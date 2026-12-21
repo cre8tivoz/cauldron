@@ -1,0 +1,121 @@
+---
+// Stat Band — Cauldron catalogue piece.
+---
+
+<section class="cauldron-stat-band">
+  <div class="st-band" data-st>
+    <div class="st-item"><span class="st-chip">▲ 2 this year</span><span class="st-num"><span class="st-val" data-count="12">12</span></span><span class="st-lab">Years practising</span></div>
+    <div class="st-item"><span class="st-chip">▲ 18%</span><span class="st-num"><span class="st-val" data-count="140">140</span><em>+</em></span><span class="st-lab">Sites shipped</span></div>
+    <div class="st-item"><span class="st-chip">★ Awwwards</span><span class="st-num"><span class="st-val" data-count="9">9</span></span><span class="st-lab">Design awards</span></div>
+  </div>
+</section>
+
+<style>
+.cauldron-stat-band {
+  background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--cauldron-c-primary) 30%, var(--cauldron-c-ink)) 0%, var(--cauldron-c-ink) 70%);
+  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+}
+.cauldron-stat-band .st-band {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  border-radius: var(--cauldron-radius-card, 22px);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 18%, transparent);
+  background: color-mix(in srgb, var(--cauldron-c-surface) 6%, transparent);
+  overflow: hidden;
+}
+.cauldron-stat-band .st-item {
+  padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cauldron-space-2);
+  transition: background-color 180ms ease;
+}
+.cauldron-stat-band .st-item:hover {
+  background: color-mix(in srgb, var(--cauldron-c-surface) 5%, transparent);
+}
+.cauldron-stat-band .st-item + .st-item {
+  border-left: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 16%, transparent);
+}
+.cauldron-stat-band .st-chip {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  color: var(--cauldron-c-ink);
+  background: var(--cauldron-c-surface);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.cauldron-stat-band .st-num {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(3rem, 7vw, 5rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-surface);
+}
+.cauldron-stat-band .st-num em {
+  font-style: normal;
+  color: color-mix(in srgb, var(--cauldron-c-surface) 72%, var(--cauldron-c-primary));
+}
+.cauldron-stat-band .st-lab {
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--cauldron-c-surface) 76%, var(--cauldron-c-ink));
+}
+@media (max-width: 768px) {
+  .cauldron-stat-band .st-band {
+    grid-template-columns: 1fr;
+  }
+  .cauldron-stat-band .st-item + .st-item {
+    border-left: none;
+    border-top: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 16%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-stat-band .st-item {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+// Counts figures smoothly from 0 to their target once the band enters view.
+const stReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const band of document.querySelectorAll('.cauldron-stat-band [data-st]')) {
+  if (band.dataset.ready || stReduced) continue;
+  band.dataset.ready = '1';
+  const vals = [...band.querySelectorAll('.st-val[data-count]')];
+  let started = false;
+  const run = () => {
+    if (started) return;
+    started = true;
+    const t0 = performance.now();
+    const dur = 750;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      for (const el of vals) {
+        const target = Number(el.dataset.count) || 0;
+        el.textContent = String(Math.round(target * ease));
+      }
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        run();
+        io.disconnect();
+      }
+    }, { threshold: 0.25 });
+    io.observe(band);
+  } else {
+    run();
+  }
+}
+</script>

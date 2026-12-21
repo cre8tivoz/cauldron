@@ -1,10 +1,11 @@
 # Dependencies
 node_modules/
 
-# Build output (Vite and Electron Forge)
+# Build output (Vite, Electron Forge, and Cargo)
 .vite/
 dist/
 out/
+/target/
 
 # Logs and crash reports
 logs

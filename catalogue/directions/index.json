@@ -1,0 +1,81 @@
+{
+  "referenceStructure": {
+    "density": "Use a centred content column capped at 72rem. Section padding comes from the spacing scale (space-8 or space-9); card and grid gutters from space-5 or space-6. Keep body text in a 60-75 character measure rather than stretching it to the full shell.",
+    "displayType": "Hierarchy comes from the measured size scale, not invented in-between sizes. Keep body copy at size-3 (17px) or larger; use size-2 (15px) only for short labels, never for essential body text. Leave case and tracking neutral unless the measured site clearly uses them.",
+    "surfaces": "Prefer flat measured colour fields and 1px line hairlines. Do not add shadows or extra surfaces that were not measured; depth must come from the measured palette until a person chooses a starter direction.",
+    "states": "Every control still needs a visible hover and focus-visible change: darken or lighten the measured primary by one step on hover, and use a 2px ink or primary outline at 3:1 or better on focus-visible. Disabled controls keep readable text at 4.5:1; never simulate disabled with low-opacity text.",
+    "mobile": "Below 768px collapse multi-column layouts to one column, keep section padding at space-8 (48px), and let display type scale down without changing family or weight. Navigation becomes a labelled text menu. All motion stops under prefers-reduced-motion: reduce."
+  },
+  "directions": [
+    {
+      "id": "long-lunch",
+      "name": "Long Lunch",
+      "forWhom": "Cafés and restaurants",
+      "path": "directions/long-lunch.json",
+      "heroImage": "assets/directions/long-lunch.webp"
+    },
+    {
+      "id": "clear-ground",
+      "name": "Clear Ground",
+      "forWhom": "Health, physio and wellness",
+      "path": "directions/clear-ground.json",
+      "heroImage": "assets/directions/good-measure.webp"
+    },
+    {
+      "id": "solid-ground",
+      "name": "Solid Ground",
+      "forWhom": "Trades and builders",
+      "path": "directions/solid-ground.json",
+      "heroImage": "assets/directions/solid-ground.webp"
+    },
+    {
+      "id": "silver-screen",
+      "name": "Silver Screen",
+      "forWhom": "Creative studios",
+      "path": "directions/silver-screen.json",
+      "heroImage": "assets/directions/big-idea.webp"
+    },
+    {
+      "id": "the-edit",
+      "name": "The Edit",
+      "forWhom": "Boutique retail and fashion",
+      "path": "directions/the-edit.json",
+      "heroImage": "assets/directions/the-edit.webp"
+    },
+    {
+      "id": "after-hours",
+      "name": "After Hours",
+      "forWhom": "Arts, film and venues",
+      "path": "directions/after-hours.json",
+      "heroImage": "assets/directions/after-hours.webp"
+    },
+    {
+      "id": "open-house",
+      "name": "Open House",
+      "forWhom": "Makers, food producers and families",
+      "path": "directions/open-house.json",
+      "heroImage": "assets/directions/little-neighbours.webp"
+    },
+    {
+      "id": "componine",
+      "name": "Componine",
+      "forWhom": "Creative studios and art-led portfolios",
+      "path": "directions/componine.json",
+      "heroImage": "assets/directions/open-house.webp"
+    },
+    {
+      "id": "niki-studio",
+      "name": "Niki Studio",
+      "forWhom": "Branding studios and artist portfolios",
+      "path": "directions/niki-studio.json",
+      "heroImage": "assets/directions/soft-ritual.webp"
+    },
+    {
+      "id": "henry-from-online",
+      "name": "Henry From Online",
+      "forWhom": "Designers and writer-portfolios",
+      "path": "directions/henry-from-online.json",
+      "heroImage": "assets/directions/quiet-frame.webp"
+    }
+  ]
+}

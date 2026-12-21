@@ -1,0 +1,115 @@
+---
+// Soft-light button — Cauldron starter piece.
+---
+
+<section class="cauldron-glow-action">
+  <div class="wrap">
+    <p class="c-kicker">March intake</p>
+    <h2>Three days a week, kept clear for new work.</h2>
+    <p class="note">Forty-five minutes with the two of us, a look at what you are making, and a straight answer on timing.</p>
+    <div class="stage">
+      <a class="c-btn c-btn-primary c-btn-lg glow" href="/contact/">Book a studio chat</a>
+    </div>
+    <p class="alt"><a href="/work/">Or see what we built last year</a></p>
+  </div>
+</section>
+
+<style>
+.cauldron-glow-action {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.cauldron-glow-action .wrap {
+  width: 100%;
+  max-width: 38rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cauldron-glow-action h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.75rem, 4vw, var(--cauldron-size-8));
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--cauldron-space-4);
+  text-wrap: balance;
+}
+.cauldron-glow-action .note {
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-7);
+  max-width: 46ch;
+}
+.cauldron-glow-action .stage {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: var(--cauldron-space-6);
+}
+.cauldron-glow-action .stage::before {
+  content: '';
+  position: absolute;
+  /* The halo follows the button's own box, so it stays even on every side and
+     reads as light under the control rather than a smudge beside it. */
+  inset: -8px;
+  background: var(--cauldron-c-primary);
+  filter: blur(20px);
+  opacity: 0.45;
+  /* Light is soft whatever the button's shape: the glow stays a rounded blob. */
+  border-radius: var(--cauldron-radius-4);
+  transition: opacity var(--cauldron-motion-quick) var(--cauldron-motion-easing);
+  z-index: 0;
+}
+.cauldron-glow-action .stage:hover::before {
+  opacity: 0.58;
+}
+.cauldron-glow-action .glow {
+  position: relative;
+  z-index: 1;
+  transition:
+    transform var(--cauldron-motion-quick) var(--cauldron-motion-easing),
+    box-shadow var(--cauldron-motion-quick) var(--cauldron-motion-easing);
+}
+.cauldron-glow-action .glow:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--cauldron-c-ink) 12%, transparent);
+}
+.cauldron-glow-action .glow:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+.cauldron-glow-action .alt {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-glow-action .alt a {
+  color: var(--cauldron-c-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--cauldron-c-ink) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.cauldron-glow-action .alt a:hover {
+  text-decoration-color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  text-decoration-thickness: 2px;
+}
+.cauldron-glow-action .alt a:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-glow-action .glow,
+  .cauldron-glow-action .stage::before {
+    transition: none;
+  }
+  .cauldron-glow-action .glow:hover {
+    transform: none;
+  }
+}
+</style>

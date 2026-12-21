@@ -1,0 +1,209 @@
+---
+// Masonry Gallery — Cauldron catalogue piece.
+---
+
+<section class="cauldron-masonry-gallery">
+  <div class="mg-wrap" data-mg>
+    <div class="mg-head">
+      <span class="c-kicker">Reference archive</span>
+      <h2 class="mg-heading">Four woodblock studies</h2>
+    </div>
+    <div class="mg-grid">
+      <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="01" data-mg-title="South Wind, Clear Sky" data-mg-src="{{lookbook:clear}}" data-mg-alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" aria-label="Open South Wind, Clear Sky"><img src="{{lookbook:clear}}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" /></button><figcaption><span class="mg-num">01</span><span>South Wind, Clear Sky</span></figcaption></figure>
+      <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="02" data-mg-title="Rain Below the Mountain" data-mg-src="{{lookbook:rain}}" data-mg-alt="Mount Fuji rising above dark storm clouds and a jagged streak of lightning" aria-label="Open Rain Below the Mountain"><img src="{{lookbook:rain}}" alt="Mount Fuji rising above dark storm clouds and a jagged streak of lightning" /></button><figcaption><span class="mg-num">02</span><span>Rain Below the Mountain</span></figcaption></figure>
+      <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="03" data-mg-title="Poem by Emperor Sanjo" data-mg-src="{{lookbook:sanjo}}" data-mg-alt="Robed courtiers gathered on an open palace veranda at night beneath a full moon" aria-label="Open Poem by Emperor Sanjo"><img src="{{lookbook:sanjo}}" alt="Robed courtiers gathered on an open palace veranda at night beneath a full moon" /></button><figcaption><span class="mg-num">03</span><span>Poem by Emperor Sanjo</span></figcaption></figure>
+      <figure class="mg-item"><button type="button" class="mg-trigger" data-mg-item data-mg-num="04" data-mg-title="Poem by Minamoto no Muneyuki" data-mg-src="{{lookbook:muneyuki}}" data-mg-alt="Travellers warming themselves around a smoky fire outside a shelter in the snow" aria-label="Open Poem by Minamoto no Muneyuki"><img src="{{lookbook:muneyuki}}" alt="Travellers warming themselves around a smoky fire outside a shelter in the snow" /></button><figcaption><span class="mg-num">04</span><span>Poem by Minamoto no Muneyuki</span></figcaption></figure>
+    </div>
+    <dialog class="mg-lightbox" data-mg-dialog aria-label="Plate preview">
+      <div class="mg-dialog-card">
+        <div class="mg-dialog-bar">
+          <span class="mg-dialog-num" data-mg-dnum></span>
+          <h3 class="mg-dialog-title" data-mg-dtitle></h3>
+          <button type="button" class="mg-close" data-mg-close>Close</button>
+        </div>
+        <img class="mg-dialog-img" data-mg-dimg alt="" />
+      </div>
+    </dialog>
+  </div>
+</section>
+
+<style>
+.cauldron-masonry-gallery {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+}
+.cauldron-masonry-gallery .mg-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.cauldron-masonry-gallery .mg-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+  margin-bottom: var(--cauldron-space-5);
+}
+.cauldron-masonry-gallery .mg-heading {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.5rem, 3vw, var(--cauldron-size-6));
+  line-height: 1.1;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-masonry-gallery .mg-grid {
+  columns: 3;
+  column-gap: var(--cauldron-space-4);
+}
+.cauldron-masonry-gallery .mg-item {
+  break-inside: avoid;
+  margin: 0 0 var(--cauldron-space-4);
+  border-radius: var(--cauldron-radius-card, 14px);
+  overflow: hidden;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.25s ease;
+}
+.cauldron-masonry-gallery .mg-item:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+}
+.cauldron-masonry-gallery .mg-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cauldron-masonry-gallery .mg-trigger:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: -2px;
+}
+.cauldron-masonry-gallery .mg-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-masonry-gallery .mg-item:hover img {
+  transform: scale(1.04);
+}
+.cauldron-masonry-gallery .mg-item figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cauldron-space-2);
+  padding: var(--cauldron-space-3);
+  font-size: var(--cauldron-size-1);
+  color: var(--cauldron-c-muted);
+  border-top: 1px solid var(--cauldron-c-line);
+}
+.cauldron-masonry-gallery .mg-num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-masonry-gallery .mg-lightbox {
+  max-width: min(92vw, 720px);
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 16px);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32);
+}
+.cauldron-masonry-gallery .mg-lightbox::backdrop {
+  background: rgba(10, 11, 18, 0.72);
+  backdrop-filter: blur(4px);
+}
+.cauldron-masonry-gallery .mg-dialog-card {
+  display: flex;
+  flex-direction: column;
+}
+.cauldron-masonry-gallery .mg-dialog-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--cauldron-space-3);
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  border-bottom: 1px solid var(--cauldron-c-line);
+}
+.cauldron-masonry-gallery .mg-dialog-num {
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-masonry-gallery .mg-dialog-title {
+  flex: 1;
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.2;
+}
+.cauldron-masonry-gallery .mg-close {
+  appearance: none;
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: var(--cauldron-size-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cauldron-masonry-gallery .mg-close:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-masonry-gallery .mg-dialog-img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  background: var(--cauldron-c-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-masonry-gallery .mg-item,
+  .cauldron-masonry-gallery .mg-item img {
+    transition: none;
+  }
+  .cauldron-masonry-gallery .mg-item:hover,
+  .cauldron-masonry-gallery .mg-item:hover img {
+    transform: none;
+  }
+}
+@media (max-width: 768px) {
+  .cauldron-masonry-gallery .mg-grid {
+    columns: 1;
+  }
+}
+</style>
+
+<script>
+for (const root of document.querySelectorAll('.cauldron-masonry-gallery [data-mg]')) {
+  const dialog = root.querySelector('[data-mg-dialog]');
+  if (!dialog || root.dataset.mgBound) continue;
+  root.dataset.mgBound = '1';
+  const dImg = dialog.querySelector('[data-mg-dimg]');
+  const dTitle = dialog.querySelector('[data-mg-dtitle]');
+  const dNum = dialog.querySelector('[data-mg-dnum]');
+  const closeBtn = dialog.querySelector('[data-mg-close]');
+  for (const btn of root.querySelectorAll('[data-mg-item]')) {
+    btn.addEventListener('click', () => {
+      if (dImg) {
+        dImg.src = btn.dataset.mgSrc || '';
+        dImg.alt = btn.dataset.mgAlt || '';
+      }
+      if (dTitle) dTitle.textContent = btn.dataset.mgTitle || '';
+      if (dNum) dNum.textContent = btn.dataset.mgNum || '';
+      if (!dialog.open) dialog.showModal();
+    });
+  }
+  closeBtn?.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+}
+</script>

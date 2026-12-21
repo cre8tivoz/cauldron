@@ -1,0 +1,129 @@
+---
+// Grain Gradient — Cauldron catalogue piece.
+---
+
+<section class="cauldron-grain-gradient">
+  <div class="gg-stage" data-gg>
+    <div class="gg-orb gg-orb-a" aria-hidden="true"></div>
+    <div class="gg-orb gg-orb-b" aria-hidden="true"></div>
+    <div class="gg-grain" aria-hidden="true"></div>
+    <div class="gg-content">
+      <span class="gg-tag">New collection</span>
+      <h2>Warmth you can feel.</h2>
+      <p>A gradient wash with a tactile grain.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-grain-gradient {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  padding: 0;
+  background: var(--cauldron-c-bg);
+}
+.cauldron-grain-gradient .gg-stage {
+  --gx: 0px;
+  --gy: 0px;
+  position: relative;
+  overflow: hidden;
+  flex: 1 0 auto;
+  padding: var(--cauldron-space-10) var(--cauldron-space-6);
+  min-height: 320px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(155deg, var(--cauldron-c-primary), color-mix(in srgb, var(--cauldron-c-primary) 80%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary))));
+}
+.cauldron-grain-gradient .gg-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(48px);
+}
+.cauldron-grain-gradient .gg-orb-a {
+  width: 320px;
+  height: 320px;
+  top: -90px;
+  left: -40px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 75%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)));
+  opacity: 0.22;
+  transform: translate(var(--gx), var(--gy));
+  transition: transform 0.35s ease-out;
+}
+.cauldron-grain-gradient .gg-orb-b {
+  width: 340px;
+  height: 340px;
+  right: -60px;
+  bottom: -100px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 75%, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)));
+  opacity: 0.2;
+  transform: translate(calc(var(--gx) * -0.7), calc(var(--gy) * -0.7));
+  transition: transform 0.35s ease-out;
+}
+.cauldron-grain-gradient .gg-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.cauldron-grain-gradient .gg-content {
+  position: relative;
+  text-align: center;
+  max-width: 640px;
+}
+.cauldron-grain-gradient .gg-tag {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  margin-bottom: var(--cauldron-space-4);
+  font-weight: 700;
+}
+.cauldron-grain-gradient .gg-content h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2rem, 5vw, var(--cauldron-size-8));
+  color: var(--on-primary);
+  margin: 0 0 var(--cauldron-space-3);
+  font-weight: 700;
+}
+.cauldron-grain-gradient .gg-content p {
+  color: var(--on-primary);
+  font-size: var(--cauldron-size-3);
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-grain-gradient .gg-orb-a,
+  .cauldron-grain-gradient .gg-orb-b {
+    transform: none;
+    transition: none;
+  }
+}
+</style>
+
+<script>
+const reduceGg = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduceGg) {
+  for (const stage of document.querySelectorAll('.cauldron-grain-gradient [data-gg]')) {
+    if (stage.dataset.ggBound) continue;
+    stage.dataset.ggBound = '1';
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dx = ((e.clientX - r.left) / r.width - 0.5) * 28;
+      const dy = ((e.clientY - r.top) / r.height - 0.5) * 22;
+      stage.style.setProperty('--gx', dx.toFixed(1) + 'px');
+      stage.style.setProperty('--gy', dy.toFixed(1) + 'px');
+    });
+    stage.addEventListener('pointerleave', () => {
+      stage.style.setProperty('--gx', '0px');
+      stage.style.setProperty('--gy', '0px');
+    });
+  }
+}
+</script>

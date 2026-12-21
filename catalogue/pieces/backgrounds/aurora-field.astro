@@ -1,0 +1,104 @@
+---
+// Aurora Field — Cauldron catalogue piece.
+---
+
+<section class="cauldron-aurora-field">
+  <div class="af-stage">
+    <div class="af-parallax" aria-hidden="true"><div class="af-aurora"></div></div>
+    <div class="af-content">
+      <h2>Light, moving softly.</h2>
+      <p>Layered gradients drift behind the type.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-aurora-field {
+  background: #07080c;
+  padding: 0;
+}
+.cauldron-aurora-field .af-stage {
+  --ax: 0px;
+  --ay: 0px;
+  position: relative;
+  overflow: hidden;
+  flex: 1 0 auto;
+  padding: var(--cauldron-space-10) var(--cauldron-space-6);
+  min-height: 340px;
+  display: grid;
+  place-items: center;
+}
+.cauldron-aurora-field .af-parallax {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(var(--ax), var(--ay), 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-aurora-field .af-aurora {
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(40% 55% at 30% 35%, color-mix(in srgb, var(--cauldron-c-primary) 55%, transparent) 0%, transparent 70%), radial-gradient(45% 60% at 72% 60%, color-mix(in srgb, var(--cauldron-c-accent, var(--cauldron-c-primary)) 42%, transparent) 0%, transparent 72%), radial-gradient(35% 45% at 55% 25%, color-mix(in srgb, var(--cauldron-c-primary-deep, var(--cauldron-c-primary)) 45%, transparent) 0%, transparent 70%);
+  filter: blur(46px);
+  animation: af-drift 16s ease-in-out infinite alternate;
+}
+/* Scrim: the aurora drifts bright behind the type, so the copy sits on its own
+   dark wash rather than on whatever phase the light happens to be in. */
+.cauldron-aurora-field .af-content {
+  position: relative;
+  text-align: center;
+  max-width: 700px;
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+  border-radius: 50% / 40%;
+  /* Soft, multi-stop scrim: a single hard stop reads as a grey box over the light. */
+  background: radial-gradient(58% 58% at 50% 50%, rgba(7, 8, 12, 0.82) 0%, rgba(7, 8, 12, 0.66) 38%, rgba(7, 8, 12, 0.32) 66%, rgba(7, 8, 12, 0) 88%);
+}
+.cauldron-aurora-field .af-content h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2.2rem, 5.5vw, var(--cauldron-size-8));
+  color: #f4f5f8;
+  margin: 0 0 var(--cauldron-space-3);
+  font-weight: 700;
+}
+.cauldron-aurora-field .af-content p {
+  color: #b9bdc9;
+  font-size: var(--cauldron-size-3);
+  margin: 0;
+}
+@keyframes af-drift {
+  from {
+    transform: translate3d(-4%, -2%, 0) rotate(-3deg);
+  }
+  to {
+    transform: translate3d(4%, 3%, 0) rotate(3deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-aurora-field .af-aurora {
+    animation: none;
+  }
+  .cauldron-aurora-field .af-parallax {
+    transition: none;
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Subtle cursor parallax across the aurora field when reduced-motion is off.
+const afReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const stage of document.querySelectorAll('.cauldron-aurora-field .af-stage')) {
+  if (stage.dataset.ready || afReduced) continue;
+  stage.dataset.ready = '1';
+  stage.addEventListener('pointermove', (event) => {
+    const r = stage.getBoundingClientRect();
+    const nx = (event.clientX - r.left) / Math.max(1, r.width) - 0.5;
+    const ny = (event.clientY - r.top) / Math.max(1, r.height) - 0.5;
+    stage.style.setProperty('--ax', (nx * -26).toFixed(1) + 'px');
+    stage.style.setProperty('--ay', (ny * -18).toFixed(1) + 'px');
+  });
+  stage.addEventListener('pointerleave', () => {
+    stage.style.setProperty('--ax', '0px');
+    stage.style.setProperty('--ay', '0px');
+  });
+}
+</script>

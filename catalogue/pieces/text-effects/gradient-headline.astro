@@ -1,0 +1,124 @@
+---
+// Gradient Headline — Cauldron catalogue piece.
+---
+
+<section class="cauldron-gradient-headline">
+  <div class="gh-stage" data-gh>
+    <div class="gh-glow" aria-hidden="true"></div>
+    <div class="gh-wrap">
+      <span class="c-kicker gh-kicker"><span class="gh-dot" aria-hidden="true"></span>Introducing</span>
+      <h2 class="gh-title">Colour that moves<br />with the light.</h2>
+      <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-gradient-headline {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  padding: 0;
+  background: var(--cauldron-c-bg);
+}
+.cauldron-gradient-headline .gh-stage {
+  --gx: 50%;
+  --gy: 45%;
+  position: relative;
+  overflow: hidden;
+  flex: 1 0 auto;
+  display: grid;
+  place-items: center;
+  padding: var(--cauldron-space-9) var(--cauldron-space-6);
+  text-align: center;
+  background: var(--cauldron-c-bg);
+}
+.cauldron-gradient-headline .gh-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(360px circle at var(--gx) var(--gy), color-mix(in srgb, var(--cauldron-c-primary) 9%, transparent), transparent 68%);
+  transition: opacity 0.25s ease;
+}
+.cauldron-gradient-headline .gh-wrap {
+  position: relative;
+  max-width: 820px;
+  margin: 0 auto;
+}
+.cauldron-gradient-headline .gh-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  margin-bottom: var(--cauldron-space-5);
+}
+.cauldron-gradient-headline .gh-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cauldron-c-primary) 70%, transparent);
+}
+.cauldron-gradient-headline .gh-title {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2.4rem, 6vw, var(--cauldron-size-9));
+  line-height: 1.04;
+  margin: 0 0 calc(var(--cauldron-space-4) - 0.18em);
+  padding-bottom: 0.18em;
+  /* descenders sit inside the clipped paint box */
+  font-weight: 700;
+  /* Every stop clears 3:1 for large text on the field: the accent is pulled towards ink, and primary-text is used where a direction has one. */
+  background-image: linear-gradient(110deg, var(--cauldron-c-primary-text, var(--cauldron-c-primary)), color-mix(in srgb, var(--cauldron-c-accent, var(--cauldron-c-primary)) 40%, var(--cauldron-c-ink)), var(--cauldron-c-primary-deep, var(--cauldron-c-primary-text, var(--cauldron-c-primary))), var(--cauldron-c-primary-text, var(--cauldron-c-primary)));
+  background-size: 280% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: gh-drift 9s ease-in-out infinite;
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--cauldron-c-primary) 30%, transparent));
+}
+.cauldron-gradient-headline .gh-sub {
+  color: color-mix(in srgb, var(--cauldron-c-ink) 76%, var(--cauldron-c-muted));
+  font-size: var(--cauldron-size-3);
+  margin: 0;
+}
+@keyframes gh-drift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-gradient-headline .gh-title {
+    animation: none;
+  }
+  .cauldron-gradient-headline .gh-glow {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+const reduceGh = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduceGh) {
+  for (const stage of document.querySelectorAll('.cauldron-gradient-headline [data-gh]')) {
+    if (stage.dataset.ghBound) continue;
+    stage.dataset.ghBound = '1';
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      stage.style.setProperty('--gx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+      stage.style.setProperty('--gy', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+    });
+    stage.addEventListener('pointerleave', () => {
+      stage.style.setProperty('--gx', '50%');
+      stage.style.setProperty('--gy', '45%');
+    });
+  }
+}
+</script>

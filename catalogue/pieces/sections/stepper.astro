@@ -1,0 +1,215 @@
+---
+// Process Stepper — Cauldron catalogue piece.
+---
+
+<section class="cauldron-stepper">
+  <div class="sp-wrap" data-sp>
+    <h2 class="sp-head">How a project runs</h2>
+    <ol class="sp-track">
+      <li class="sp-step sp-done">
+        <button type="button" class="sp-trigger" data-step="0" data-detail="Align on goals, target audience, page map, and project scope.">
+          <span class="sp-dot" aria-hidden="true">✓</span>
+          <b>Discovery</b>
+          <small>Goals, audience, scope</small>
+        </button>
+      </li>
+      <li class="sp-step sp-done">
+        <button type="button" class="sp-trigger" data-step="1" data-detail="Set typography, colour contrast tokens, surface depth, and layout rules.">
+          <span class="sp-dot" aria-hidden="true">✓</span>
+          <b>Direction</b>
+          <small>Type, colour, layout</small>
+        </button>
+      </li>
+      <li class="sp-step sp-now">
+        <button type="button" class="sp-trigger" data-step="2" aria-current="step" data-detail="Assemble portable Astro components, responsive grids, and clean markup.">
+          <span class="sp-dot" aria-hidden="true">3</span>
+          <b>Build</b>
+          <small>Real pages in Astro</small>
+        </button>
+      </li>
+      <li class="sp-step">
+        <button type="button" class="sp-trigger" data-step="3" data-detail="Audit accessibility, contrast, mobile overflow, and publish to production.">
+          <span class="sp-dot" aria-hidden="true">4</span>
+          <b>Launch</b>
+          <small>Checks, then live</small>
+        </button>
+      </li>
+    </ol>
+    <p class="sp-detail" aria-live="polite">Assemble portable Astro components, responsive grids, and clean markup.</p>
+  </div>
+</section>
+
+<style>
+.cauldron-stepper {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-stepper .sp-wrap {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.cauldron-stepper .sp-head {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.8rem, 4vw, var(--cauldron-size-7));
+  color: var(--cauldron-c-ink);
+  margin: 0 0 var(--cauldron-space-7);
+  font-weight: 700;
+  text-align: center;
+}
+.cauldron-stepper .sp-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--cauldron-space-4);
+  position: relative;
+}
+.cauldron-stepper .sp-track::before {
+  content: '';
+  position: absolute;
+  top: 22px;
+  left: 12%;
+  right: 12%;
+  height: 3px;
+  background: linear-gradient(90deg, var(--cauldron-c-primary) 0 var(--sp-progress, 66%), var(--cauldron-c-line) var(--sp-progress, 66%) 100%);
+  border-radius: 3px;
+}
+.cauldron-stepper .sp-step {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.cauldron-stepper .sp-trigger {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0 4px 6px;
+  border-radius: var(--cauldron-radius-control, 10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: transform var(--cauldron-motion-quick, 180ms) ease;
+}
+.cauldron-stepper .sp-trigger:hover {
+  transform: translateY(-2px);
+}
+.cauldron-stepper .sp-trigger:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary);
+  outline-offset: 4px;
+}
+.cauldron-stepper .sp-dot {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--cauldron-c-surface);
+  border: 3px solid var(--cauldron-c-line);
+  color: var(--cauldron-c-muted);
+  font-weight: 700;
+  z-index: 1;
+  transition:
+    background-color var(--cauldron-motion-quick, 180ms) ease,
+    border-color var(--cauldron-motion-quick, 180ms) ease,
+    box-shadow var(--cauldron-motion-quick, 180ms) ease,
+    color var(--cauldron-motion-quick, 180ms) ease;
+}
+.cauldron-stepper .sp-done .sp-dot {
+  background: var(--cauldron-c-primary);
+  border-color: var(--cauldron-c-primary);
+  color: var(--on-primary);
+}
+.cauldron-stepper .sp-now .sp-dot {
+  background: var(--cauldron-c-surface);
+  border-color: var(--cauldron-c-primary);
+  color: var(--cauldron-c-primary-deep, var(--cauldron-c-ink));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--cauldron-c-primary) 18%, transparent);
+}
+.cauldron-stepper .sp-trigger b {
+  font-family: var(--cauldron-font-display);
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-4);
+  margin-top: var(--cauldron-space-2);
+}
+.cauldron-stepper .sp-trigger small {
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-stepper .sp-detail {
+  margin: var(--cauldron-space-6) auto 0;
+  max-width: 560px;
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  border-radius: var(--cauldron-radius-card, 12px);
+  border: 1px solid var(--cauldron-c-line);
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  text-align: center;
+  line-height: 1.5;
+}
+@media (max-width: 768px) {
+  .cauldron-stepper .sp-track {
+    grid-template-columns: 1fr 1fr;
+    row-gap: var(--cauldron-space-6);
+  }
+  .cauldron-stepper .sp-track::before {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-stepper .sp-trigger,
+  .cauldron-stepper .sp-dot {
+    transition: none;
+  }
+  .cauldron-stepper .sp-trigger:hover {
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Switches active stage on click or Left/Right arrows and syncs the progress line.
+for (const wrap of document.querySelectorAll('.cauldron-stepper [data-sp]')) {
+  if (wrap.dataset.ready) continue;
+  wrap.dataset.ready = '1';
+  const track = wrap.querySelector('.sp-track');
+  const steps = [...wrap.querySelectorAll('.sp-step')];
+  const triggers = [...wrap.querySelectorAll('.sp-trigger')];
+  const detail = wrap.querySelector('.sp-detail');
+  const select = (index) => {
+    const active = Math.max(0, Math.min(steps.length - 1, index));
+    const pct = Math.round((active / Math.max(1, steps.length - 1)) * 100);
+    if (track) track.style.setProperty('--sp-progress', pct + '%');
+    steps.forEach((step, i) => {
+      step.classList.toggle('sp-done', i < active);
+      step.classList.toggle('sp-now', i === active);
+      const btn = triggers[i];
+      const dot = step.querySelector('.sp-dot');
+      if (btn) {
+        if (i === active) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      }
+      if (dot) dot.textContent = i < active ? '✓' : String(i + 1);
+    });
+    const text = triggers[active]?.dataset.detail || '';
+    if (detail && text) detail.textContent = text;
+  };
+  triggers.forEach((btn, i) => {
+    btn.addEventListener('click', () => select(i));
+    btn.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const next = (i + (event.key === 'ArrowRight' ? 1 : -1) + triggers.length) % triggers.length;
+        select(next);
+        triggers[next]?.focus();
+      }
+    });
+  });
+}
+</script>

@@ -1,0 +1,214 @@
+---
+// Comparison Table — Cauldron catalogue piece.
+---
+
+<section class="cauldron-comparison-table">
+  <div class="ct-wrap" data-ct>
+    <div class="ct-head">
+      <h2>Pick the plan that fits</h2>
+      <p>Every plan includes hosting setup and a handover call.</p>
+    </div>
+    <div class="ct-scroll" role="region" aria-label="Plan comparison" tabindex="0">
+      <table>
+        <caption class="ct-sr">Starter, Studio and Studio Plus compared by pages, design system, writing and support</caption>
+        <thead>
+          <tr>
+            <td class="ct-corner"></td>
+            <th scope="col" data-ct-col-cell="0"><button type="button" class="ct-col-btn" data-ct-col="0" aria-pressed="false"><span class="ct-plan">Starter</span><span class="ct-price">$900</span></button></th>
+            <th scope="col" data-ct-col-cell="1" class="ct-pick"><button type="button" class="ct-col-btn" data-ct-col="1" aria-pressed="true"><span class="ct-badge">Most chosen</span><span class="ct-plan">Studio</span><span class="ct-price">$3,400</span></button></th>
+            <th scope="col" data-ct-col-cell="2"><button type="button" class="ct-col-btn" data-ct-col="2" aria-pressed="false"><span class="ct-plan">Studio Plus</span><span class="ct-price">$6,200</span></button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Pages</th><td data-ct-col-cell="0">One page</td><td data-ct-col-cell="1" class="ct-pick">Up to 8</td><td data-ct-col-cell="2">Up to 20</td></tr>
+          <tr><th scope="row">Design system</th><td data-ct-col-cell="0"><span class="ct-no">Not included</span></td><td data-ct-col-cell="1" class="ct-pick"><span class="ct-check" aria-hidden="true"><svg class="ct-yes" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="ct-sr">Included</span></td><td data-ct-col-cell="2"><span class="ct-check" aria-hidden="true"><svg class="ct-yes" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="ct-sr">Included</span></td></tr>
+          <tr><th scope="row">Writing help</th><td data-ct-col-cell="0">Light edit</td><td data-ct-col-cell="1" class="ct-pick">One round</td><td data-ct-col-cell="2">Full copy</td></tr>
+          <tr><th scope="row">Support after launch</th><td data-ct-col-cell="0">2 weeks</td><td data-ct-col-cell="1" class="ct-pick">3 months</td><td data-ct-col-cell="2">12 months</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-comparison-table {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-comparison-table .ct-wrap {
+  /* Full width up to the cap: a centring flex parent would otherwise shrink-wrap
+     the wrap to the table's min-width, and the page, not the table, would scroll. */
+  width: 100%;
+  max-width: 920px;
+  min-width: 0;
+  margin: 0 auto;
+}
+.cauldron-comparison-table .ct-head {
+  margin-bottom: var(--cauldron-space-6);
+}
+.cauldron-comparison-table .ct-head h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-7);
+  line-height: 1.05;
+  margin: 0 0 var(--cauldron-space-2);
+}
+.cauldron-comparison-table .ct-head p {
+  margin: 0;
+  color: var(--cauldron-c-muted);
+  font-size: var(--cauldron-size-3);
+}
+/* The table scrolls inside its own region on a phone, never the page. */
+.cauldron-comparison-table .ct-scroll {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 12px);
+  background: var(--cauldron-c-surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.05);
+}
+.cauldron-comparison-table .ct-scroll:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-comparison-table table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: var(--cauldron-size-2);
+}
+.cauldron-comparison-table th,
+.cauldron-comparison-table td {
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--cauldron-c-line);
+  transition: background-color 0.18s ease;
+}
+.cauldron-comparison-table tbody tr:last-child > * {
+  border-bottom: none;
+}
+.cauldron-comparison-table tbody tr:hover > * {
+  background: color-mix(in srgb, var(--cauldron-c-ink) 3%, var(--cauldron-c-surface));
+}
+.cauldron-comparison-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--cauldron-c-surface);
+  text-align: left;
+  font-weight: 600;
+}
+.cauldron-comparison-table thead th {
+  vertical-align: bottom;
+}
+.cauldron-comparison-table .ct-col-btn {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: var(--cauldron-space-2) var(--cauldron-space-1);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--cauldron-c-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.cauldron-comparison-table .ct-col-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-comparison-table .ct-plan {
+  display: block;
+  font-size: var(--cauldron-size-2);
+  font-weight: 700;
+}
+.cauldron-comparison-table .ct-price {
+  display: block;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.cauldron-comparison-table .ct-badge {
+  display: inline-block;
+  margin-bottom: var(--cauldron-space-2);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+/* The pick is a tint across the whole column, not a bar down one side. */
+.cauldron-comparison-table .ct-pick,
+.cauldron-comparison-table tbody tr:hover > .ct-pick {
+  background: color-mix(in srgb, var(--cauldron-c-primary) 16%, var(--cauldron-c-surface));
+}
+.cauldron-comparison-table .ct-no {
+  color: var(--cauldron-c-muted);
+}
+.cauldron-comparison-table .ct-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+}
+.cauldron-comparison-table .ct-yes {
+  width: 14px;
+  height: 14px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cauldron-comparison-table .ct-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-comparison-table th,
+  .cauldron-comparison-table td {
+    transition: none;
+  }
+}
+@media (max-width: 640px) {
+  .cauldron-comparison-table {
+    padding: var(--cauldron-space-7) var(--cauldron-space-4);
+  }
+}
+</style>
+
+<script>
+for (const root of document.querySelectorAll('.cauldron-comparison-table [data-ct]')) {
+  if (root.dataset.ctBound) continue;
+  root.dataset.ctBound = '1';
+  const buttons = [...root.querySelectorAll('[data-ct-col]')];
+  const cells = [...root.querySelectorAll('[data-ct-col-cell]')];
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const col = btn.dataset.ctCol;
+      for (const b of buttons) {
+        b.setAttribute('aria-pressed', String(b.dataset.ctCol === col));
+      }
+      for (const cell of cells) {
+        cell.classList.toggle('ct-pick', cell.dataset.ctColCell === col);
+      }
+    });
+  }
+}
+</script>

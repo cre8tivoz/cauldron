@@ -1,0 +1,85 @@
+{
+  "id": "clear-ground",
+  "name": "Clear Ground",
+  "forWhom": "Health, physio and wellness",
+  "learnedFrom": "kihealth.com",
+  "colours": {
+    "bg": "#fffcf8",
+    "surface": "#ffffff",
+    "ink": "#14201f",
+    "muted": "#55605e",
+    "primary": "#003f3c",
+    "primary-soft": "#dfeae8",
+    "accent": "#f2d06b",
+    "danger": "#eb0000",
+    "line": "#e4e0d8"
+  },
+  "fonts": {
+    "display": {
+      "family": "Newsreader",
+      "package": "@fontsource/newsreader",
+      "weights": [
+        400,
+        600
+      ]
+    },
+    "body": {
+      "family": "Public Sans",
+      "package": "@fontsource/public-sans",
+      "weights": [
+        400,
+        600
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 1,
+    "card": 2
+  },
+  "motion": {
+    "quick": "160ms",
+    "settle": "260ms",
+    "easing": "cubic-bezier(0.25, 0.6, 0.3, 1)"
+  },
+  "character": "Calm, not clinical: warm white, deep forest green, soft yellow highlights. Airy line lengths and quiet borders. Reassuring rather than medical.",
+  "watch": "Never let green turn minty or the page turn sterile. Keep body text large enough for older readers and every tap target generous.",
+  "structure": {
+    "density": "Content caps at 80rem with space-9 (64px) side padding on desktop; sections use space-9 top and bottom, cards use a space-3 (8px) gutter, and the service grid is two columns that become one below 768px. Keep a narrower 42rem text column inside the wide shell for 60-75 character measures.",
+    "displayType": "One humanist sans for everything; headings sit at weight 400 at size-7 or size-8, separated by size and space rather than weight. Body is size-3 or size-4 (17-20px) with 1.6 leading; labels are size-2 (15px) with 0.02em tracking, uppercase only on short badges. Use 600 only for inline emphasis.",
+    "surfaces": "Soft but restrained: cream bg, white cards with a 1px line hairline and at most one small shadow mixed from line. Media is square-cornered (radius-0); cards may use radius-1 or radius-2. No stacked shadows; modals use a scrim rather than floating glass.",
+    "states": "Primary buttons: deep green fill to ink fill on hover, with a 3:1 accent ring on focus-visible. Secondary buttons are green text on bg with a line border. Inputs are surface with a line border; danger is for validation text and icons only. Disabled uses muted text with a line border and no shadow.",
+    "mobile": "The header collapses to one labelled menu button in a sticky bar no taller than space-10; the desktop 8px grid becomes vertical stacking with space-6 (24px) gaps. Section padding drops to space-8 (48px), body stays at least size-3 (17px), and the slide-in entrance is removed under reduced motion."
+  }
+}

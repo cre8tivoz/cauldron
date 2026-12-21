@@ -1,0 +1,183 @@
+---
+// Pricing Ticket — Cauldron catalogue piece.
+---
+
+<section class="cauldron-pricing-ticket">
+  <div class="pt-wrap" data-pt>
+    <div class="pt-toggle" role="group" aria-label="Billing cadence">
+      <button type="button" class="pt-mode" data-mode="project" aria-pressed="true">Project</button>
+      <button type="button" class="pt-mode" data-mode="retainer" aria-pressed="false">Retainer</button>
+    </div>
+    <div class="pt-ticket">
+      <div class="pt-main">
+        <span class="pt-tier">Studio</span>
+        <span class="pt-price">$3,400</span>
+        <span class="pt-per">per project</span>
+      </div>
+      <div class="pt-stub">
+        <ul class="pt-list"><li>Full design system</li><li>Up to 8 pages</li><li>Handover &amp; support</li></ul>
+        <a class="c-btn c-btn-primary pt-cta" href="/contact/">Choose Studio</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-pricing-ticket {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  display: grid;
+  place-items: center;
+}
+.cauldron-pricing-ticket .pt-wrap {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cauldron-space-5);
+}
+.cauldron-pricing-ticket .pt-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+}
+.cauldron-pricing-ticket .pt-mode {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--cauldron-c-ink);
+  font: inherit;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.cauldron-pricing-ticket .pt-mode[aria-pressed="true"] {
+  background: var(--cauldron-c-primary-solid, var(--cauldron-c-primary));
+  color: var(--on-primary);
+}
+.cauldron-pricing-ticket .pt-ticket {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  width: 100%;
+  border-radius: var(--cauldron-radius-card, 18px);
+  overflow: hidden;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-pricing-ticket .pt-ticket:hover {
+  transform: translateY(-2px);
+}
+.cauldron-pricing-ticket .pt-main {
+  background: var(--cauldron-c-primary-solid, var(--cauldron-c-primary));
+  color: var(--on-primary);
+  padding: var(--cauldron-space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.cauldron-pricing-ticket .pt-tier {
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--on-primary);
+}
+.cauldron-pricing-ticket .pt-price {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-8);
+  font-weight: 700;
+  line-height: 1;
+}
+.cauldron-pricing-ticket .pt-per {
+  font-size: var(--cauldron-size-1);
+  color: var(--on-primary);
+}
+.cauldron-pricing-ticket .pt-stub {
+  padding: var(--cauldron-space-6);
+  border-left: 2px dashed var(--cauldron-c-line);
+}
+.cauldron-pricing-ticket .pt-stub ul {
+  margin: 0 0 var(--cauldron-space-5);
+  padding-left: 1.1em;
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-2);
+  line-height: 1.8;
+}
+.cauldron-pricing-ticket .pt-cta {
+  --btn-fill: var(--cauldron-c-ink);
+  --btn-text: var(--cauldron-c-surface);
+  --btn-hover: color-mix(in oklab, var(--cauldron-c-ink) 86%, var(--cauldron-c-surface));
+}
+@media (max-width: 640px) {
+  .cauldron-pricing-ticket .pt-ticket {
+    grid-template-columns: 1fr;
+  }
+  .cauldron-pricing-ticket .pt-stub {
+    border-left: none;
+    border-top: 2px dashed var(--cauldron-c-line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-pricing-ticket .pt-mode,
+  .cauldron-pricing-ticket .pt-ticket {
+    transition: none;
+  }
+  .cauldron-pricing-ticket .pt-ticket:hover {
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Switches pricing details between one-off Project and ongoing Retainer tiers.
+for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]')) {
+  if (wrap.dataset.ready) continue;
+  wrap.dataset.ready = '1';
+  const MODES = {
+    project: {
+      tier: 'Studio',
+      price: '$3,400',
+      per: 'per project',
+      items: ['Full design system', 'Up to 8 pages', 'Handover & support'],
+      cta: 'Choose Studio',
+    },
+    retainer: {
+      tier: 'Partner',
+      price: '$1,850',
+      per: 'per month',
+      items: ['Weekly design sprints', 'Component updates', 'Priority Astro care'],
+      cta: 'Start Retainer',
+    },
+  };
+  const buttons = [...wrap.querySelectorAll('.pt-mode')];
+  const tierEl = wrap.querySelector('.pt-tier');
+  const priceEl = wrap.querySelector('.pt-price');
+  const perEl = wrap.querySelector('.pt-per');
+  const itemsEl = [...wrap.querySelectorAll('.pt-list li')];
+  const ctaEl = wrap.querySelector('.pt-cta');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = MODES[btn.dataset.mode];
+      if (!mode) return;
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      if (tierEl) tierEl.textContent = mode.tier;
+      if (priceEl) priceEl.textContent = mode.price;
+      if (perEl) perEl.textContent = mode.per;
+      itemsEl.forEach((li, i) => {
+        if (mode.items[i]) li.textContent = mode.items[i];
+      });
+      if (ctaEl) ctaEl.textContent = mode.cta;
+    });
+  });
+}
+</script>

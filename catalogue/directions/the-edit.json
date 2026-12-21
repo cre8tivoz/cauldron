@@ -1,0 +1,84 @@
+{
+  "id": "the-edit",
+  "name": "The Edit",
+  "forWhom": "Boutique retail and fashion",
+  "learnedFrom": "comingsoonnewyork.com",
+  "colours": {
+    "bg": "#ffffff",
+    "surface": "#f7f7f5",
+    "ink": "#101820",
+    "muted": "#5a6472",
+    "primary": "#4a4af4",
+    "primary-soft": "#e6e6fe",
+    "danger": "#de1c24",
+    "line": "#e6e7ea"
+  },
+  "fonts": {
+    "display": {
+      "family": "Playfair Display",
+      "package": "@fontsource/playfair-display",
+      "weights": [
+        500,
+        600
+      ]
+    },
+    "body": {
+      "family": "Jost",
+      "package": "@fontsource/jost",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 0,
+    "card": 0
+  },
+  "motion": {
+    "quick": "150ms",
+    "settle": "260ms",
+    "easing": "cubic-bezier(0.3, 0.7, 0.2, 1)"
+  },
+  "character": "Editorial white with ink and one vivid indigo. Tight grids, tall images, small caps labels, lots of white space around product.",
+  "watch": "One accent only. Do not let indigo creep onto body copy; save it for actions and marks.",
+  "structure": {
+    "density": "Editorial shell capped at 80rem; product grids use three or four columns with space-5 (16px) gutters, and section padding is space-9 (64px) with a space-10 (96px) gap before the footer. Images are tall (4:5 or 3:4) and text blocks stay in a 60-70 character measure. Keep product density visible above the fold rather than a hero-only page.",
+    "displayType": "Display serif at weight 500, size-8 or size-9, leading 1.05, tracking -0.01em, sentence case. Body is a geometric sans at size-3 or size-4 (17-20px) with 1.5 leading. Small-caps labels at size-2 (15px) with 0.06em tracking are the only uppercase. No weight above 600 and no second accent colour.",
+    "surfaces": "Hard white and ink editorial surfaces, sharp corners (radius-0, or radius-1 on inputs), no shadows; 1px line hairlines separate grid rows. The footer is a black field with white text. Indigo is an event: one CTA or mark, never a background wash. Danger is reserved for sold-out or alert states.",
+    "states": "Primary buttons: indigo fill with surface text to ink on hover; focus-visible is a 2px indigo outline with 2px offset. Secondary buttons are ink text with a line border and invert to an ink fill on hover. Sold-out uses danger fill with white text and a non-interactive cursor; disabled is muted text on surface with a line border.",
+    "mobile": "Below 768px the product grid becomes two columns, and one column under 480px, with space-4 gaps; the nav collapses to a labelled text menu, not icons alone. Section padding drops to space-8 (48px), display drops two size steps, and image ratios stay 4:5. Transitions stay at 100-150ms and stop under reduced motion."
+  }
+}

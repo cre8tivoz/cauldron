@@ -1,0 +1,92 @@
+{
+  "id": "long-lunch",
+  "name": "Long Lunch",
+  "forWhom": "Cafés and restaurants",
+  "learnedFrom": "montecafe.com.au",
+  "colours": {
+    "bg": "#f8f4e9",
+    "surface": "#fffdf7",
+    "ink": "#2a1712",
+    "muted": "#6b5a52",
+    "primary": "#b84b30",
+    "primary-deep": "#5f1d1a",
+    "accent": "#d99a5b",
+    "line": "#e3d9c8"
+  },
+  "fonts": {
+    "display": {
+      "family": "Fraunces",
+      "package": "@fontsource/fraunces",
+      "weights": [
+        500,
+        700
+      ]
+    },
+    "body": {
+      "family": "Karla",
+      "package": "@fontsource/karla",
+      "weights": [
+        400,
+        600
+      ]
+    },
+    "detail": {
+      "family": "IBM Plex Mono",
+      "package": "@fontsource/ibm-plex-mono",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 1,
+    "card": 2
+  },
+  "motion": {
+    "quick": "140ms",
+    "settle": "240ms",
+    "easing": "cubic-bezier(0.2, 0.7, 0.3, 1)"
+  },
+  "character": "Mediterranean warmth: cream paper, terracotta and deep red, generous margins, calm serif headings with a friendly sans body. Feels like a well-run dining room, not a startup.",
+  "watch": "Keep the cream warm, never yellow. Photographs carry the appetite: give food real space rather than small tiles.",
+  "structure": {
+    "density": "Content caps at 76rem, centred, with outer gutters of space-9 (64px) and section padding of space-9 or space-10. Menu and story sections alternate a cream field with full-bleed photography; dish cards use a three-column grid with space-5 (16px) gutters, never a single narrow reading column.",
+    "displayType": "Headings are uppercase at weight 400 only, tracking 0.02em, leading 1.2; H2 at size-6 (31px) is the menu-board voice and H3 at size-3 (17px) keeps the uppercase label language. Body is sentence case at size-3 or size-4 (17-20px). The detail mono runs at size-2 (15px) for prices and small details, never for essential body copy.",
+    "surfaces": "Flat colour fields: cream bg, white form fields, terracotta sections and a full-bleed terracotta footer with cream text. No shadows. Separate layers with a 1px line hairline or a change of colour field, not elevation.",
+    "states": "Buttons and links: terracotta fill to primary-deep fill on hover (one step darker), with a 2px ink underline on focus-visible and a 3:1 ring. Disabled keeps the shape but uses muted text on surface with a line border; never lower text below 4.5:1.",
+    "mobile": "Below 768px the three-column dish grid becomes one column with space-5 gaps and the carousel shows one image. The nav collapses to a full-width menu panel under the header, section padding drops to space-8 (48px), and headings keep uppercase but drop one size step. Stop parallax and autoplay under reduced motion."
+  }
+}

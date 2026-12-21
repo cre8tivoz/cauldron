@@ -1,0 +1,243 @@
+---
+// Coverflow — Cauldron catalogue piece.
+---
+
+<section class="cauldron-coverflow">
+  <div class="cf-wrap" data-cf role="region" aria-roledescription="carousel" aria-label="Featured projects">
+    <div class="cf-stage">
+      <a class="cf-card" draggable="false" data-pos="-2" href="/work/identity"><span>01</span><h3>Identity</h3><p>Brand system</p></a>
+      <a class="cf-card" draggable="false" data-pos="-1" href="/work/packaging"><span>02</span><h3>Packaging</h3><p>Retail range</p></a>
+      <a class="cf-card" draggable="false" data-pos="0" href="/work/editorial" aria-current="true"><span>03</span><h3>Editorial</h3><p>Featured project</p></a>
+      <a class="cf-card" draggable="false" data-pos="1" href="/work/motion"><span>04</span><h3>Motion</h3><p>Launch film</p></a>
+      <a class="cf-card" draggable="false" data-pos="2" href="/work/web"><span>05</span><h3>Web</h3><p>Studio site</p></a>
+    </div>
+    <div class="cf-controls" hidden>
+      <button type="button" class="cf-prev" aria-label="Previous project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
+      <p class="cf-status" aria-live="polite">3 of 5: Editorial</p>
+      <button type="button" class="cf-next" aria-label="Next project"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-coverflow {
+  background: radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--cauldron-c-primary) 26%, var(--cauldron-c-ink)) 0%, var(--cauldron-c-ink) 72%);
+  padding: var(--cauldron-space-8) var(--cauldron-space-4);
+  overflow: hidden;
+}
+.cauldron-coverflow .cf-stage {
+  position: relative;
+  height: 340px;
+  perspective: 1000px;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cauldron-coverflow .cf-card {
+  position: absolute;
+  width: 200px;
+  height: 260px;
+  border-radius: var(--cauldron-radius-card, 16px);
+  padding: var(--cauldron-space-5);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-decoration: none;
+  -webkit-user-drag: none;
+  color: var(--cauldron-c-surface);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--cauldron-c-surface) 6%, var(--cauldron-c-ink)), color-mix(in srgb, var(--cauldron-c-primary) 12%, var(--cauldron-c-ink)));
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 22%, transparent);
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+  -webkit-box-reflect: below 10px linear-gradient(transparent 60%, rgba(255, 255, 255, 0.22));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease, width 0.55s, height 0.55s;
+}
+.cauldron-coverflow .cf-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.28), transparent 42%);
+  pointer-events: none;
+}
+.cauldron-coverflow .cf-card span {
+  position: relative;
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.2em;
+  font-weight: 700;
+  color: var(--cauldron-c-surface);
+}
+.cauldron-coverflow .cf-card h3 {
+  position: relative;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-5);
+  margin: var(--cauldron-space-2) 0 0;
+  font-weight: 700;
+  color: var(--cauldron-c-surface);
+}
+.cauldron-coverflow .cf-card p {
+  position: relative;
+  margin: 6px 0 0;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--cauldron-c-surface) 86%, var(--cauldron-c-ink));
+}
+.cauldron-coverflow .cf-card[data-pos="0"] {
+  z-index: 5;
+  transform: translateZ(60px);
+  width: 230px;
+  height: 290px;
+  /* A fill small text can pass on, not the raw primary. */
+  background: var(--cauldron-c-primary-solid, var(--cauldron-c-primary));
+  border-color: transparent;
+  box-shadow: 0 40px 90px color-mix(in srgb, var(--cauldron-c-primary) 45%, transparent), 0 30px 60px rgba(0, 0, 0, 0.5);
+}
+/* No opacity dimming on the back cards: it painted their text at 3.7-4.4:1. The
+   transform already reads as depth. */
+.cauldron-coverflow .cf-card[data-pos="0"] span, .cauldron-coverflow .cf-card[data-pos="0"] h3, .cauldron-coverflow .cf-card[data-pos="0"] p {
+  color: var(--on-primary);
+}
+.cauldron-coverflow .cf-card[data-pos="-1"] {
+  z-index: 4;
+  transform: translateX(-214px) translateZ(-40px) rotateY(48deg);
+}
+.cauldron-coverflow .cf-card[data-pos="1"] {
+  z-index: 4;
+  transform: translateX(214px) translateZ(-40px) rotateY(-48deg);
+}
+.cauldron-coverflow .cf-card[data-pos="-2"] {
+  z-index: 3;
+  transform: translateX(-350px) translateZ(-140px) rotateY(58deg);
+}
+.cauldron-coverflow .cf-card[data-pos="2"] {
+  z-index: 3;
+  transform: translateX(350px) translateZ(-140px) rotateY(-58deg);
+}
+.cauldron-coverflow .cf-card.cf-wrapping {
+  transition: none;
+  opacity: 0;
+}
+.cauldron-coverflow .cf-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cauldron-space-4);
+  margin-top: var(--cauldron-space-6);
+}
+.cauldron-coverflow .cf-controls[hidden] {
+  display: none;
+}
+.cauldron-coverflow .cf-controls button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 40%, transparent);
+  background: color-mix(in srgb, var(--cauldron-c-surface) 10%, transparent);
+  color: var(--cauldron-c-surface);
+  font-size: var(--cauldron-size-4);
+  cursor: pointer;
+}
+.cauldron-coverflow .cf-controls button svg {
+  width: 1.1em;
+  height: 1.1em;
+  display: block;
+}
+.cauldron-coverflow .cf-controls button:hover {
+  background: color-mix(in srgb, var(--cauldron-c-surface) 20%, transparent);
+}
+.cauldron-coverflow .cf-status {
+  margin: 0;
+  min-width: 11ch;
+  text-align: center;
+  font-size: var(--cauldron-size-2);
+  color: color-mix(in srgb, var(--cauldron-c-surface) 86%, var(--cauldron-c-ink));
+}
+.cauldron-coverflow a.cf-card:focus-visible, .cauldron-coverflow .cf-controls button:focus-visible {
+  outline: 2px solid var(--cauldron-c-surface);
+  outline-offset: 3px;
+}
+@media (max-width: 768px) {
+  .cauldron-coverflow .cf-card[data-pos="-2"], .cauldron-coverflow .cf-card[data-pos="2"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cauldron-coverflow .cf-card[data-pos="-1"] {
+    transform: translateX(-110px) translateZ(-40px) rotateY(48deg) scale(0.85);
+  }
+  .cauldron-coverflow .cf-card[data-pos="1"] {
+    transform: translateX(110px) translateZ(-40px) rotateY(-48deg) scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-coverflow .cf-card {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+// Turns the static stage into a carousel: the arrow buttons, the keyboard
+// arrows, a swipe, or a click on a side card brings that project forward.
+for (const root of document.querySelectorAll('[data-cf]')) {
+  const cards = [...root.querySelectorAll('.cf-card')];
+  const status = root.querySelector('.cf-status');
+  const controls = root.querySelector('.cf-controls');
+  const count = cards.length;
+  let current = cards.findIndex((card) => card.dataset.pos === '0');
+  if (current < 0) current = 0;
+  const half = Math.floor(count / 2);
+  const offset = (i) => ((((i - current) % count) + count + half) % count) - half;
+  const show = (next) => {
+    const before = cards.map((_, i) => offset(i));
+    current = (next + count) % count;
+    cards.forEach((card, i) => {
+      const pos = offset(i);
+      // A card that wraps from one end to the other fades instead of flying across.
+      card.classList.toggle('cf-wrapping', Math.abs(pos - before[i]) > 1);
+      card.dataset.pos = String(pos);
+      if (pos === 0) card.setAttribute('aria-current', 'true');
+      else card.removeAttribute('aria-current');
+      card.tabIndex = pos === 0 ? 0 : -1;
+    });
+    requestAnimationFrame(() => cards.forEach((card) => card.classList.remove('cf-wrapping')));
+    const title = cards[current].querySelector('h3')?.textContent ?? '';
+    status.textContent = current + 1 + ' of ' + count + ': ' + title;
+  };
+  controls.hidden = false;
+  root.tabIndex = 0;
+  root.querySelector('.cf-prev').addEventListener('click', () => show(current - 1));
+  root.querySelector('.cf-next').addEventListener('click', () => show(current + 1));
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') { event.preventDefault(); show(current - 1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); show(current + 1); }
+  });
+  cards.forEach((card, i) =>
+    card.addEventListener('click', (event) => {
+      if (swiped) { event.preventDefault(); swiped = false; return; }
+      if (i !== current) { event.preventDefault(); show(i); }
+    }),
+  );
+  let startX = null;
+  let swiped = false;
+  const stage = root.querySelector('.cf-stage');
+  stage.addEventListener('pointerdown', (event) => (startX = event.clientX));
+  stage.addEventListener('pointercancel', () => (startX = null));
+  stage.addEventListener('pointerup', (event) => {
+    if (startX === null) return;
+    const dx = event.clientX - startX;
+    startX = null;
+    if (Math.abs(dx) > 40) {
+      swiped = true;
+      setTimeout(() => (swiped = false), 0);
+      show(current + (dx < 0 ? 1 : -1));
+    }
+  });
+  show(current);
+}
+</script>
