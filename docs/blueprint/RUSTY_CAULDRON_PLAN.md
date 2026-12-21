@@ -161,3 +161,14 @@ Because you are currently away from your Mac, the roadmap is ordered so **you do
 4. **Milestone 4 (`rusty-cauldron-m4-agents` — 100% Remote):** Loopback `axum` MCP server, 1:1 port of all signed-off Codex/Hermes/Claude protocol fixtures + first-class `agy acp` / `stream-json` driver, native Rust OpenRouter client + OS Keychain, and complete removal of the Vercel AI SDK.
 5. **Milestone 5 (`rusty-cauldron-m5-starters` — 100% Remote):** Rebuild *Sunday Table*, *PeNtA Studio*, *Good Trade*, and *The Desk* from scratch as living, motion-rich multi-page Astro starter projects; upgrade flat legacy pieces; prove across all 10 directions in headless Chrome.
 6. **Milestone 6 (`rusty-cauldron-m6-chat-polish` — Remote + Max 1 Approved 12-Min Mac CI Run → Local Mac Sign-Off Later):** Upgrade `AgentPanel.tsx` transcript to clean **shadcn streaming chat** primitives (`src/components/ui/chat.tsx`) while preserving Run/Undo cards, split `App.tsx` / `index.css`, delete Electron completely, and prepare final Mac hardware sign-off for when you're back at your desk.
+
+---
+
+## 8. Approved Decisions & Hard Design Rules (Locked Before Milestone 1)
+
+1. **Agent Picker Order & Default:** `Antigravity (agy)` (default) → `Codex` → `Hermes` → `OpenRouter Key` → `Claude Code` (bottom).
+2. **Starter Themes & Directions:** Any starter site must allow the user to select **any** of the 10 design directions from the library (not locked to a single hardcoded pairing). Rebuild priority: **PeNtA Studio** and **Sunday Table (Café)** first, followed by **Good Trade**, **The Desk**, and **Blank Canvas**.
+3. **Hard Visual Bans (Non-Negotiable):**
+   - **NO side stripes on cards** (zero coloured 2px+ left/right accent bars — permanently banned).
+   - **NO busy chips, redundant tags, or unnecessary buttons** that clutter layouts or add visual bloat. Every control and badge must earn its place.
+4. **Git & Quota Workflow:** Merge each passing milestone sub-branch (`rusty-cauldron-m1-foundation` … `m6-chat-polish`) straight into `rusty-cauldron`; keep `main` untouched until final local Mac sign-off. Run with **Gemini 4 Neon** + max **2–3 subagents** (Hydrogen/flash tier) and **0 automatic macOS CI runs**.
