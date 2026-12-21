@@ -1,0 +1,467 @@
+//! Astro content collection listing, frontmatter reading, and hash-checked
+//! structured saving.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use cauldron_core::{hash_of, is_inside, read_file, write_file_atomic};
+use serde::{Deserialize, Serialize};
+
+use crate::error::EditError;
+use crate::html::frontmatter_end;
+
+const CONTENT_EXTENSIONS: &[&str] = &["md", "mdx", "json", "yaml", "yml"];
+const SCHEMA_CANDIDATES: &[&str] = &[
+    "src/content.config.ts",
+    "src/content/config.ts",
+    "src/content.config.js",
+];
+
+/// Field data type inferred for a content collection schema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentFieldType {
+    /// Plain single-line text.
+    Text,
+    /// Numeric value.
+    Number,
+    /// Boolean (`true` / `false`).
+    Boolean,
+    /// ISO date (`YYYY-MM-DD`).
+    Date,
+    /// List or enum options.
+    List,
+    /// Unrecognized / complex schema type (refused for structured writes).
+    Unknown,
+}
+
+/// A single frontmatter field descriptor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentField {
+    /// Field key name.
+    pub name: String,
+    /// Inferred type.
+    #[serde(rename = "type")]
+    pub field_type: ContentFieldType,
+    /// Allowed enum options when constrained.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
+    /// Whether the field is optional.
+    pub optional: bool,
+}
+
+/// Lightweight entry reference inside a collection listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentEntryRef {
+    /// Entry ID (relative filename stem).
+    pub id: String,
+    /// Site-relative POSIX file path.
+    pub file: String,
+    /// Current disk SHA-256 hash.
+    pub hash: String,
+}
+
+/// Summary of an Astro content collection under `src/content/<name>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentCollection {
+    /// Collection directory name.
+    pub name: String,
+    /// Joined SHA-256 hashes of existing schema config files.
+    pub schema_hash: String,
+    /// Inferred frontmatter fields.
+    pub fields: Vec<ContentField>,
+    /// Entries found in this collection.
+    pub entries: Vec<ContentEntryRef>,
+}
+
+/// Loaded content entry with parsed frontmatter values and raw source text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentEntry {
+    /// Site-relative POSIX path.
+    pub file: String,
+    /// Current disk SHA-256 hash.
+    pub hash: String,
+    /// Key -> single-line string value map parsed from frontmatter.
+    pub values: BTreeMap<String, String>,
+    /// Full file text.
+    pub text: String,
+    /// Whether the file has YAML frontmatter.
+    pub frontmatter: bool,
+    /// Current collection schema hash.
+    pub schema_hash: String,
+}
+
+/// Computes the combined schema hash of existing Astro content config files.
+pub fn compute_schema_hash(root: &Path) -> String {
+    SCHEMA_CANDIDATES
+        .iter()
+        .filter_map(|rel| read_file(&root.join(rel)).ok().map(|s| s.hash))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// Lists all content collections under `<root>/src/content/`.
+pub fn list_collections(root: &Path) -> Vec<ContentCollection> {
+    let content_dir = root.join("src/content");
+    let Ok(dir_entries) = fs::read_dir(&content_dir) else {
+        return Vec::new();
+    };
+    let schema_hash = compute_schema_hash(root);
+    let mut collections = Vec::new();
+
+    for entry in dir_entries.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if !ft.is_dir() || ft.is_symlink() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let mut entries = Vec::new();
+        collect_entries(root, &path, &path, &mut entries);
+        entries.sort_by(|a, b| a.id.cmp(&b.id));
+
+        let fields = entries
+            .first()
+            .and_then(|first| read_file(&root.join(&first.file)).ok())
+            .map(|snap| infer_fields_from_frontmatter(&snap.text))
+            .unwrap_or_default();
+
+        collections.push(ContentCollection {
+            name,
+            schema_hash: schema_hash.clone(),
+            fields,
+            entries,
+        });
+    }
+    collections.sort_by(|a, b| a.name.cmp(&b.name));
+    collections
+}
+
+fn collect_entries(root: &Path, base: &Path, dir: &Path, out: &mut Vec<ContentEntryRef>) {
+    let Ok(items) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in items.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            collect_entries(root, base, &path, out);
+            continue;
+        }
+        if !ft.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        if !ext
+            .as_deref()
+            .is_some_and(|e| CONTENT_EXTENSIONS.contains(&e))
+        {
+            continue;
+        }
+        let Ok(snap) = read_file(&path) else {
+            continue;
+        };
+        let Ok(rel_root) = path.strip_prefix(root) else {
+            continue;
+        };
+        let Ok(rel_base) = path.strip_prefix(base) else {
+            continue;
+        };
+        let id = rel_base
+            .with_extension("")
+            .to_string_lossy()
+            .replace('\\', "/");
+        out.push(ContentEntryRef {
+            id,
+            file: rel_root.to_string_lossy().replace('\\', "/"),
+            hash: snap.hash,
+        });
+    }
+}
+
+fn infer_fields_from_frontmatter(text: &str) -> Vec<ContentField> {
+    let parsed = parse_simple_frontmatter(text);
+    parsed
+        .into_iter()
+        .map(|(name, value)| {
+            let field_type =
+                if value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false") {
+                    ContentFieldType::Boolean
+                } else if is_iso_date(&value) {
+                    ContentFieldType::Date
+                } else if value.parse::<f64>().is_ok() {
+                    ContentFieldType::Number
+                } else {
+                    ContentFieldType::Text
+                };
+            ContentField {
+                name,
+                field_type,
+                options: None,
+                optional: false,
+            }
+        })
+        .collect()
+}
+
+/// Validates an ISO date prefix (`YYYY-MM-DD...`).
+pub fn is_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() >= 10
+        && bytes[0..4].iter().all(u8::is_ascii_digit)
+        && bytes[4] == b'-'
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[7] == b'-'
+        && bytes[8..10].iter().all(u8::is_ascii_digit)
+}
+
+fn parse_simple_frontmatter(text: &str) -> BTreeMap<String, String> {
+    let mut values = BTreeMap::new();
+    let fm_end = frontmatter_end(text);
+    if fm_end == 0 {
+        return values;
+    }
+    let fm = &text[..fm_end];
+    for line in fm.lines() {
+        let trimmed = line.trim();
+        if trimmed == "---" || trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if line.starts_with([' ', '\t', '-']) {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            let key = k.trim();
+            let raw_val = v.trim();
+            if !key.is_empty() && !raw_val.starts_with(['[', '{', '>', '|']) {
+                values.insert(
+                    key.to_string(),
+                    raw_val.trim_matches(['"', '\'']).to_string(),
+                );
+            }
+        }
+    }
+    values
+}
+
+/// Reads a single content entry from disk.
+///
+/// # Errors
+/// Returns [`EditError::Rejected`] if `rel_file` escapes `root`.
+pub fn read_entry(root: &Path, rel_file: &str) -> Result<ContentEntry, EditError> {
+    let full = root.join(rel_file);
+    if !is_inside(root, &full) {
+        return Err(EditError::Rejected(
+            "Content entry is outside the site.".to_string(),
+        ));
+    }
+    let snap = read_file(&full)?;
+    let has_fm = frontmatter_end(&snap.text) > 0;
+    let values = parse_simple_frontmatter(&snap.text);
+    Ok(ContentEntry {
+        file: rel_file.to_string(),
+        hash: snap.hash,
+        values,
+        text: snap.text,
+        frontmatter: has_fm,
+        schema_hash: compute_schema_hash(root),
+    })
+}
+
+/// Saves structured frontmatter field updates back into a content entry,
+/// enforcing `is_inside`, `base_hash`, `schema_hash`, line-ending preservation,
+/// and refusal of duplicate or multiline block YAML keys.
+///
+/// # Errors
+/// Returns [`EditError::Conflict`] on hash mismatch or [`EditError::Rejected`] on invalid input.
+pub fn save_entry_fields(
+    root: &Path,
+    rel_file: &str,
+    base_hash: &str,
+    expected_schema_hash: &str,
+    updates: &BTreeMap<String, String>,
+) -> Result<String, EditError> {
+    let full = root.join(rel_file);
+    if !is_inside(root, &full) {
+        return Err(EditError::Rejected(
+            "Content entry is outside the site.".to_string(),
+        ));
+    }
+    let live_schema = compute_schema_hash(root);
+    if live_schema != expected_schema_hash {
+        return Err(EditError::Rejected(
+            "The content schema changed on disk. Reload before saving.".to_string(),
+        ));
+    }
+    let snap = read_file(&full)?;
+    if snap.hash != base_hash {
+        return Err(EditError::Conflict {
+            file: rel_file.to_string(),
+            disk_text: snap.text,
+        });
+    }
+
+    let fm_end = frontmatter_end(&snap.text);
+    if fm_end == 0 {
+        return Err(EditError::Rejected(
+            "Entry has no YAML frontmatter block.".to_string(),
+        ));
+    }
+    let eol = if snap.text.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+
+    let fm_slice = &snap.text[..fm_end];
+    let body_slice = &snap.text[fm_end..];
+    let raw_lines: Vec<&str> = fm_slice.lines().collect();
+
+    // Detect duplicate keys before editing.
+    let mut seen_keys = std::collections::HashSet::new();
+    for line in &raw_lines {
+        if !line.starts_with([' ', '\t', '-'])
+            && let Some((k, _)) = line.split_once(':')
+        {
+            let key = k.trim();
+            if updates.contains_key(key) && !seen_keys.insert(key.to_string()) {
+                return Err(EditError::Rejected(format!(
+                    "Duplicate frontmatter key `{key}` cannot be edited safely."
+                )));
+            }
+        }
+    }
+
+    let mut out_lines: Vec<String> = Vec::with_capacity(raw_lines.len());
+    let mut touched = std::collections::HashSet::new();
+
+    for (idx, line) in raw_lines.iter().enumerate() {
+        if !line.starts_with([' ', '\t', '-'])
+            && let Some((k, v)) = line.split_once(':')
+        {
+            let key = k.trim();
+            if let Some(new_val) = updates.get(key) {
+                let raw_v = v.trim();
+                let next_indented = raw_lines
+                    .get(idx + 1)
+                    .is_some_and(|next| next.starts_with([' ', '\t']) || next.starts_with("- "));
+                if raw_v.starts_with(['[', '{', '>', '|']) || next_indented {
+                    return Err(EditError::Rejected(format!(
+                        "Multiline or complex YAML field `{key}` cannot be overwritten by a single-line edit."
+                    )));
+                }
+                if new_val.contains(['\r', '\n']) {
+                    return Err(EditError::Rejected(format!(
+                        "Value for `{key}` must be single-line."
+                    )));
+                }
+                let formatted = format_yaml_scalar(new_val);
+                out_lines.push(format!("{key}: {formatted}"));
+                touched.insert(key.to_string());
+                continue;
+            }
+        }
+        out_lines.push((*line).to_string());
+    }
+
+    // Insert any new keys just before closing `---`.
+    let close_pos = out_lines
+        .iter()
+        .rposition(|l| l.trim() == "---")
+        .unwrap_or(out_lines.len());
+    let mut insert_at = close_pos;
+    for (key, new_val) in updates {
+        if !touched.contains(key) {
+            if new_val.contains(['\r', '\n']) {
+                return Err(EditError::Rejected(format!(
+                    "Value for `{key}` must be single-line."
+                )));
+            }
+            out_lines.insert(insert_at, format!("{key}: {}", format_yaml_scalar(new_val)));
+            insert_at += 1;
+        }
+    }
+
+    let next_text = format!("{}{eol}{body_slice}", out_lines.join(eol));
+    write_file_atomic(&full, &next_text)?;
+    Ok(hash_of(&next_text))
+}
+
+fn format_yaml_scalar(val: &str) -> String {
+    if val.eq_ignore_ascii_case("true")
+        || val.eq_ignore_ascii_case("false")
+        || is_iso_date(val)
+        || val.parse::<f64>().is_ok()
+    {
+        return val.to_string();
+    }
+    let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn lists_reads_and_saves_content_entries_safely() {
+        let dir = tempdir().unwrap();
+        let post = dir.path().join("src/content/essays/craft.md");
+        fs::create_dir_all(post.parent().unwrap()).unwrap();
+        write_file_atomic(
+            &post,
+            "---\ntitle: \"On Craft\"\npublished: 2026-11-01\ndraft: false\n---\nHello world.\n",
+        )
+        .unwrap();
+
+        let collections = list_collections(dir.path());
+        assert_eq!(collections.len(), 1);
+        assert_eq!(collections[0].name, "essays");
+
+        let entry = read_entry(dir.path(), "src/content/essays/craft.md").unwrap();
+        assert_eq!(
+            entry.values.get("title").map(String::as_str),
+            Some("On Craft")
+        );
+
+        let mut updates = BTreeMap::new();
+        updates.insert("title".to_string(), "On Slow Craft".to_string());
+        updates.insert("draft".to_string(), "true".to_string());
+        let next_hash = save_entry_fields(
+            dir.path(),
+            &entry.file,
+            &entry.hash,
+            &entry.schema_hash,
+            &updates,
+        )
+        .unwrap();
+        assert_ne!(next_hash, entry.hash);
+
+        let reread = read_entry(dir.path(), "src/content/essays/craft.md").unwrap();
+        assert_eq!(
+            reread.values.get("title").map(String::as_str),
+            Some("On Slow Craft")
+        );
+        assert_eq!(reread.values.get("draft").map(String::as_str), Some("true"));
+    }
+}
