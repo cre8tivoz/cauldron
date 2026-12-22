@@ -1,11 +1,13 @@
 # Dependencies
 node_modules/
 
-# Build output (Vite, Electron Forge, and Cargo)
+# Build output (Vite, Electron Forge, Tauri, and Cargo)
 .vite/
 dist/
+dist-renderer/
 out/
 /target/
+src-tauri/gen/
 
 # Logs and crash reports
 logs

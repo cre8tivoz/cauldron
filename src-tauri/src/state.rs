@@ -1,0 +1,280 @@
+//! Shared application state managed by the Tauri v2 desktop shell.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cauldron_core::{History, Site};
+use cauldron_quality::{DevServerHandle, StaticDistServer};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter};
+use tokio::sync::Mutex;
+
+const MAX_STATUS_LINES: usize = 80;
+
+/// Pixel rectangle for positioning the native child preview webview inside the main window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct PreviewBounds {
+    /// Left offset in logical pixels.
+    pub x: f64,
+    /// Top offset in logical pixels.
+    pub y: f64,
+    /// Width in logical pixels.
+    pub width: f64,
+    /// Height in logical pixels.
+    pub height: f64,
+}
+
+/// Geometry descriptor for one multi-width compare column (`phone`, `tablet`, `desktop`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareFrameSpec {
+    /// Preset identifier (`"phone"`, `"tablet"`, `"desktop"`).
+    pub id: String,
+    /// Left offset in logical pixels.
+    pub x: f64,
+    /// Top offset in logical pixels.
+    pub y: f64,
+    /// Width in logical pixels.
+    pub width: f64,
+    /// Height in logical pixels.
+    pub height: f64,
+    /// Zoom factor (`0.25..=1.0`).
+    #[serde(default = "default_zoom")]
+    pub zoom: f64,
+    /// When true, hide without destroying the child webview (e.g. while a Radix menu is open).
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+fn default_zoom() -> f64 {
+    1.0
+}
+
+/// Active element selection mirrored to the inspector panel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveSelection {
+    /// Unique selection ID.
+    pub id: String,
+    /// SHA-256 hash of the source file at snapshot time.
+    pub base_hash: String,
+    /// Absolute source file path.
+    pub file: String,
+    /// 1-based line number.
+    pub line: usize,
+    /// 1-based column number.
+    pub column: usize,
+    /// Tag name (lowercase).
+    pub name: String,
+    /// Element text content.
+    pub text: String,
+    /// Whether text can be edited inline safely.
+    pub text_editable: bool,
+    /// Reason if `text_editable == false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_edit_reason: Option<String>,
+    /// Element attributes.
+    pub attributes: Vec<SelectionAttribute>,
+    /// Inline styles.
+    pub style: std::collections::BTreeMap<String, String>,
+    /// Page URL where selection originated.
+    pub page_url: String,
+    /// CSS DOM path inside the preview.
+    pub dom_path: String,
+    /// Current undo/redo flags.
+    pub history: HistoryFlags,
+}
+
+/// Single HTML attribute on an [`ActiveSelection`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SelectionAttribute {
+    /// Attribute name.
+    pub name: String,
+    /// Attribute value.
+    pub value: String,
+}
+
+/// Undo/redo availability flags sent to the renderer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryFlags {
+    /// Whether undo is available.
+    pub can_undo: bool,
+    /// Whether redo is available.
+    pub can_redo: bool,
+}
+
+/// Mutable runtime state guarded behind an async [`Mutex`].
+#[derive(Debug)]
+pub struct InnerState {
+    /// Currently open Astro site, if any.
+    pub site: Option<Site>,
+    /// Active Astro dev server process handle.
+    pub server: Option<DevServerHandle>,
+    /// Current URL loaded in the live preview webview.
+    pub preview_url: Option<String>,
+    /// Static `dist/` preview server created by `export_static`.
+    pub dist_server: Option<StaticDistServer>,
+    /// Visual edit undo/redo history for the open site.
+    pub history: History,
+    /// Currently selected preview element.
+    pub selection: Option<ActiveSelection>,
+    /// Last 80 status log lines.
+    pub status: VecDeque<String>,
+    /// Latest surfaced problem message.
+    pub problem: Option<String>,
+    /// Whether click-to-select pick mode is active in the preview.
+    pub pick_mode: bool,
+    /// Last requested bounds for the main child preview webview.
+    pub preview_bounds: PreviewBounds,
+    /// Active compare frame labels currently attached to the main window.
+    pub compare_labels: Vec<String>,
+}
+
+impl Default for InnerState {
+    fn default() -> Self {
+        Self {
+            site: None,
+            server: None,
+            preview_url: None,
+            dist_server: None,
+            history: History::new(),
+            selection: None,
+            status: VecDeque::with_capacity(MAX_STATUS_LINES),
+            problem: None,
+            pick_mode: true,
+            preview_bounds: PreviewBounds::default(),
+            compare_labels: Vec::new(),
+        }
+    }
+}
+
+/// Top-level Tauri managed state.
+#[derive(Debug, Clone)]
+pub struct AppState {
+    /// Shared mutable runtime state.
+    pub inner: Arc<Mutex<InnerState>>,
+    /// Serializes quality checks so concurrent runs never clash on `dist/`.
+    pub quality_gate: Arc<Mutex<()>>,
+    /// Persistent app user-data directory (recents, drafts, preview-servers.json).
+    pub user_data_dir: PathBuf,
+    /// Loopback port for the unprivileged preview intent receiver (`127.0.0.1`).
+    pub preview_intent_port: u16,
+    /// Per-session random token required on preview intent POSTs.
+    pub preview_intent_token: String,
+}
+
+impl AppState {
+    /// Creates a fresh [`AppState`] backed by `user_data_dir`.
+    pub fn new(
+        user_data_dir: PathBuf,
+        preview_intent_port: u16,
+        preview_intent_token: String,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(InnerState::default())),
+            quality_gate: Arc::new(Mutex::new(())),
+            user_data_dir,
+            preview_intent_port,
+            preview_intent_token,
+        }
+    }
+
+    /// Path to `<user_data>/preview-servers.json` for orphan PID tracking.
+    pub fn server_registry_path(&self) -> PathBuf {
+        self.user_data_dir.join("preview-servers.json")
+    }
+
+    /// Appends a status line and emits `cauldron:status` to the main editor webview.
+    pub async fn push_status(&self, app: &AppHandle, line: String) {
+        {
+            let mut guard = self.inner.lock().await;
+            if guard.status.len() >= MAX_STATUS_LINES {
+                guard.status.pop_front();
+            }
+            guard.status.push_back(line.clone());
+        }
+        let _ = app.emit_to("main", "cauldron:status", line);
+    }
+
+    /// Emits `cauldron:history` with current undo/redo flags.
+    pub async fn emit_history(&self, app: &AppHandle) {
+        let flags = {
+            let guard = self.inner.lock().await;
+            let state = guard.history.state();
+            HistoryFlags {
+                can_undo: state.can_undo,
+                can_redo: state.can_redo,
+            }
+        };
+        let _ = app.emit_to("main", "cauldron:history", flags);
+    }
+
+    /// Stops any running dev server and static dist server cleanly.
+    pub async fn shutdown(&self) {
+        let (server, dist) = {
+            let mut guard = self.inner.lock().await;
+            guard.preview_url = None;
+            (guard.server.take(), guard.dist_server.take())
+        };
+        if let Some(srv) = server {
+            srv.stop().await;
+        }
+        if let Some(d) = dist {
+            d.stop();
+        }
+    }
+}
+
+/// Formats a [`Site`] into the JSON shape expected by the React renderer (`CauldronSite`).
+pub fn site_to_json(site: &Site, missing_packages: &[String]) -> serde_json::Value {
+    let pm = match site.package_manager {
+        cauldron_core::PackageManager::Npm => "npm",
+        cauldron_core::PackageManager::Pnpm => "pnpm",
+        cauldron_core::PackageManager::Yarn => "yarn",
+    };
+    serde_json::json!({
+        "root": site.root,
+        "name": site.name,
+        "astroVersion": site.astro_version,
+        "packageManager": pm,
+        "hasDependencies": site.has_dependencies,
+        "missingPackages": missing_packages,
+        "buildError": serde_json::Value::Null,
+    })
+}
+
+/// Loads the active [`cauldron_catalogue::DesignDirection`] for `root`, if configured.
+pub fn read_direction_summary(root: &Path) -> Option<serde_json::Value> {
+    let read = cauldron_core::read_direction(root);
+    read.direction.as_ref().map(direction_to_summary)
+}
+
+/// Serializes a [`cauldron_catalogue::DesignDirection`] into `CauldronDirectionSummary`.
+pub fn direction_to_summary(dir: &cauldron_catalogue::DesignDirection) -> serde_json::Value {
+    serde_json::json!({
+        "id": dir.id,
+        "name": dir.name,
+        "forWhom": dir.for_whom,
+        "learnedFrom": dir.learned_from,
+        "colours": dir.colours,
+        "fonts": {
+            "display": dir.fonts.display.family,
+            "body": dir.fonts.body.family,
+            "detail": dir.fonts.detail.as_ref().map(|d| d.family.as_str()),
+        },
+        "typeScale": dir.type_scale,
+        "spacing": dir.spacing,
+        "radii": dir.radii,
+        "character": dir.character,
+        "watch": dir.watch,
+        "structure": {
+            "density": dir.structure.density,
+            "displayType": dir.structure.display_type,
+            "surfaces": dir.structure.surfaces,
+            "states": dir.structure.states,
+            "mobile": dir.structure.mobile,
+        }
+    })
+}

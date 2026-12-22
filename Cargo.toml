@@ -7,6 +7,7 @@ members = [
     "crates/cauldron-mcp",
     "crates/cauldron-agent",
     "crates/cauldron-quality",
+    "src-tauri",
 ]
 
 [workspace.package]
@@ -23,14 +24,21 @@ chrono = { version = "0.4.46", features = ["serde"] }
 hex = "0.4.3"
 indexmap = { version = "2.15.0", features = ["serde"] }
 lightningcss = "1.0.0-alpha.72"
+nix = { version = "0.32.0", features = ["signal", "process"] }
+regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "stream"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["full"] }
+url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 cauldron-catalogue = { path = "crates/cauldron-catalogue" }
 cauldron-core = { path = "crates/cauldron-core" }
+cauldron-edit = { path = "crates/cauldron-edit" }
+cauldron-quality = { path = "crates/cauldron-quality" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

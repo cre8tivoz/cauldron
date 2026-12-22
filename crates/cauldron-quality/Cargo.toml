@@ -1,6 +1,6 @@
 [package]
 name = "cauldron-quality"
-description = "Measured site quality, contrast/taste checks, Astro build runner, and static/git publishing."
+description = "Measured site quality, contrast/taste checks, Astro dev/build runner, dependencies, assets, and static/git publishing."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,22 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+cauldron-catalogue.workspace = true
+cauldron-core.workspace = true
+chrono.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
