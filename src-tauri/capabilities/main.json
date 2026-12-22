@@ -1,8 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-editor-only",
-  "description": "Grants editor IPC and native dialog permissions exclusively to the main editor webview. Child preview and compare webviews intentionally receive zero capabilities (AGENTS.md Rule #8).",
-  "windows": ["main"],
+  "description": "Grants editor IPC and native dialog permissions exclusively to the main editor webview. Per Tauri v2 multiwebview ACL rules, 'windows' is intentionally omitted so child preview and compare webviews inside window 'main' receive zero capabilities (AGENTS.md Rule #8).",
   "webviews": ["main"],
   "permissions": [
     "core:default",

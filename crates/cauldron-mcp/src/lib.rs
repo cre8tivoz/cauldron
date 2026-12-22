@@ -37,6 +37,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[allow(clippy::too_many_lines)]
     async fn mcp_server_enforces_auth_origin_and_routes_actions() {
         let Ok(temp) = tempfile::tempdir() else {
             return;
@@ -64,8 +65,12 @@ mod tests {
         };
         let client = reqwest::Client::new();
 
-        // 1. Wrong method -> 404.
+        // 1. Wrong method on /mcp -> 405 Method Not Allowed (MCP Streamable HTTP spec); unknown path -> 404.
         if let Ok(resp) = client.get(&handle.url).send().await {
+            assert_eq!(resp.status().as_u16(), 405);
+        }
+        let wrong_path = handle.url.replace("/mcp", "/other");
+        if let Ok(resp) = client.post(&wrong_path).send().await {
             assert_eq!(resp.status().as_u16(), 404);
         }
 
@@ -91,11 +96,32 @@ mod tests {
             assert_eq!(resp.status().as_u16(), 403);
         }
 
-        // 4. Valid initialize + tools/list + read_page_outline + read_source missing.
+        // 4. Valid initialize negotiates protocol version (e.g., 2026-07-28 or 2025-06-18).
         if let Ok(resp) = client
             .post(&handle.url)
             .header("x-cauldron-code", &handle.code)
-            .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }))
+            .json(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": "2026-07-28" }
+            }))
+            .send()
+            .await
+        {
+            assert_eq!(resp.status().as_u16(), 200);
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            assert_eq!(body["result"]["protocolVersion"], "2026-07-28");
+        }
+        if let Ok(resp) = client
+            .post(&handle.url)
+            .header("x-cauldron-code", &handle.code)
+            .json(&json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": "2025-06-18" }
+            }))
             .send()
             .await
         {

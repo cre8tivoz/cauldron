@@ -773,4 +773,47 @@ async fn openrouter_client_streams_sse_executes_tools_and_classifies_errors() {
             text: "Found index.".to_string(),
         })
     );
+
+    // Mid-stream 200 OK SSE error chunk (OpenRouter Streaming spec) must fail visibly, never Done.
+    let err_app = Router::new().route(
+        "/chat/completions",
+        post(|| async {
+            let sse = ": OPENROUTER PROCESSING\n\ndata: {\"id\":\"gen-1\",\"error\":{\"code\":429,\"message\":\"Rate limited\"},\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"error\"}]}\n\ndata: [DONE]\n\n";
+            (
+                [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                sse,
+            )
+                .into_response()
+        }),
+    );
+    let err_listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+    let err_port = err_listener.local_addr().expect("addr").port();
+    tokio::spawn(async move {
+        let _ = axum::serve(err_listener, err_app).await;
+    });
+    let err_settings = AiSettings {
+        provider: AiProvider::Openrouter,
+        model: "google/gemini-2.5-pro".to_string(),
+        base_url: Some(format!("http://127.0.0.1:{err_port}")),
+    };
+    let err_events = Arc::new(Mutex::new(Vec::new()));
+    let err_cb = Arc::clone(&err_events);
+    let err_res = run_openrouter_agent(
+        OpenRouterRequest {
+            settings: &err_settings,
+            api_key: Some("sk-or-test"),
+            system_prompt: "System",
+            user_prompt: "Test mid-stream error",
+            history: &[],
+            tools: &[],
+        },
+        Arc::new(|_, _| Box::pin(async { Ok("{}".to_string()) })),
+        move |ev| err_cb.lock().expect("lock").push(ev),
+    )
+    .await;
+    assert_eq!(err_res, Err(AiFailureKind::RateLimit));
+    assert!(matches!(
+        err_events.lock().expect("lock").last(),
+        Some(AgentEvent::Error { text }) if text.contains("limit")
+    ));
 }

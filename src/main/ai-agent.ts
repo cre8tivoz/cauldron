@@ -231,7 +231,9 @@ async function readOpenAiSse(
           const payload = line.slice(5).trim();
           if (payload && payload !== '[DONE]') {
             let chunk: {
+              error?: { code?: number; message?: string };
               choices?: Array<{
+                finish_reason?: string | null;
                 delta?: {
                   content?: string;
                   tool_calls?: Array<{
@@ -247,7 +249,19 @@ async function readOpenAiSse(
             } catch {
               chunk = null;
             }
-            const delta = chunk?.choices?.[0]?.delta;
+            if (chunk?.error) {
+              throw Object.assign(new Error('Mid-stream provider error'), {
+                status:
+                  typeof chunk.error.code === 'number'
+                    ? chunk.error.code
+                    : undefined,
+              });
+            }
+            const firstChoice = chunk?.choices?.[0];
+            if (firstChoice?.finish_reason === 'error') {
+              throw new Error('Mid-stream provider error');
+            }
+            const delta = firstChoice?.delta;
             if (typeof delta?.content === 'string' && delta.content.length) {
               text += delta.content;
               onText(delta.content);

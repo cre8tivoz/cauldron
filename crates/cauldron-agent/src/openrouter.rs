@@ -367,11 +367,33 @@ where
                 let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
                     continue;
                 };
-                let Some(delta) = val
-                    .get("choices")
-                    .and_then(|c| c.get(0))
-                    .and_then(|c| c.get("delta"))
-                else {
+
+                // OpenRouter emits mid-stream failures on an already-committed HTTP 200 SSE stream
+                // as a top-level `error` object and/or `choices[0].finish_reason == "error"`.
+                if let Some(err_obj) = val.get("error") {
+                    let code = err_obj
+                        .get("code")
+                        .and_then(Value::as_u64)
+                        .and_then(|c| u16::try_from(c).ok());
+                    let kind = code.map_or(AiFailureKind::Unknown, classify_status);
+                    on_event(AgentEvent::Error {
+                        text: ai_failure_copy(kind, settings.provider.label()),
+                    });
+                    return Err(kind);
+                }
+                let first_choice = val.get("choices").and_then(|c| c.get(0));
+                if first_choice
+                    .and_then(|c| c.get("finish_reason"))
+                    .and_then(Value::as_str)
+                    == Some("error")
+                {
+                    let kind = AiFailureKind::Unknown;
+                    on_event(AgentEvent::Error {
+                        text: ai_failure_copy(kind, settings.provider.label()),
+                    });
+                    return Err(kind);
+                }
+                let Some(delta) = first_choice.and_then(|c| c.get("delta")) else {
                     continue;
                 };
 

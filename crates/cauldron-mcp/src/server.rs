@@ -38,7 +38,9 @@ use crate::tools::{to_action_request, tools_for};
 
 const MAX_BODY_BYTES: usize = 1_000_000;
 const MAX_MCP_CALLS: usize = 200;
-const PROTOCOL_VERSION: &str = "2025-06-18";
+const DEFAULT_PROTOCOL_VERSION: &str = "2025-11-25";
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] =
+    &["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
 
 /// Recorded MCP tool invocation (in-memory ring buffer, max 200 entries).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,7 +253,7 @@ pub async fn start_mcp_server(callbacks: McpCallbacks) -> std::io::Result<McpSer
     let app = Router::new()
         .route(
             "/mcp",
-            axum::routing::post(handle_mcp_post).fallback(handle_not_found),
+            axum::routing::post(handle_mcp_post).fallback(handle_method_not_allowed),
         )
         .fallback(any(handle_not_found))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -282,6 +284,34 @@ pub async fn start_mcp_server(callbacks: McpCallbacks) -> std::io::Result<McpSer
 
 async fn handle_not_found() -> Response {
     json_response(StatusCode::NOT_FOUND, &json!({ "error": "Use POST /mcp" }))
+}
+
+async fn handle_method_not_allowed() -> Response {
+    let mut resp = json_response(
+        StatusCode::METHOD_NOT_ALLOWED,
+        &json!({ "error": "Method not allowed; use POST /mcp" }),
+    );
+    if let Ok(val) = header::HeaderValue::from_str("POST") {
+        resp.headers_mut().insert(header::ALLOW, val);
+    }
+    resp
+}
+
+fn negotiate_protocol_version(params: &Value, headers: &HeaderMap) -> &'static str {
+    let requested = params
+        .get("protocolVersion")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            headers
+                .get("mcp-protocol-version")
+                .and_then(|v| v.to_str().ok())
+        });
+    if let Some(req) = requested
+        && let Some(&matched) = SUPPORTED_PROTOCOL_VERSIONS.iter().find(|&&v| v == req)
+    {
+        return matched;
+    }
+    DEFAULT_PROTOCOL_VERSION
 }
 
 #[allow(clippy::too_many_lines)]
@@ -360,32 +390,40 @@ async fn handle_mcp_post(
         );
     };
 
+    let has_id = obj.contains_key("id");
     let id = obj.get("id").cloned().unwrap_or(Value::Null);
     let method = obj.get("method").and_then(Value::as_str).unwrap_or("");
     let params = obj.get("params").cloned().unwrap_or_else(|| json!({}));
 
     note_mcp_log(&json!({ "event": "message", "method": method }));
 
+    if !has_id && method.starts_with("notifications/") {
+        return StatusCode::ACCEPTED.into_response();
+    }
+
     match method {
-        "initialize" => json_response(
-            StatusCode::OK,
-            &json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": {
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": { "tools": {} },
-                    "serverInfo": {
-                        "name": "cauldron",
-                        "version": shared.callbacks.app_version,
-                    },
-                    "instructions": format!(
-                        "Cauldron is editing {}. Read the design direction before changing anything.",
-                        shared.callbacks.site_name
-                    ),
-                }
-            }),
-        ),
+        "initialize" => {
+            let negotiated = negotiate_protocol_version(&params, &headers);
+            json_response(
+                StatusCode::OK,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "protocolVersion": negotiated,
+                        "capabilities": { "tools": {} },
+                        "serverInfo": {
+                            "name": "cauldron",
+                            "version": shared.callbacks.app_version,
+                        },
+                        "instructions": format!(
+                            "Cauldron is editing {}. Read the design direction before changing anything.",
+                            shared.callbacks.site_name
+                        ),
+                    }
+                }),
+            )
+        }
         "notifications/initialized" => StatusCode::ACCEPTED.into_response(),
         "ping" => json_response(
             StatusCode::OK,
@@ -400,7 +438,11 @@ async fn handle_mcp_post(
                 &json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": list } }),
             )
         }
-        "tools/call" => handle_tool_call(&shared, id, &params).await,
+        "tools/call" => {
+            shared.client_connected.store(true, Ordering::SeqCst);
+            shared.connected_notify.notify_waiters();
+            handle_tool_call(&shared, id, &params).await
+        }
         other => json_response(
             StatusCode::OK,
             &json!({
