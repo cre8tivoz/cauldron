@@ -1979,12 +1979,21 @@ function registerIpc(): void {
 
   handle(
     'cauldron:create-project',
-    (_event, payload: { name: string; parent: string; template?: string }) => {
+    (
+      _event,
+      payload: {
+        name: string;
+        parent: string;
+        template?: string;
+        directionId?: string;
+      },
+    ) => {
       const result = createProject({
         parent: payload.parent,
         name: payload.name,
         astroVersion: ASTRO_VERSION_TESTED,
         template: payload.template,
+        directionId: payload.directionId,
       });
       if ('ok' in result) {
         recordRecent(result.project.root);

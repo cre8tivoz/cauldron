@@ -5171,6 +5171,63 @@ test('WDL-190: starter templates use single cauldron/tokens.css, pass CSS token 
   }
 });
 
+test('M5: starter ordering (Penta & Sunday Table first), all-10 direction override, and zero side-stripe/pill bans', () => {
+  assert.equal(STARTER_TEMPLATES[0]?.id, 'penta');
+  assert.equal(STARTER_TEMPLATES[1]?.id, 'sunday-table');
+  assert.equal(directions.DIRECTIONS.length, 10);
+
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-m5-dirs-'));
+  const templates = ['penta', 'sunday-table', 'minimal'];
+  for (let i = 0; i < directions.DIRECTIONS.length; i++) {
+    const dir = directions.DIRECTIONS[i];
+    const template = templates[i % templates.length];
+    const created = createProject({
+      parent,
+      name: `Override ${template} ${dir.id}`,
+      astroVersion: '7.4.7',
+      template,
+      directionId: dir.id,
+    });
+    assert.equal(
+      created.ok,
+      true,
+      `createProject failed for ${template}/${dir.id}`,
+    );
+    const designJson = JSON.parse(
+      fs.readFileSync(
+        path.join(created.project.root, 'cauldron/design.json'),
+        'utf8',
+      ),
+    );
+    assert.equal(
+      designJson.id,
+      dir.id,
+      `design.json should record chosen direction ${dir.id}`,
+    );
+    const tokens = fs.readFileSync(
+      path.join(created.project.root, 'cauldron/tokens.css'),
+      'utf8',
+    );
+    assert.ok(tokens.includes('--cauldron-c-primary:'));
+  }
+
+  for (const tmpl of STARTER_TEMPLATES) {
+    const files = getTemplateFiles(tmpl.id, `Visual ${tmpl.id}`);
+    for (const [rel, body] of Object.entries(files)) {
+      assert.equal(
+        /border-(?:left|right)\s*:\s*[2-9]\d*px\s+solid/i.test(body),
+        false,
+        `${tmpl.id}:${rel} must not contain banned solid side stripes`,
+      );
+      assert.equal(
+        /border-radius\s*:\s*999px/i.test(body),
+        false,
+        `${tmpl.id}:${rel} must not contain 999px pill clutter`,
+      );
+    }
+  }
+});
+
 test('WDL-235 & WDL-233: canonical contrast module shared cleanly and checkSite eliminates double contrast & slow waits', () => {
   assert.deepEqual(contrast.parseColour('hsl(0, 100%, 50%)'), {
     r: 255,

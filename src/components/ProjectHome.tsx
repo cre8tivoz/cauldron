@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { directionImages } from '../assets/directions';
 import { ensureSpecimenFontsLoaded } from '../lib/specimen-fonts';
-import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
@@ -126,8 +125,6 @@ const STARTER_VISUALS: Record<string, StarterVisual> = {
 
 function StarterThumbnail({ tpl }: { tpl: CauldronStarterTemplate }) {
   const visual = STARTER_VISUALS[tpl.id] ?? STARTER_VISUALS.minimal;
-  const pageCount = tpl.pages.length;
-  const pageLabel = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`;
 
   return (
     <div
@@ -160,16 +157,6 @@ function StarterThumbnail({ tpl }: { tpl: CauldronStarterTemplate }) {
               }}
             >
               {visual.headline}
-            </span>
-            <span
-              className="starter-stage-cta"
-              style={{
-                background: visual.ctaBg,
-                color: visual.ctaInk,
-                borderRadius: visual.ctaRadius,
-              }}
-            >
-              {visual.cta}
             </span>
           </div>
           {visual.image ? (
@@ -214,8 +201,6 @@ function StarterThumbnail({ tpl }: { tpl: CauldronStarterTemplate }) {
           </div>
         </div>
       ) : null}
-
-      <span className="starter-page-pill">{pageLabel}</span>
     </div>
   );
 }
@@ -371,10 +356,13 @@ export function ProjectHome({
   const [formProblem, setFormProblem] = useState<string | null>(null);
   const [prepare, setPrepare] = useState<PrepareState | null>(null);
   const [busyRoot, setBusyRoot] = useState<string | null>(null);
-  const [selectedTemplate, setSelectedTemplate] =
-    useState<string>('sunday-table');
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('penta');
   const [templates, setTemplates] = useState<CauldronStarterTemplate[]>([]);
   const [templatesProblem, setTemplatesProblem] = useState<string | null>(null);
+  const [directions, setDirections] = useState<CauldronDirectionSummary[]>([]);
+  const [selectedDirection, setSelectedDirection] =
+    useState<string>('the-edit');
+  const [directionManuallyChosen, setDirectionManuallyChosen] = useState(false);
   const [newDialogOpen, setNewDialogOpen] = useState(false);
   const nameInput = useRef<HTMLInputElement | null>(null);
   const alive = useRef(true);
@@ -436,12 +424,27 @@ export function ProjectHome({
       .starterTemplates()
       .then((items) => {
         if (!alive.current) return;
-        if (Array.isArray(items) && items.length > 0) setTemplates(items);
-        else failed('the list came back empty.');
+        if (Array.isArray(items) && items.length > 0) {
+          setTemplates(items);
+          setSelectedTemplate((cur) =>
+            items.some((i) => i.id === cur) ? cur : items[0].id,
+          );
+        } else failed('the list came back empty.');
       })
       .catch((error: unknown) =>
         failed(error instanceof Error ? error.message : String(error)),
       );
+    window.cauldron
+      .directions()
+      .then((dirs) => {
+        if (!alive.current) return;
+        if (Array.isArray(dirs) && dirs.length > 0) {
+          setDirections(dirs);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('[projects] Could not load design directions:', error);
+      });
   }, []);
 
   // Follow install progress. The event names the project it belongs to, so a
@@ -495,6 +498,7 @@ export function ProjectHome({
         name: name.trim(),
         parent: parent.trim(),
         template: selectedTemplate,
+        directionId: selectedDirection,
       });
       if ('ok' in result) {
         setNewDialogOpen(false);
@@ -706,7 +710,12 @@ export function ProjectHome({
                 type="button"
                 aria-pressed={active}
                 className={`starter-card${active ? ' starter-card-active' : ''}`}
-                onClick={() => setSelectedTemplate(tpl.id)}
+                onClick={() => {
+                  setSelectedTemplate(tpl.id);
+                  if (!directionManuallyChosen && tpl.directionId) {
+                    setSelectedDirection(tpl.directionId);
+                  }
+                }}
                 disabled={!canFormEdit}
               >
                 <div className="starter-card-visual">
@@ -720,9 +729,6 @@ export function ProjectHome({
                 <div className="starter-card-meta">
                   <div className="starter-card-top">
                     <span className="starter-card-name">{tpl.name}</span>
-                    <Badge variant={active ? 'accent' : 'secondary'}>
-                      {tpl.badge}
-                    </Badge>
                   </div>
                   <div className="starter-card-cat">{tpl.category}</div>
                   <div className="starter-card-footer">
@@ -743,6 +749,61 @@ export function ProjectHome({
           })}
         </div>
       </div>
+
+      {directions.length > 0 ? (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text)',
+            }}
+          >
+            Design Direction (all {directions.length} available)
+          </span>
+          <div className="direction-picker-grid">
+            {directions.map((dir) => {
+              const active = selectedDirection === dir.id;
+              const swatches = [
+                dir.colours.bg,
+                dir.colours.surface,
+                dir.colours.ink,
+                dir.colours.primary,
+              ].filter(Boolean);
+              return (
+                <button
+                  key={dir.id}
+                  type="button"
+                  aria-pressed={active}
+                  className={`direction-pick-tile${active ? ' direction-pick-tile-active' : ''}`}
+                  onClick={() => {
+                    setSelectedDirection(dir.id);
+                    setDirectionManuallyChosen(true);
+                  }}
+                  disabled={!canFormEdit}
+                >
+                  <span className="direction-pick-swatches" aria-hidden="true">
+                    {swatches.map((hex, idx) => (
+                      <span
+                        key={idx}
+                        className="starter-card-swatch"
+                        style={{ background: hex }}
+                      />
+                    ))}
+                  </span>
+                  <span className="direction-pick-name">{dir.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       <p className="hint" style={{ margin: 0 }}>
         The folder is created fresh at the chosen location — an existing folder
         or file there is never overwritten. “Create and prepare” downloads

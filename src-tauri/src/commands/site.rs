@@ -185,41 +185,24 @@ pub async fn cauldron_site_state(state: State<'_, AppState>) -> Result<Value, St
     }))
 }
 
-/// Lists available starter site templates (rebuilt with full 10-direction support in Milestone 5).
+/// Lists available starter site templates (Penta and Sunday Table first, all 10 directions selectable).
 #[tauri::command]
 pub fn cauldron_starter_templates() -> Value {
-    json!([
-        {
-            "id": "penta-studio",
-            "name": "PeNtA Studio",
-            "description": "Art-directed studio & creative artist showcase (pairs with any of the 10 directions).",
-            "defaultDirectionId": "niki-studio"
-        },
-        {
-            "id": "sunday-table",
-            "name": "Sunday Table",
-            "description": "Warm neighbourhood café & menu site (pairs with any of the 10 directions).",
-            "defaultDirectionId": "long-lunch"
-        },
-        {
-            "id": "good-trade",
-            "name": "Good Trade",
-            "description": "Independent local trade & craft service site (pairs with any of the 10 directions).",
-            "defaultDirectionId": "solid-ground"
-        },
-        {
-            "id": "the-desk",
-            "name": "The Desk",
-            "description": "Editorial publication & writing desk (pairs with any of the 10 directions).",
-            "defaultDirectionId": "the-edit"
-        },
-        {
-            "id": "blank",
-            "name": "Blank Canvas",
-            "description": "Clean minimal Astro starter wired to your chosen design direction tokens.",
-            "defaultDirectionId": "clear-ground"
-        }
-    ])
+    let items: Vec<Value> = cauldron_catalogue::starter_templates()
+        .into_iter()
+        .map(|tpl| {
+            let preview_html = cauldron_catalogue::resolve_starter_direction(&tpl.id, None)
+                .map_or_else(String::new, |dir| {
+                    cauldron_catalogue::starter_preview_html(&tpl, &dir)
+                });
+            let mut val = serde_json::to_value(&tpl).unwrap_or_else(|_| json!({}));
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("previewHtml".to_string(), json!(preview_html));
+            }
+            val
+        })
+        .collect();
+    Value::Array(items)
 }
 
 /// Payload for creating a new Astro site folder.
@@ -236,7 +219,7 @@ pub struct CreateProjectPayload {
     pub direction_id: Option<String>,
 }
 
-/// Scaffolds a minimal portable Astro site folder with direction tokens.
+/// Scaffolds a full portable Astro 7.4.7 site folder with any of the 10 design directions.
 #[tauri::command]
 pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjectPayload) -> Value {
     if let Err(err) = validate_project_name(&payload.name) {
@@ -255,55 +238,56 @@ pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjec
         });
     }
 
-    let direction_id =
-        payload
-            .direction_id
-            .as_deref()
-            .unwrap_or(match payload.template.as_deref() {
-                Some("penta-studio") => "niki-studio",
-                Some("sunday-table") => "long-lunch",
-                Some("good-trade") => "solid-ground",
-                Some("the-desk") => "the-edit",
-                _ => "clear-ground",
-            });
+    let template_id = payload.template.as_deref().unwrap_or("penta");
+    let direction =
+        cauldron_catalogue::resolve_starter_direction(template_id, payload.direction_id.as_deref());
 
     let pkg_json = json!({
         "name": slug,
         "type": "module",
         "version": "0.1.0",
+        "private": true,
         "scripts": {
             "dev": "astro dev",
             "build": "astro build",
             "preview": "astro preview"
         },
         "dependencies": {
-            "astro": "^5.16.0"
+            "astro": cauldron_catalogue::ASTRO_VERSION_TESTED
         }
     });
-    let index_astro = format!(
-        "---\nimport '../../cauldron/tokens.css';\n---\n<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{}</title>\n    <meta name=\"description\" content=\"{} built with Astro.\" />\n  </head>\n  <body>\n    <main>\n      <section>\n        <h1>{}</h1>\n        <p>Start editing or ask your agent to build out this site.</p>\n      </section>\n    </main>\n  </body>\n</html>\n",
-        payload.name, payload.name, payload.name
-    );
+    let astro_config = "import { defineConfig } from 'astro/config';\n\n// https://astro.build/config\nexport default defineConfig({\n  build: {\n    inlineStylesheets: 'always',\n  },\n});\n";
+    let tsconfig = "{\n  \"extends\": \"astro/tsconfigs/base\",\n  \"include\": [\".astro/types.d.ts\", \"**/*\"],\n  \"exclude\": [\"dist\"]\n}\n";
+    let gitignore = "dist/\n.astro/\nnode_modules/\n.DS_Store\n";
 
-    if let Err(err) = create_file_atomic(
+    let base_write = create_file_atomic(
         &target.join("package.json"),
-        &serde_json::to_string_pretty(&pkg_json).unwrap_or_default(),
+        &format!(
+            "{}\n",
+            serde_json::to_string_pretty(&pkg_json).unwrap_or_default()
+        ),
     )
-    .and_then(|()| {
-        create_file_atomic(
-            &target.join("astro.config.mjs"),
-            "import { defineConfig } from 'astro/config';\nexport default defineConfig({});\n",
-        )
-    })
-    .and_then(|()| create_file_atomic(&target.join("src/pages/index.astro"), &index_astro))
-    {
+    .and_then(|()| create_file_atomic(&target.join("astro.config.mjs"), astro_config))
+    .and_then(|()| create_file_atomic(&target.join("tsconfig.json"), tsconfig))
+    .and_then(|()| create_file_atomic(&target.join(".gitignore"), gitignore));
+
+    if let Err(err) = base_write {
         return json!({
-            "problem": "Could not create starter site files.",
+            "problem": "Could not create starter site configuration files.",
             "detail": err.to_string(),
         });
     }
 
-    if let Ok(Some(dir)) = cauldron_catalogue::find_direction(direction_id) {
+    for (rel_path, content) in cauldron_catalogue::starter_files(template_id, &payload.name) {
+        if let Err(err) = create_file_atomic(&target.join(&rel_path), &content) {
+            return json!({
+                "problem": format!("Could not write starter file `{rel_path}`."),
+                "detail": err.to_string(),
+            });
+        }
+    }
+
+    if let Some(dir) = direction {
         let _ = write_direction(&target, &dir);
     }
 
@@ -314,6 +298,8 @@ pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjec
         "project": {
             "root": target.to_string_lossy(),
             "name": payload.name,
+            "astroVersion": cauldron_catalogue::ASTRO_VERSION_TESTED,
+            "slug": slug,
         }
     })
 }

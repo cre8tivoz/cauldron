@@ -94,7 +94,7 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
     `<div class="gh-stage" data-gh>
   <div class="gh-glow" aria-hidden="true"></div>
   <div class="gh-wrap">
-    <span class="c-kicker gh-kicker"><span class="gh-dot" aria-hidden="true"></span>Introducing</span>
+    <span class="c-kicker gh-kicker">Introducing</span>
     <h2 class="gh-title">Colour that moves<br />with the light.</h2>
     <p class="gh-sub">A living gradient fill, clipped to the letterforms.</p>
   </div>
@@ -131,21 +131,8 @@ export const EXTENDED_LIBRARY: LibraryPiece[] = [
   margin: 0 auto;
 }
 .cauldron-gradient-headline .gh-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: var(--cauldron-c-surface);
-  border: 1px solid var(--cauldron-c-line);
-  margin-bottom: var(--cauldron-space-5);
-}
-.cauldron-gradient-headline .gh-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cauldron-c-primary);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--cauldron-c-primary) 70%, transparent);
+  display: inline-block;
+  margin-bottom: var(--cauldron-space-4);
 }
 .cauldron-gradient-headline .gh-title {
   font-family: var(--cauldron-font-display);
@@ -232,17 +219,12 @@ if (!reduceGh) {
   align-items: center;
 }
 .cauldron-shiny-sweep .ss-kicker {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 14px;
-  margin-bottom: var(--cauldron-space-5);
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e6eaf6;
+  display: inline-block;
+  margin-bottom: var(--cauldron-space-4);
+  color: #cbd5e1;
   font-size: var(--cauldron-size-1);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 .cauldron-shiny-sweep .ss-title {
@@ -1516,11 +1498,11 @@ for (const card of document.querySelectorAll('.cauldron-spotlight-card .sc-card'
   display: inline-block;
   font-size: var(--cauldron-size-1);
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--on-primary);
-  background: color-mix(in srgb, var(--off-primary) 22%, transparent);
-  padding: 4px 10px;
-  border-radius: 999px;
-  margin: var(--cauldron-space-3) 0 var(--cauldron-space-2);
+  opacity: 0.92;
+  margin: var(--cauldron-space-3) 0 var(--cauldron-space-1);
   align-self: flex-start;
 }
 .cauldron-bento-grid .bg-glow {
@@ -2883,10 +2865,10 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
     'split-cta-button',
     'Split Action Bar',
     'Buttons',
-    'A framed booking call-to-action card with a live availability indicator, primary action with gliding arrow, and secondary outlined link.',
+    'A framed booking call-to-action card with an editorial kicker, primary action with gliding arrow, and secondary outlined link.',
     `<div class="sa-wrap">
   <div class="sa-copy">
-    <span class="sa-badge"><span class="sa-dot" aria-hidden="true"></span>Direct booking</span>
+    <span class="c-kicker">Direct booking</span>
     <h2 class="sa-head">Reserve a table for this weekend.</h2>
     <p class="sa-note">Open Wednesday to Sunday. Instant confirmation, no deposit.</p>
   </div>
@@ -2919,41 +2901,6 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
   align-items: flex-start;
   gap: var(--cauldron-space-3);
   min-width: 0;
-}
-.cauldron-split-cta-button .sa-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--cauldron-c-line);
-  background: var(--cauldron-c-bg);
-  font-size: var(--cauldron-size-1);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
-}
-.cauldron-split-cta-button .sa-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cauldron-c-primary);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cauldron-split-cta-button .sa-dot {
-    animation: sa-pulse 2.2s ease-in-out infinite;
-  }
-}
-@keyframes sa-pulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.25);
-    opacity: 0.6;
-  }
 }
 .cauldron-split-cta-button .sa-head {
   font-family: var(--cauldron-font-display);
@@ -3012,9 +2959,6 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-split-cta-button .sa-dot {
-    animation: none;
-  }
   .cauldron-split-cta-button .sa-primary,
   .cauldron-split-cta-button .sa-primary svg,
   .cauldron-split-cta-button .sa-secondary {
@@ -3033,11 +2977,11 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
     'stat-band',
     'Stat Band',
     'Sections',
-    'Oversized figures with viewport count-up, glowing gradient backdrop, and trend chips.',
+    'Oversized figures with viewport count-up and a subtle gradient backdrop.',
     `<div class="st-band" data-st>
-  <div class="st-item"><span class="st-chip">▲ 2 this year</span><span class="st-num"><span class="st-val" data-count="12">12</span></span><span class="st-lab">Years practising</span></div>
-  <div class="st-item"><span class="st-chip">▲ 18%</span><span class="st-num"><span class="st-val" data-count="140">140</span><em>+</em></span><span class="st-lab">Sites shipped</span></div>
-  <div class="st-item"><span class="st-chip">★ Awwwards</span><span class="st-num"><span class="st-val" data-count="9">9</span></span><span class="st-lab">Design awards</span></div>
+  <div class="st-item"><span class="st-num"><span class="st-val" data-count="12">12</span></span><span class="st-lab">Years practising</span></div>
+  <div class="st-item"><span class="st-num"><span class="st-val" data-count="140">140</span><em>+</em></span><span class="st-lab">Sites shipped</span></div>
+  <div class="st-item"><span class="st-num"><span class="st-val" data-count="9">9</span></span><span class="st-lab">Design awards</span></div>
 </div>`,
     `.cauldron-stat-band {
   background: radial-gradient(120% 140% at 50% 0%, color-mix(in srgb, var(--cauldron-c-primary) 30%, var(--cauldron-c-ink)) 0%, var(--cauldron-c-ink) 70%);
@@ -3067,14 +3011,6 @@ for (const root of document.querySelectorAll('.cauldron-glow-cta')) {
 }
 .cauldron-stat-band .st-item + .st-item {
   border-left: 1px solid color-mix(in srgb, var(--cauldron-c-surface) 16%, transparent);
-}
-.cauldron-stat-band .st-chip {
-  font-size: var(--cauldron-size-1);
-  font-weight: 700;
-  color: var(--cauldron-c-ink);
-  background: var(--cauldron-c-surface);
-  padding: 4px 10px;
-  border-radius: 999px;
 }
 .cauldron-stat-band .st-num {
   font-family: var(--cauldron-font-display);
@@ -3911,12 +3847,9 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   font-variant-numeric: tabular-nums;
 }
 .cauldron-comparison-table .ct-badge {
-  display: inline-block;
-  margin-bottom: var(--cauldron-space-2);
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--cauldron-c-primary);
-  color: var(--on-primary);
+  display: block;
+  margin-bottom: var(--cauldron-space-1);
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -4341,13 +4274,10 @@ for (const wrap of document.querySelectorAll('.cauldron-pricing-ticket [data-pt]
   display: none;
 }
 .cauldron-location-hours .lh-today {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--cauldron-c-primary);
-  color: var(--on-primary);
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .cauldron-location-hours .lh-row dd {
@@ -4432,7 +4362,7 @@ for (const root of document.querySelectorAll('.cauldron-location-hours [data-lh]
     'post-list',
     'Post List',
     'Sections',
-    'A dated journal index with category filter pills and full-row clickable entries with gliding directional arrows.',
+    'A dated journal index with category filter tabs and full-row clickable entries with gliding directional arrows.',
     `<div class="pl-wrap" data-pl>
   <header class="pl-head">
     <div class="pl-heading">
@@ -4524,25 +4454,29 @@ for (const root of document.querySelectorAll('.cauldron-location-hours [data-lh]
 .cauldron-post-list .pl-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--cauldron-space-2);
+  gap: var(--cauldron-space-5);
   margin-bottom: var(--cauldron-space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
 }
 .cauldron-post-list .pl-filter {
   appearance: none;
-  border: 1px solid var(--cauldron-c-line);
-  background: var(--cauldron-c-surface);
-  color: var(--cauldron-c-ink);
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-size: var(--cauldron-size-1);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cauldron-c-muted);
+  padding: 6px 0 9px;
+  margin-bottom: -1px;
+  font-size: var(--cauldron-size-2);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+.cauldron-post-list .pl-filter:hover {
+  color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-filter[aria-pressed="true"] {
-  background: var(--cauldron-c-ink);
-  border-color: var(--cauldron-c-ink);
-  color: var(--cauldron-c-bg);
+  border-bottom-color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-filter:focus-visible {
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));

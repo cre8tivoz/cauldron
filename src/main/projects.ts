@@ -219,6 +219,7 @@ export function createProject(options: {
   name: string;
   astroVersion: string;
   template?: string;
+  directionId?: string;
   /** Test-only override for checking pnpm availability without spawning shells. */
   resolveToolOverride?: (tool: string) => string | null;
 }): { ok: true; project: CreatedProject } | CreateProblem {
@@ -304,6 +305,9 @@ export function createProject(options: {
     fs.mkdirSync(path.join(root, 'src/pages'), { recursive: true });
     fs.mkdirSync(path.join(root, 'src/layouts'), { recursive: true });
     fs.mkdirSync(path.join(root, 'public'), { recursive: true });
+    const requestedDir = options.directionId
+      ? DIRECTIONS.find((d) => d.id === options.directionId)
+      : undefined;
     if (options.template && options.template !== 'minimal') {
       const files = getTemplateFiles(options.template, options.name);
       for (const [relPath, content] of Object.entries(files)) {
@@ -312,20 +316,26 @@ export function createProject(options: {
         fs.writeFileSync(fullPath, content, 'utf8');
       }
       const match = STARTER_TEMPLATES.find((t) => t.id === options.template);
-      if (match && match.directionId && match.directionId !== 'minimal') {
-        const dir = DIRECTIONS.find((d) => d.id === match.directionId);
-        if (dir) {
-          writeDirection(root, dir);
-        }
+      const dir =
+        requestedDir ??
+        (match && match.directionId && match.directionId !== 'minimal'
+          ? DIRECTIONS.find((d) => d.id === match.directionId)
+          : undefined);
+      if (dir) {
+        writeDirection(root, dir);
       }
     } else {
-      const cauldronDir = path.join(root, 'cauldron');
-      fs.mkdirSync(cauldronDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(cauldronDir, 'tokens.css'),
-        MINIMAL_STARTER_CSS,
-        'utf8',
-      );
+      if (requestedDir) {
+        writeDirection(root, requestedDir);
+      } else {
+        const cauldronDir = path.join(root, 'cauldron');
+        fs.mkdirSync(cauldronDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(cauldronDir, 'tokens.css'),
+          MINIMAL_STARTER_CSS,
+          'utf8',
+        );
+      }
       for (const [relativePath, content] of Object.entries(
         getTemplateFiles('minimal', options.name),
       )) {
