@@ -4272,6 +4272,46 @@ test('WDL-212 agent stream reducer preserves progress across events', () => {
   assert.equal(failedStart.message, 'No tool found.');
 });
 
+test('M6: locked agent picker puts Antigravity first, preserves tool paths, and AgentPanel uses shadcn chat primitives', () => {
+  assert.deepEqual(agentStream.AGENT_TOOL_ORDER, [
+    'antigravity',
+    'codex',
+    'hermes',
+    'key',
+    'claude',
+  ]);
+  assert.equal(agentStream.agentToolLabel('antigravity'), 'Antigravity');
+  assert.equal(agentStream.agentToolLabel('openrouter'), 'OpenRouter');
+  assert.equal(agentStream.agentToolLabel('key'), 'Your AI key');
+
+  let state = agentStream.beginAgentStream(
+    agentStream.INITIAL_AGENT_STREAM,
+    'Polish hero',
+  );
+  state = agentStream.applyAgentStreamEvent(state, {
+    type: 'tool',
+    name: 'write_source',
+    paths: ['src/pages/index.astro'],
+  });
+  assert.deepEqual(state.lines, [
+    {
+      kind: 'tool',
+      text: 'Using write_source',
+      paths: ['src/pages/index.astro'],
+    },
+  ]);
+
+  const panelSrc = fs.readFileSync(
+    path.join(repoRoot, 'src/components/AgentPanel.tsx'),
+    'utf8',
+  );
+  assert.ok(panelSrc.includes("from './ui/chat'"));
+  assert.ok(panelSrc.includes('MessageScroller'));
+  assert.ok(panelSrc.includes('StreamingMarkdown'));
+  assert.ok(panelSrc.includes('ToolTrace'));
+  assert.equal(panelSrc.includes('👤'), false);
+});
+
 test('WDL-192: outline edits require baseHash and leave the file untouched when missing', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cauldron-wdl-192-'));
   fs.mkdirSync(path.join(dir, 'src/pages'), { recursive: true });

@@ -222,6 +222,7 @@ pub fn run() {
             commands::agents::cauldron_ai_key_save,
             commands::agents::cauldron_ai_key_remove,
             commands::agents::cauldron_ai_test,
+            commands::site::cauldron_open_external,
         ]);
 
     #[allow(clippy::expect_used)]

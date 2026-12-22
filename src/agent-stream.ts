@@ -1,15 +1,32 @@
-export type AgentTool = 'claude' | 'codex' | 'hermes' | 'key';
+export type AgentTool = 'antigravity' | 'codex' | 'hermes' | 'key' | 'claude';
+
+/** Locked agent picker order: Antigravity first, Claude Code last. */
+export const AGENT_TOOL_ORDER: readonly AgentTool[] = [
+  'antigravity',
+  'codex',
+  'hermes',
+  'key',
+  'claude',
+];
 
 export const AGENT_TOOL_LABELS: Record<AgentTool, string> = {
-  claude: 'Claude Code',
+  antigravity: 'Antigravity',
   codex: 'Codex',
   hermes: 'Hermes',
   key: 'Your AI key',
+  claude: 'Claude Code',
 };
+
+/** Formats any saved run tool slug (`antigravity`, `openrouter`, `key`, etc.). */
+export function agentToolLabel(tool: string): string {
+  if (tool === 'openrouter') return 'OpenRouter';
+  return AGENT_TOOL_LABELS[tool as AgentTool] ?? tool;
+}
 
 export type AgentStreamLine = {
   kind: 'agent' | 'tool' | 'status' | 'error';
   text: string;
+  paths?: string[];
 };
 
 export type AgentTurn = {
@@ -76,7 +93,16 @@ export function applyAgentStreamEvent(
   if (event.type === 'tool') {
     return {
       ...state,
-      lines: [...state.lines, { kind: 'tool', text: `Using ${event.name}` }],
+      lines: [
+        ...state.lines,
+        {
+          kind: 'tool',
+          text: `Using ${event.name}`,
+          ...(event.paths && event.paths.length > 0
+            ? { paths: event.paths }
+            : {}),
+        },
+      ],
     };
   }
   if (event.type === 'status') {

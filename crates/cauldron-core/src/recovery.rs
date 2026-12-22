@@ -33,8 +33,42 @@ pub struct Draft {
     /// Optional content schema hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_hash: Option<String>,
-    /// ISO-8601 timestamp when saved.
+    /// Timestamp when saved (accepts ISO-8601 string or epoch ms from TypeScript).
+    #[serde(deserialize_with = "deserialize_saved_at")]
     pub saved_at: String,
+}
+
+fn deserialize_saved_at<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct SavedAtVisitor;
+
+    impl serde::de::Visitor<'_> for SavedAtVisitor {
+        type Value = String;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a timestamp string or integer")
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            Ok(v.to_string())
+        }
+
+        fn visit_string<E: serde::de::Error>(self, v: String) -> Result<Self::Value, E> {
+            Ok(v)
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
+            Ok(v.to_string())
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+            Ok(v.to_string())
+        }
+    }
+
+    deserializer.deserialize_any(SavedAtVisitor)
 }
 
 /// Result of reading persisted drafts for a site.
@@ -181,5 +215,21 @@ mod tests {
         let empty = load_drafts(dir.path(), "/tmp/site");
         assert!(empty.problem.is_none());
         assert_eq!(empty.drafts.len(), 0);
+    }
+
+    #[test]
+    fn deserializes_numeric_saved_at_from_typescript() {
+        let json = r#"{
+            "key": "text:1",
+            "file": "src/pages/index.astro",
+            "line": 4,
+            "column": 2,
+            "name": "p",
+            "field": "text",
+            "value": "Draft",
+            "savedAt": 1766380000000
+        }"#;
+        let parsed: Draft = serde_json::from_str(json).unwrap();
+        assert_eq!(parsed.saved_at, "1766380000000");
     }
 }

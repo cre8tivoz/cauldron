@@ -188,5 +188,17 @@ export function installTauriBridge(): boolean {
     writable: false,
     configurable: false,
   });
+
+  // Route <a target="_blank" href="https://..."> links to the OS browser via tauri_plugin_opener.
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    const anchor = target?.closest?.('a[href][target="_blank"]');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') ?? '';
+    if (!/^https?:\/\//i.test(href)) return;
+    event.preventDefault();
+    void call('cauldron_open_external', { url: href });
+  });
+
   return true;
 }

@@ -541,6 +541,14 @@ pub fn find_piece(id: &str) -> Result<Option<LibraryPiece>, CatalogueError> {
     Ok(load_pieces()?.into_iter().find(|p| p.id == id))
 }
 
+/// Loads the curated external links shelf from the embedded pieces manifest.
+///
+/// # Errors
+/// Returns an error if the embedded manifest cannot be parsed.
+pub fn load_links_shelf() -> Result<Vec<LinkShelfEntry>, CatalogueError> {
+    Ok(pieces_manifest()?.links_shelf)
+}
+
 fn neutralize_hrefs(markup: &str) -> String {
     let mut out = String::with_capacity(markup.len());
     let mut rest = markup;

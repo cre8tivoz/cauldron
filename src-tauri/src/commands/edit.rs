@@ -731,6 +731,17 @@ pub async fn cauldron_seo_read(state: State<'_, AppState>, file: String) -> Resu
     }))
 }
 
+/// Partial SEO field updates submitted by the SEO panel.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartialSeoValues {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub image: Option<String>,
+    pub image_alt: Option<String>,
+    pub noindex: Option<bool>,
+}
+
 /// Payload for saving SEO metadata fields.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -739,8 +750,8 @@ pub struct SeoSavePayload {
     pub file: String,
     /// Expected SHA-256 hash.
     pub base_hash: String,
-    /// Updated SEO values.
-    pub changes: SeoValues,
+    /// Updated SEO values (any subset of fields).
+    pub changes: PartialSeoValues,
 }
 
 /// Updates `<head>` SEO metadata safely with hash checking.
@@ -757,9 +768,26 @@ pub async fn cauldron_seo_save(
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
     let rel = relative_to_root(&site_root, &payload.file);
+    let existing = list_seo_pages(&site_root)
+        .into_iter()
+        .find(|e| e.file == rel || e.file == payload.file)
+        .map(|e| e.values)
+        .unwrap_or_default();
+
+    let merged = SeoValues {
+        title: payload.changes.title.unwrap_or(existing.title),
+        description: payload.changes.description.unwrap_or(existing.description),
+        image: payload.changes.image.unwrap_or(existing.image),
+        image_alt: payload.changes.image_alt.unwrap_or(existing.image_alt),
+        noindex: payload.changes.noindex.unwrap_or(existing.noindex),
+    };
+
     Ok(
-        match write_page_head_seo(&site_root, &rel, &payload.base_hash, &payload.changes) {
-            Ok(_) => json!({ "ok": true }),
+        match write_page_head_seo(&site_root, &rel, &payload.base_hash, &merged) {
+            Ok(_) => {
+                let entry = cauldron_seo_read(state, rel).await.unwrap_or(Value::Null);
+                json!({ "ok": true, "entry": entry })
+            }
             Err(cauldron_edit::EditError::Conflict { .. }) => {
                 json!({ "ok": false, "conflict": true, "problem": "File changed on disk." })
             }
