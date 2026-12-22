@@ -97,8 +97,13 @@ import {
   saveKeyAndClearHistory,
   type AiProvider,
 } from './ai-keys';
-import { createModel, keyHistoryKey, runKeyAgent, testModel } from './ai-agent';
-import type { ModelMessage } from 'ai';
+import {
+  createModel,
+  keyHistoryKey,
+  runKeyAgent,
+  testModel,
+  type ModelMessage,
+} from './ai-agent';
 import { readCollections, readEntry, saveEntry } from './content';
 import { LIBRARY, LINKS_SHELF, addPiece, piecePreview } from './library';
 import {

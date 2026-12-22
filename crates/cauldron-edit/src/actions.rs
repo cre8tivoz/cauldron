@@ -172,6 +172,11 @@ pub enum ActionRequest {
         #[serde(rename = "baseHash")]
         base_hash: String,
     },
+    /// Read the heading outline (`h1`–`h6`) and file hash for a page.
+    ReadPageOutline {
+        /// Page route (e.g. `"/"` or `"/about"`).
+        page: String,
+    },
 }
 
 /// Conflict payload returned when `baseHash` does not match disk.
@@ -271,6 +276,7 @@ pub const fn is_read_only_action(request: &ActionRequest) -> bool {
         request,
         ActionRequest::ListPages
             | ActionRequest::ReadPageSections { .. }
+            | ActionRequest::ReadPageOutline { .. }
             | ActionRequest::ReadSource { .. }
     )
 }
@@ -454,7 +460,52 @@ fn run_action_inner(root: &Path, request: &ActionRequest) -> Result<ActionResult
         } => run_section_mutation(root, page, base_hash, |src, _| {
             insert_section_in_text(src, *after_index, section_code)
         }),
+        ActionRequest::ReadPageOutline { page } => run_read_page_outline(root, page),
     }
+}
+
+fn run_read_page_outline(root: &Path, page: &str) -> Result<ActionResult, EditError> {
+    let file = resolve_page_file(root, page)?;
+    let snap = read_file(&file)?;
+    let rel = rel_posix(root, &file);
+    let mut headings = Vec::new();
+    let bytes = snap.text.as_bytes();
+    let mut i = crate::html::frontmatter_end(&snap.text);
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && let Some(tag) = crate::html::parse_tag(&snap.text, i)
+        {
+            let lower = tag.name.to_ascii_lowercase();
+            if lower.len() == 2
+                && lower.starts_with('h')
+                && let Some(level) = lower.as_bytes()[1].checked_sub(b'0')
+                && (1..=6).contains(&level)
+            {
+                let (line, column) = crate::html::offset_to_line_col(&snap.text, tag.start);
+                let text = crate::html::find_closing_tag(&snap.text, &tag)
+                    .map(|(close_start, _)| {
+                        snap.text[tag.tag_end..close_start]
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .unwrap_or_default();
+                headings.push(json!({
+                    "level": level,
+                    "text": text,
+                    "line": line,
+                    "column": column,
+                }));
+            }
+            i = tag.tag_end;
+            continue;
+        }
+        i += 1;
+    }
+    Ok(ActionResult::success(
+        json!({ "page": page, "file": rel, "headings": headings, "hash": snap.hash }),
+        None,
+    ))
 }
 
 fn run_read_page_sections(root: &Path, page: &str) -> Result<ActionResult, EditError> {
@@ -609,6 +660,12 @@ fn run_create_page(root: &Path, page: &str, title: &str) -> Result<ActionResult,
 
 fn run_read_source(root: &Path, file: &str) -> Result<ActionResult, EditError> {
     let full = source_at(root, file)?;
+    if !full.exists() {
+        return Ok(ActionResult::success(
+            json!({ "file": file, "exists": false, "content": Value::Null, "hash": Value::Null }),
+            None,
+        ));
+    }
     let meta = fs::metadata(&full).map_err(|source| CoreError::Io {
         path: full.clone(),
         source,
@@ -625,7 +682,7 @@ fn run_read_source(root: &Path, file: &str) -> Result<ActionResult, EditError> {
     }
     let snap = read_file(&full)?;
     Ok(ActionResult::success(
-        json!({ "file": file, "content": snap.text, "hash": snap.hash }),
+        json!({ "file": file, "exists": true, "content": snap.text, "hash": snap.hash }),
         None,
     ))
 }

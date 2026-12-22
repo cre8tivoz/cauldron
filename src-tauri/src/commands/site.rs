@@ -126,9 +126,14 @@ pub async fn cauldron_open_site(
     let drafts = load_drafts(&state.user_data_dir, &detected.root);
     let direction = read_direction_summary(&site_root_path);
 
+    let mut site_runs =
+        cauldron_core::Runs::new(site_root_path.clone(), Some(&state.user_data_dir));
+    let _ = site_runs.load();
+
     {
         let mut guard = state.inner.lock().await;
         guard.site = Some(detected);
+        guard.runs = Some(site_runs);
         guard.problem = None;
     }
 

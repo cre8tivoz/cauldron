@@ -1,50 +1,31 @@
-//! Ban-proof official CLI agent drivers (`agy`, `codex`, `hermes`, external
-//! `claude`) and native HTTPS `OpenRouter` client with OS keychain storage.
-//!
-//! Populated in Milestone 4 (`rusty-cauldron-m4-agents`).
+//! Ban-proof official CLI agent drivers (`agy`, `codex`, `hermes`, external `claude`),
+//! native HTTPS `OpenRouter` / `OpenAI`-compatible client, and OS Keychain storage.
 
-use serde::{Deserialize, Serialize};
+pub mod cli;
+pub mod events;
+pub mod hermes;
+pub mod keys;
+pub mod openrouter;
+pub mod prompt;
 
-/// Agent tools supported by Cauldron in the locked UI picker order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum AgentTool {
-    /// Antigravity CLI (`agy`) — default first-class agent.
-    Antigravity,
-    /// `OpenAI` Codex CLI (`codex`).
-    Codex,
-    /// Hermes CLI (`hermes`).
-    Hermes,
-    /// Bring-your-own `OpenRouter` API key (or `OpenAI`-compatible local server).
-    OpenRouter,
-    /// User-installed Claude Code CLI (`claude`) invoked as an external binary only.
-    Claude,
-}
-
-impl AgentTool {
-    /// Canonical picker order locked in `docs/blueprint/RUSTY_CAULDRON_PLAN.md`.
-    pub const PICKER_ORDER: [Self; 5] = [
-        Self::Antigravity,
-        Self::Codex,
-        Self::Hermes,
-        Self::OpenRouter,
-        Self::Claude,
-    ];
-
-    /// Default selected agent tool for new sessions.
-    pub const DEFAULT: Self = Self::Antigravity;
-
-    /// Human-readable label shown in the agent picker.
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Antigravity => "Antigravity (agy)",
-            Self::Codex => "Codex",
-            Self::Hermes => "Hermes",
-            Self::OpenRouter => "OpenRouter Key",
-            Self::Claude => "Claude Code",
-        }
-    }
-}
+pub use cli::{
+    AgentHandle, CliAgentOptions, DEFAULT_AGENT_TIMEOUT_MS, normalise_agy_line,
+    normalise_claude_line, normalise_codex_line, run_cli_agent,
+};
+pub use events::{AgentEvent, AgentTool, McpConnection, is_safe_session_id};
+pub use hermes::{
+    HERMES_PICKUP_MS, clear_hermes_connection, hermes_env_file, hermes_pickup_wait_ms,
+    write_hermes_connection,
+};
+pub use keys::{
+    AiProvider, AiSettings, AiStatus, KeyStore, KeyStoreError, KeychainBackend, OsKeychain,
+};
+pub use openrouter::{
+    AiFailureKind, ChatMessage, KEY_AGENT_MAX_STEPS, KEY_HISTORY_LIMIT, ModelTestResult,
+    OpenRouterRequest, ToolExecutorFn, ai_failure_copy, classify_status, key_history_key,
+    run_openrouter_agent, test_model, trim_history,
+};
+pub use prompt::{PromptContext, build_prompt};
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,6 @@
 [package]
 name = "cauldron-mcp"
-description = "Loopback 127.0.0.1 Model Context Protocol server routing checked site edits for external CLI agents."
+description = "Loopback 127.0.0.1 axum Model Context Protocol server and run diff comparison engine."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,19 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+axum.workspace = true
+base64.workspace = true
+cauldron-edit.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
