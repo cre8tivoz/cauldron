@@ -1,10 +1,12 @@
 //! Shared application state managed by the Tauri v2 desktop shell.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cauldron_core::{History, Site};
+use cauldron_agent::{AgentHandle, AgentTool, ChatMessage, KeyStore, clear_hermes_connection};
+use cauldron_core::{History, Runs, Site};
+use cauldron_mcp::McpServerHandle;
 use cauldron_quality::{DevServerHandle, StaticDistServer};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
@@ -105,6 +107,25 @@ pub struct HistoryFlags {
     pub can_redo: bool,
 }
 
+/// Active agent execution handle (either a CLI subprocess or an async `OpenRouter` task).
+#[derive(Debug)]
+pub enum ActiveAgent {
+    /// Spawned CLI agent subprocess (`agy`, `codex`, `hermes`, `claude`).
+    Cli(AgentHandle),
+    /// Async `OpenRouter` / `Ollama` streaming request task.
+    Task(tokio::task::AbortHandle),
+}
+
+impl ActiveAgent {
+    /// Cancels the active agent (`immediate == true` escalates subprocesses directly to `SIGKILL`).
+    pub fn cancel(self, immediate: bool) {
+        match self {
+            Self::Cli(handle) => handle.cancel(immediate),
+            Self::Task(abort) => abort.abort(),
+        }
+    }
+}
+
 /// Mutable runtime state guarded behind an async [`Mutex`].
 #[derive(Debug)]
 pub struct InnerState {
@@ -112,6 +133,22 @@ pub struct InnerState {
     pub site: Option<Site>,
     /// Active Astro dev server process handle.
     pub server: Option<DevServerHandle>,
+    /// Loopback MCP server exposing Cauldron's 12 checked tools to local CLI agents.
+    pub mcp: Option<McpServerHandle>,
+    /// Site root path currently bound to `mcp`.
+    pub mcp_root: Option<String>,
+    /// Persistent run history and backup store for the open site.
+    pub runs: Option<Runs>,
+    /// Active agent subprocess / key-agent handle (used for cancellation & exit cleanup).
+    pub active_agent: Option<ActiveAgent>,
+    /// Active run ID currently executing, if any.
+    pub active_run_id: Option<String>,
+    /// Relative paths touched via Cauldron's checked actions during the active run.
+    pub active_checked_files: HashSet<String>,
+    /// Validated CLI agent session/conversation IDs keyed by `(site_root, tool)`.
+    pub sessions: HashMap<(String, AgentTool), String>,
+    /// Per `(site_root, provider)` conversation history for `OpenRouter` / `Ollama`.
+    pub key_history: HashMap<String, Vec<ChatMessage>>,
     /// Current URL loaded in the live preview webview.
     pub preview_url: Option<String>,
     /// Static `dist/` preview server created by `export_static`.
@@ -137,6 +174,14 @@ impl Default for InnerState {
         Self {
             site: None,
             server: None,
+            mcp: None,
+            mcp_root: None,
+            runs: None,
+            active_agent: None,
+            active_run_id: None,
+            active_checked_files: HashSet::new(),
+            sessions: HashMap::new(),
+            key_history: HashMap::new(),
             preview_url: None,
             dist_server: None,
             history: History::new(),
@@ -157,6 +202,8 @@ pub struct AppState {
     pub inner: Arc<Mutex<InnerState>>,
     /// Serializes quality checks so concurrent runs never clash on `dist/`.
     pub quality_gate: Arc<Mutex<()>>,
+    /// OS Keychain-backed settings and API key store (never returns raw keys to renderer).
+    pub key_store: Arc<KeyStore>,
     /// Persistent app user-data directory (recents, drafts, preview-servers.json).
     pub user_data_dir: PathBuf,
     /// Loopback port for the unprivileged preview intent receiver (`127.0.0.1`).
@@ -172,9 +219,11 @@ impl AppState {
         preview_intent_port: u16,
         preview_intent_token: String,
     ) -> Self {
+        let key_store = Arc::new(KeyStore::with_os_keychain(user_data_dir.join("ai")));
         Self {
             inner: Arc::new(Mutex::new(InnerState::default())),
             quality_gate: Arc::new(Mutex::new(())),
+            key_store,
             user_data_dir,
             preview_intent_port,
             preview_intent_token,
@@ -211,13 +260,27 @@ impl AppState {
         let _ = app.emit_to("main", "cauldron:history", flags);
     }
 
-    /// Stops any running dev server and static dist server cleanly.
+    /// Stops any running dev server, MCP server, active agent, Hermes env, and static dist server cleanly.
     pub async fn shutdown(&self) {
-        let (server, dist) = {
+        let (server, dist, mcp, active_agent) = {
             let mut guard = self.inner.lock().await;
             guard.preview_url = None;
-            (guard.server.take(), guard.dist_server.take())
+            guard.mcp_root = None;
+            guard.active_run_id = None;
+            (
+                guard.server.take(),
+                guard.dist_server.take(),
+                guard.mcp.take(),
+                guard.active_agent.take(),
+            )
         };
+        if let Some(agent) = active_agent {
+            agent.cancel(true);
+        }
+        if let Some(mcp_srv) = mcp {
+            mcp_srv.close();
+        }
+        let _ = clear_hermes_connection();
         if let Some(srv) = server {
             srv.stop().await;
         }

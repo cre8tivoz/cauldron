@@ -1,0 +1,862 @@
+//! Agent drivers, loopback MCP server lifecycle, tracked Runs, checked actions,
+//! and OS Keychain-backed BYOK (`OpenRouter` / `Ollama` / `OpenAI` / `Anthropic`) commands.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cauldron_agent::{
+    AgentEvent, AgentTool, AiProvider, CliAgentOptions, McpConnection, OpenRouterRequest,
+    PromptContext, build_prompt, key_history_key, run_cli_agent, run_openrouter_agent, test_model,
+    trim_history,
+};
+use cauldron_core::{FileStatus, FinishOptions, Run, RunStatus, Runs, read_direction};
+use cauldron_edit::{ActionRequest, ActionResult, run_action};
+use cauldron_mcp::{
+    McpCallbacks, action_catalogue, other_changed_pages, start_mcp_server, to_action_request,
+    tools_for,
+};
+use cauldron_quality::run_static_quality_audit;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::preview::PREVIEW_LABEL;
+use crate::state::{ActiveAgent, AppState, read_direction_summary};
+
+fn parse_tool(raw: &str) -> AgentTool {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "codex" => AgentTool::Codex,
+        "hermes" => AgentTool::Hermes,
+        "key" | "openrouter" | "open-router" | "byok" => AgentTool::OpenRouter,
+        "claude" | "claude-code" => AgentTool::Claude,
+        _ => AgentTool::Antigravity,
+    }
+}
+
+fn parse_provider(raw: &str) -> Option<AiProvider> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "openrouter" => Some(AiProvider::Openrouter),
+        "ollama" => Some(AiProvider::Ollama),
+        "openai" => Some(AiProvider::Openai),
+        "anthropic" => Some(AiProvider::Anthropic),
+        _ => None,
+    }
+}
+
+fn current_preview_page(preview_url: Option<&str>) -> String {
+    let Some(raw) = preview_url else {
+        return "/".to_string();
+    };
+    url::Url::parse(raw).map_or_else(|_| "/".to_string(), |u| u.path().to_string())
+}
+
+fn run_to_ui_json(run: &Run, can_undo: bool, current_page: &str) -> Value {
+    let files: Vec<String> = run
+        .files
+        .iter()
+        .filter(|f| f.status != FileStatus::Removed)
+        .map(|f| f.file.clone())
+        .collect();
+    let deleted_files: Vec<String> = run
+        .files
+        .iter()
+        .filter(|f| f.status == FileStatus::Removed)
+        .map(|f| f.file.clone())
+        .collect();
+    let all_changed: Vec<(String, bool)> = run
+        .files
+        .iter()
+        .map(|f| (f.file.clone(), f.status == FileStatus::Removed))
+        .collect();
+    let other_pages = other_changed_pages(&all_changed, current_page);
+
+    json!({
+        "id": run.id,
+        "tool": run.tool,
+        "prompt": run.prompt,
+        "status": run.status,
+        "note": run.note,
+        "startedAt": run.started_at,
+        "finishedAt": run.finished_at,
+        "files": files,
+        "deletedFiles": deleted_files,
+        "directEdits": run.direct_edits,
+        "problems": run.problems,
+        "undoAvailable": can_undo,
+        "highlighted": [],
+        "cssChanges": [],
+        "otherPages": other_pages,
+    })
+}
+
+fn record_checked_file_if_mutated(state: &AppState, site_root: &Path, result: &ActionResult) {
+    if !result.ok {
+        return;
+    }
+    let Some(write) = result.write.as_ref() else {
+        return;
+    };
+    let rel = Path::new(&write.file)
+        .strip_prefix(site_root)
+        .ok()
+        .unwrap_or_else(|| Path::new(&write.file))
+        .to_string_lossy()
+        .replace('\\', "/");
+    if let Ok(mut guard) = state.inner.try_lock() {
+        guard.active_checked_files.insert(rel);
+    }
+}
+
+/// Ensures the per-site loopback MCP server is running and returns its connection info.
+async fn ensure_mcp_server(state: &AppState) -> Result<McpConnection, String> {
+    let (site_root, site_name, existing) = {
+        let guard = state.inner.lock().await;
+        let Some(site) = guard.site.as_ref() else {
+            return Err("No site is currently open.".to_string());
+        };
+        let existing = if guard.mcp_root.as_deref() == Some(site.root.as_str()) {
+            guard.mcp.as_ref().map(|h| McpConnection {
+                url: h.url.clone(),
+                code: h.code.clone(),
+            })
+        } else {
+            None
+        };
+        (site.root.clone(), site.name.clone(), existing)
+    };
+
+    if let Some(conn) = existing {
+        return Ok(conn);
+    }
+
+    let root_path = PathBuf::from(&site_root);
+    let state_for_action = state.clone();
+    let root_for_action = root_path.clone();
+    let state_for_selection = state.clone();
+    let root_for_design = root_path.clone();
+    let state_for_quality = state.clone();
+    let root_for_quality = root_path.clone();
+
+    let callbacks = McpCallbacks {
+        site_name,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        user_data_dir: Some(state.user_data_dir.clone()),
+        run_action: Arc::new(move |req| {
+            let res = run_action(&root_for_action, &req);
+            record_checked_file_if_mutated(&state_for_action, &root_for_action, &res);
+            res
+        }),
+        read_selection: Arc::new(move || {
+            state_for_selection
+                .inner
+                .try_lock()
+                .ok()
+                .and_then(|g| g.selection.clone())
+                .and_then(|s| serde_json::to_value(s).ok())
+                .unwrap_or(Value::Null)
+        }),
+        read_design: Arc::new(move || {
+            read_direction_summary(&root_for_design).unwrap_or(Value::Null)
+        }),
+        quality_run: Arc::new(move |_pages| {
+            let st = state_for_quality.clone();
+            let rp = root_for_quality.clone();
+            Box::pin(async move {
+                let _gate = st.quality_gate.lock().await;
+                let dir = read_direction(&rp).direction;
+                let report = run_static_quality_audit(&rp, dir.as_ref()).await;
+                serde_json::to_value(&report).map_err(|e| e.to_string())
+            })
+        }),
+    };
+
+    let handle = start_mcp_server(callbacks)
+        .await
+        .map_err(|e| e.to_string())?;
+    let conn = McpConnection {
+        url: handle.url.clone(),
+        code: handle.code.clone(),
+    };
+    let old_mcp = {
+        let mut guard = state.inner.lock().await;
+        guard.mcp_root = Some(site_root);
+        guard.mcp.replace(handle)
+    };
+    if let Some(prev) = old_mcp {
+        prev.close();
+    }
+    Ok(conn)
+}
+
+fn emit_agent_event_to_ui(app: &AppHandle, event: &AgentEvent) {
+    let payload = match event {
+        // Security boundary: never forward raw session/conversation IDs to the renderer.
+        AgentEvent::Session { .. } => json!({ "type": "session" }),
+        AgentEvent::Text { text, delta } => {
+            if let Some(d) = delta {
+                json!({ "type": "text", "text": text, "delta": d })
+            } else {
+                json!({ "type": "text", "text": text })
+            }
+        }
+        AgentEvent::Tool { name, paths } => {
+            if let Some(p) = paths {
+                json!({ "type": "tool", "name": name, "paths": p })
+            } else {
+                json!({ "type": "tool", "name": name })
+            }
+        }
+        AgentEvent::Status { text } => json!({ "type": "status", "text": text }),
+        AgentEvent::Done { text } => json!({ "type": "done", "text": text }),
+        AgentEvent::Error { text } => json!({ "type": "error", "text": text }),
+    };
+    let _ = app.emit_to("main", "cauldron:agent-event", payload);
+}
+
+async fn finalize_run_and_notify(
+    app: &AppHandle,
+    state: &AppState,
+    run_id: &str,
+    failed: bool,
+    note: String,
+) {
+    let (finished, reload_labels) = {
+        let mut guard = state.inner.lock().await;
+        if guard.active_run_id.as_deref() == Some(run_id) {
+            guard.active_run_id = None;
+            guard.active_agent = None;
+        }
+        let checked = std::mem::take(&mut guard.active_checked_files);
+        let opts = FinishOptions {
+            status: Some(if failed {
+                RunStatus::Failed
+            } else {
+                RunStatus::Finished
+            }),
+            note: note.clone(),
+            problems: if failed {
+                vec![note.clone()]
+            } else {
+                Vec::new()
+            },
+            checked_files: if checked.is_empty() {
+                None
+            } else {
+                Some(checked)
+            },
+            ..FinishOptions::default()
+        };
+        let finished = guard
+            .runs
+            .as_mut()
+            .and_then(|runs| runs.finish(run_id, opts).ok());
+        let labels = guard.compare_labels.clone();
+        (finished, labels)
+    };
+
+    if let Some(run) = finished {
+        if !run.files.is_empty() {
+            if let Some(view) = app.get_webview(PREVIEW_LABEL) {
+                let _ = view.eval("window.location.reload()");
+            }
+            for label in reload_labels {
+                if let Some(view) = app.get_webview(&label) {
+                    let _ = view.eval("window.location.reload()");
+                }
+            }
+        }
+        let _ = app.emit_to(
+            "main",
+            "cauldron:agent-done",
+            json!({ "runId": run.id, "note": run.note }),
+        );
+    } else {
+        let _ = app.emit_to(
+            "main",
+            "cauldron:agent-done",
+            json!({ "runId": run_id, "note": note }),
+        );
+    }
+}
+
+/// Lists tracked agent runs for the open site, newest first.
+#[tauri::command]
+pub async fn cauldron_runs(state: State<'_, AppState>) -> Result<Value, String> {
+    let guard = state.inner.lock().await;
+    let current_page = current_preview_page(guard.preview_url.as_deref());
+    let Some(runs) = guard.runs.as_ref() else {
+        return Ok(json!([]));
+    };
+    let items: Vec<Value> = runs
+        .list()
+        .iter()
+        .map(|run| run_to_ui_json(run, runs.can_undo(&run.id), &current_page))
+        .collect();
+    Ok(Value::Array(items))
+}
+
+/// Starts a tracked agent run manually.
+#[tauri::command]
+pub async fn cauldron_run_start(
+    state: State<'_, AppState>,
+    payload: Value,
+) -> Result<Value, String> {
+    let tool = payload
+        .get("tool")
+        .and_then(Value::as_str)
+        .unwrap_or("antigravity");
+    let prompt = payload.get("prompt").and_then(Value::as_str).unwrap_or("");
+    let mut guard = state.inner.lock().await;
+    let current_page = current_preview_page(guard.preview_url.as_deref());
+    let Some(site_root) = guard.site.as_ref().map(|s| PathBuf::from(&s.root)) else {
+        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+    };
+    if guard.runs.is_none() {
+        let mut r = Runs::new(site_root, Some(&state.user_data_dir));
+        let _ = r.load();
+        guard.runs = Some(r);
+    }
+    let Some(runs) = guard.runs.as_mut() else {
+        return Ok(json!({ "ok": false, "problem": "Run store unavailable." }));
+    };
+    match runs.start(tool, prompt) {
+        Ok(run) => {
+            let ui = run_to_ui_json(&run, false, &current_page);
+            Ok(json!({ "ok": true, "run": ui }))
+        }
+        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
+    }
+}
+
+/// Finishes an active tracked agent run.
+#[tauri::command]
+pub async fn cauldron_run_finish(state: State<'_, AppState>, id: String) -> Result<Value, String> {
+    let mut guard = state.inner.lock().await;
+    let current_page = current_preview_page(guard.preview_url.as_deref());
+    let Some(runs) = guard.runs.as_mut() else {
+        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+    };
+    match runs.finish(&id, FinishOptions::default()) {
+        Ok(run) => {
+            let can_undo = runs.can_undo(&run.id);
+            Ok(json!({ "ok": true, "run": run_to_ui_json(&run, can_undo, &current_page) }))
+        }
+        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
+    }
+}
+
+/// Undoes an entire agent run atomically if no file has diverged on disk.
+#[tauri::command]
+pub async fn cauldron_run_undo(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Value, String> {
+    let (res, labels) = {
+        let mut guard = state.inner.lock().await;
+        let Some(runs) = guard.runs.as_mut() else {
+            return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+        };
+        let res = runs.undo(&id);
+        let labels = guard.compare_labels.clone();
+        (res, labels)
+    };
+    if res.ok {
+        if let Some(view) = app.get_webview(PREVIEW_LABEL) {
+            let _ = view.eval("window.location.reload()");
+        }
+        for label in labels {
+            if let Some(view) = app.get_webview(&label) {
+                let _ = view.eval("window.location.reload()");
+            }
+        }
+    }
+    Ok(json!({
+        "ok": res.ok,
+        "problem": res.problem,
+        "clashes": res.clashes,
+    }))
+}
+
+/// Toggles run diff highlighting in the live preview webview.
+#[tauri::command]
+pub async fn cauldron_highlight(app: AppHandle, _id: String, on: bool) -> Result<bool, String> {
+    if !on && let Some(view) = app.get_webview(PREVIEW_LABEL) {
+        let _ = view.eval(
+            "document.querySelectorAll('[data-cauldron-highlight]').forEach(el => el.removeAttribute('data-cauldron-highlight'))",
+        );
+    }
+    Ok(true)
+}
+
+/// Dispatches a checked editing action directly through `cauldron-edit::run_action`.
+#[tauri::command]
+pub async fn cauldron_run_action(
+    state: State<'_, AppState>,
+    request: Value,
+) -> Result<Value, String> {
+    let site_root = {
+        let guard = state.inner.lock().await;
+        guard.site.as_ref().map(|s| PathBuf::from(&s.root))
+    };
+    let Some(root) = site_root else {
+        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+    };
+
+    let parsed = serde_json::from_value::<ActionRequest>(request.clone()).or_else(|_| {
+        let tool = request
+            .get("action")
+            .or_else(|| request.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let args = request.get("args").unwrap_or(&request);
+        match to_action_request(tool, args) {
+            Ok(Some(req)) => Ok(req),
+            Ok(None) => Err(format!("Unknown action `{tool}`.")),
+            Err(msg) => Err(msg),
+        }
+    });
+
+    let req = match parsed {
+        Ok(r) => r,
+        Err(msg) => return Ok(json!({ "ok": false, "problem": msg })),
+    };
+
+    let result = run_action(&root, &req);
+    record_checked_file_if_mutated(&state, &root, &result);
+    Ok(serde_json::to_value(&result).unwrap_or_else(|_| json!({ "ok": result.ok })))
+}
+
+/// Returns the catalogue of checked editing actions exposed over MCP.
+#[tauri::command]
+pub fn cauldron_action_catalogue() -> Value {
+    json!(action_catalogue())
+}
+
+/// Sends a prompt to the chosen agent (`antigravity` default -> `codex` -> `hermes` -> `openrouter` -> `claude`).
+#[allow(clippy::too_many_lines)]
+#[tauri::command]
+pub async fn cauldron_agent_send(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: Value,
+) -> Result<Value, String> {
+    let raw_tool = payload
+        .get("tool")
+        .and_then(Value::as_str)
+        .unwrap_or("antigravity");
+    let request = payload
+        .get("request")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if request.is_empty() {
+        return Ok(json!({ "ok": false, "problem": "Type a request for the agent first." }));
+    }
+
+    let tool = parse_tool(raw_tool);
+
+    let (site_root_str, site_name, selection_desc, session_id, run_id) = {
+        let mut guard = state.inner.lock().await;
+        if guard.active_agent.is_some() {
+            return Ok(json!({
+                "ok": false,
+                "problem": "An agent run is already in progress. Cancel it before starting another.",
+            }));
+        }
+        let Some(site) = guard.site.clone() else {
+            return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+        };
+        if guard.runs.is_none() {
+            let mut r = Runs::new(PathBuf::from(&site.root), Some(&state.user_data_dir));
+            let _ = r.load();
+            guard.runs = Some(r);
+        }
+        let run = match guard
+            .runs
+            .as_mut()
+            .ok_or_else(|| "Run store unavailable.".to_string())?
+            .start(tool.slug(), &request)
+        {
+            Ok(r) => r,
+            Err(err) => return Ok(json!({ "ok": false, "problem": err.to_string() })),
+        };
+
+        let sel_desc = guard.selection.as_ref().map(|s| {
+            format!(
+                "<{}> in {}:{}:{} (text: {:?})",
+                s.name, s.file, s.line, s.column, s.text
+            )
+        });
+        let sid = guard.sessions.get(&(site.root.clone(), tool)).cloned();
+        guard.active_run_id = Some(run.id.clone());
+        guard.active_checked_files = HashSet::new();
+        (site.root, site.name, sel_desc, sid, run.id)
+    };
+
+    let site_root = PathBuf::from(&site_root_str);
+    let direction = read_direction(&site_root).direction;
+    let prompt = build_prompt(&PromptContext {
+        request: &request,
+        tool,
+        site_name: &site_name,
+        direction: direction.as_ref(),
+        selection_summary: selection_desc.as_deref(),
+        catalogue: None,
+    });
+
+    if tool == AgentTool::OpenRouter {
+        return start_openrouter_run(
+            app,
+            state.inner().clone(),
+            site_root_str,
+            site_name,
+            prompt,
+            run_id,
+        )
+        .await;
+    }
+
+    let mcp_conn = match ensure_mcp_server(&state).await {
+        Ok(c) => Some(c),
+        Err(err) => {
+            let _ = app.emit_to(
+                "main",
+                "cauldron:agent-event",
+                json!({ "type": "status", "text": format!("Continuing without MCP server: {err}") }),
+            );
+            None
+        }
+    };
+
+    let app_for_ev = app.clone();
+    let state_for_ev = state.inner().clone();
+    let site_root_for_ev = site_root_str.clone();
+    let run_id_for_ev = run_id.clone();
+
+    let handle = run_cli_agent(
+        CliAgentOptions {
+            tool,
+            root: site_root,
+            prompt,
+            session_id,
+            mcp: mcp_conn,
+            timeout_ms: None,
+            binary_override: None,
+        },
+        move |event| {
+            emit_agent_event_to_ui(&app_for_ev, &event);
+            match event {
+                AgentEvent::Session { session_id } => {
+                    let st = state_for_ev.clone();
+                    let root_key = site_root_for_ev.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let mut guard = st.inner.lock().await;
+                        guard.sessions.insert((root_key, tool), session_id);
+                    });
+                }
+                AgentEvent::Done { text } => {
+                    let app_done = app_for_ev.clone();
+                    let st = state_for_ev.clone();
+                    let rid = run_id_for_ev.clone();
+                    tauri::async_runtime::spawn(async move {
+                        finalize_run_and_notify(&app_done, &st, &rid, false, text).await;
+                    });
+                }
+                AgentEvent::Error { text } => {
+                    let app_err = app_for_ev.clone();
+                    let st = state_for_ev.clone();
+                    let rid = run_id_for_ev.clone();
+                    tauri::async_runtime::spawn(async move {
+                        finalize_run_and_notify(&app_err, &st, &rid, true, text).await;
+                    });
+                }
+                _ => {}
+            }
+        },
+    );
+
+    {
+        let mut guard = state.inner.lock().await;
+        if guard.active_run_id.as_deref() == Some(run_id.as_str()) {
+            guard.active_agent = Some(ActiveAgent::Cli(handle));
+        }
+    }
+
+    Ok(json!({ "ok": true, "runId": run_id }))
+}
+
+fn build_openrouter_tool_executor(
+    state: AppState,
+    site_root: PathBuf,
+) -> cauldron_agent::ToolExecutorFn {
+    Arc::new(move |name, args| {
+        let st = state.clone();
+        let rp = site_root.clone();
+        Box::pin(async move {
+            match name.as_str() {
+                "read_selection" => {
+                    let val = st
+                        .inner
+                        .lock()
+                        .await
+                        .selection
+                        .clone()
+                        .and_then(|s| serde_json::to_value(s).ok())
+                        .unwrap_or(Value::Null);
+                    Ok(val.to_string())
+                }
+                "read_design" => {
+                    let val = read_direction_summary(&rp).unwrap_or(Value::Null);
+                    Ok(val.to_string())
+                }
+                "run_quality" => {
+                    let _gate = st.quality_gate.lock().await;
+                    let dir = read_direction(&rp).direction;
+                    let report = run_static_quality_audit(&rp, dir.as_ref()).await;
+                    Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string()))
+                }
+                _ => match to_action_request(&name, &args) {
+                    Ok(Some(req)) => {
+                        let res = run_action(&rp, &req);
+                        record_checked_file_if_mutated(&st, &rp, &res);
+                        Ok(serde_json::to_string(&res).unwrap_or_else(|_| "{}".to_string()))
+                    }
+                    Ok(None) => Err(format!("Unknown tool `{name}`.")),
+                    Err(msg) => Err(msg),
+                },
+            }
+        })
+    })
+}
+
+async fn start_openrouter_run(
+    app: AppHandle,
+    state: AppState,
+    site_root_str: String,
+    site_name: String,
+    prompt: String,
+    run_id: String,
+) -> Result<Value, String> {
+    let settings = state.key_store.settings();
+    let api_key = if settings.provider.needs_key() {
+        if let Some(k) = state.key_store.read_key(settings.provider) {
+            Some(k)
+        } else {
+            let msg = format!(
+                "No API key is saved for {}. Add your key in Agent Settings first.",
+                settings.provider.label()
+            );
+            finalize_run_and_notify(&app, &state, &run_id, true, msg.clone()).await;
+            return Ok(json!({ "ok": false, "problem": msg }));
+        }
+    } else {
+        None
+    };
+
+    let hist_key = key_history_key(&site_root_str, settings.provider);
+    let history = {
+        let guard = state.inner.lock().await;
+        guard
+            .key_history
+            .get(&hist_key)
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let site_root = PathBuf::from(&site_root_str);
+    let tool_defs = tools_for(&site_name);
+    let execute_tool = build_openrouter_tool_executor(state.clone(), site_root);
+
+    let app_task = app.clone();
+    let state_task = state.clone();
+    let run_id_task = run_id.clone();
+
+    let join = tokio::spawn(async move {
+        let app_ev = app_task.clone();
+        let res = run_openrouter_agent(
+            OpenRouterRequest {
+                settings: &settings,
+                api_key: api_key.as_deref(),
+                system_prompt: "You are editing an Astro website inside Cauldron. Use only the provided tools to read and edit site files.",
+                user_prompt: &prompt,
+                history: &history,
+                tools: &tool_defs,
+            },
+            execute_tool,
+            move |ev| emit_agent_event_to_ui(&app_ev, &ev),
+        )
+        .await;
+
+        match res {
+            Ok(updated) => {
+                {
+                    let mut guard = state_task.inner.lock().await;
+                    guard.key_history.insert(
+                        hist_key,
+                        trim_history(&updated, cauldron_agent::KEY_HISTORY_LIMIT),
+                    );
+                }
+                finalize_run_and_notify(&app_task, &state_task, &run_id_task, false, String::new())
+                    .await;
+            }
+            Err(_) => {
+                finalize_run_and_notify(
+                    &app_task,
+                    &state_task,
+                    &run_id_task,
+                    true,
+                    "The AI request could not finish.".to_string(),
+                )
+                .await;
+            }
+        }
+    });
+
+    let abort = join.abort_handle();
+    {
+        let mut guard = state.inner.lock().await;
+        if guard.active_run_id.as_deref() == Some(run_id.as_str()) {
+            guard.active_agent = Some(ActiveAgent::Task(abort));
+        }
+    }
+
+    Ok(json!({ "ok": true, "runId": run_id }))
+}
+
+/// Cancels any active CLI or key-backed agent run cleanly.
+#[tauri::command]
+pub async fn cauldron_agent_cancel(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    let (active, active_run_id) = {
+        let mut guard = state.inner.lock().await;
+        (guard.active_agent.take(), guard.active_run_id.clone())
+    };
+    if let Some(handle) = active {
+        let _ = app.emit_to(
+            "main",
+            "cauldron:agent-event",
+            json!({ "type": "status", "text": "Cancelling…" }),
+        );
+        let is_task = matches!(handle, ActiveAgent::Task(_));
+        handle.cancel(false);
+        if is_task {
+            let _ = app.emit_to(
+                "main",
+                "cauldron:agent-event",
+                json!({ "type": "error", "text": "Cancelled." }),
+            );
+            if let Some(run_id) = active_run_id {
+                finalize_run_and_notify(&app, &state, &run_id, true, "Cancelled.".to_string())
+                    .await;
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Reports OS Keychain BYOK status (`settings`, `keychain`, `keys`) and locked agent picker order.
+/// Never returns any raw API key to the renderer.
+#[tauri::command]
+pub fn cauldron_ai_status(state: State<'_, AppState>) -> Value {
+    let status = state.key_store.status();
+    let picker_order: Vec<&str> = AgentTool::PICKER_ORDER.iter().map(|t| t.slug()).collect();
+    let mut val = serde_json::to_value(&status).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("pickerOrder".to_string(), json!(picker_order));
+    }
+    val
+}
+
+/// Saves BYOK provider/model settings and clears key conversation history.
+#[tauri::command]
+pub async fn cauldron_ai_settings(
+    state: State<'_, AppState>,
+    next: Value,
+) -> Result<Value, String> {
+    let provider_str = next.get("provider").and_then(Value::as_str).unwrap_or("");
+    let Some(provider) = parse_provider(provider_str) else {
+        return Ok(
+            json!({ "ok": false, "problem": format!("Unknown AI provider `{provider_str}`.") }),
+        );
+    };
+    let model = next
+        .get("model")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let base_url = next
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+
+    match state.key_store.set_settings(provider, &model, base_url) {
+        Ok(_) => {
+            state.inner.lock().await.key_history.clear();
+            Ok(json!({ "ok": true, "status": state.key_store.status() }))
+        }
+        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
+    }
+}
+
+/// Saves an API key into the OS Keychain and clears conversation history.
+#[tauri::command]
+pub async fn cauldron_ai_key_save(
+    state: State<'_, AppState>,
+    provider: String,
+    key: String,
+) -> Result<Value, String> {
+    let Some(prov) = parse_provider(&provider) else {
+        return Ok(json!({ "ok": false, "problem": format!("Unknown AI provider `{provider}`.") }));
+    };
+    match state.key_store.save_key(prov, &key) {
+        Ok(()) => {
+            state.inner.lock().await.key_history.clear();
+            Ok(json!({ "ok": true, "status": state.key_store.status() }))
+        }
+        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
+    }
+}
+
+/// Removes an API key from the OS Keychain and clears conversation history.
+#[tauri::command]
+pub async fn cauldron_ai_key_remove(
+    state: State<'_, AppState>,
+    provider: String,
+) -> Result<Value, String> {
+    let Some(prov) = parse_provider(&provider) else {
+        return Ok(json!({ "ok": false, "problem": format!("Unknown AI provider `{provider}`.") }));
+    };
+    match state.key_store.remove_key(prov) {
+        Ok(()) => {
+            state.inner.lock().await.key_history.clear();
+            Ok(json!({ "ok": true, "status": state.key_store.status() }))
+        }
+        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
+    }
+}
+
+/// Tests the currently configured provider, model, and saved OS Keychain key.
+#[tauri::command]
+pub async fn cauldron_ai_test(state: State<'_, AppState>) -> Result<Value, String> {
+    let settings = state.key_store.settings();
+    let key = if settings.provider.needs_key() {
+        let Some(k) = state.key_store.read_key(settings.provider) else {
+            return Ok(json!({
+                "ok": false,
+                "problem": format!("No API key is saved for {}.", settings.provider.label()),
+            }));
+        };
+        Some(k)
+    } else {
+        None
+    };
+    let result = test_model(&settings, key.as_deref()).await;
+    Ok(json!({
+        "ok": result.ok,
+        "problem": result.problem,
+    }))
+}

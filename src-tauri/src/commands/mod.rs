@@ -4,9 +4,9 @@
 //! and `Result<T, String>` return types on async handlers.
 #![allow(clippy::needless_pass_by_value, clippy::missing_errors_doc)]
 
+pub mod agents;
 pub mod catalogue;
 pub mod edit;
 pub mod preview;
 pub mod quality;
 pub mod site;
-pub mod stubs;

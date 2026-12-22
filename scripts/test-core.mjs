@@ -6726,8 +6726,6 @@ test('WDL-244 compare frames keep the breakpoint width and scale to fit the colu
 // WDL-243: bring your own AI key.
 const aiKeys = await import('../src/main/ai-keys.ts');
 const aiAgent = await import('../src/main/ai-agent.ts');
-const { MockLanguageModelV4, convertArrayToReadableStream } =
-  await import('ai/test');
 const fakeKeychain = (available = true) => ({
   isAvailable: async () => available,
   encrypt: async (plain) =>
@@ -6860,51 +6858,65 @@ const aiRoutes = await (async () => {
   return { seen, results };
 })();
 
-// The agent loop, driven by a scripted model: one tool call, then a reply.
+// The agent loop, driven by a scripted SSE fetch: one tool call, then a reply.
 const aiRun = await (async () => {
+  const sseResponse = (chunks) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          const enc = new TextEncoder();
+          for (const chunk of chunks) {
+            controller.enqueue(
+              enc.encode(`data: ${JSON.stringify(chunk)}\n\n`),
+            );
+          }
+          controller.enqueue(enc.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    );
+
   let step = 0;
-  const usage = {
-    inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-    outputTokens: { total: 1, text: 1, reasoning: 0 },
-  };
-  const model = new MockLanguageModelV4({
-    doStream: async () => {
-      step++;
-      const parts =
-        step === 1
-          ? [
-              { type: 'stream-start', warnings: [] },
-              {
-                type: 'tool-call',
-                toolCallId: 't1',
-                toolName: 'write_source',
-                input: JSON.stringify({
-                  file: 'src/pages/index.astro',
-                  content: '<h1>Hi</h1>',
-                  baseHash: null,
-                }),
-              },
-              {
-                type: 'finish',
-                finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
-                usage,
-              },
-            ]
-          : [
-              { type: 'stream-start', warnings: [] },
-              { type: 'text-start', id: 'x' },
-              { type: 'text-delta', id: 'x', delta: 'Changed ' },
-              { type: 'text-delta', id: 'x', delta: 'the heading.' },
-              { type: 'text-end', id: 'x' },
-              {
-                type: 'finish',
-                finishReason: { unified: 'stop', raw: 'stop' },
-                usage,
-              },
-            ];
-      return { stream: convertArrayToReadableStream(parts) };
+  const model = aiAgent.createModel(
+    { provider: 'openrouter', model: 'test/model' },
+    SECRET,
+    {
+      fetch: async () => {
+        step += 1;
+        if (step === 1) {
+          return sseResponse([
+            {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: 't1',
+                        function: {
+                          name: 'write_source',
+                          arguments: JSON.stringify({
+                            file: 'src/pages/index.astro',
+                            content: '<h1>Hi</h1>',
+                            baseHash: null,
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ]);
+        }
+        return sseResponse([
+          { choices: [{ delta: { content: 'Changed ' } }] },
+          { choices: [{ delta: { content: 'the heading.' } }] },
+        ]);
+      },
     },
-  });
+  );
   const calls = [];
   const events = [];
   await new Promise((resolve) => {
@@ -6937,21 +6949,17 @@ const aiRun = await (async () => {
   });
   // A follow-up turn carries the first turn, as Claude's --resume would.
   let kept = [];
-  const followModel = new MockLanguageModelV4({
-    doStream: async () => ({
-      stream: convertArrayToReadableStream([
-        { type: 'stream-start', warnings: [] },
-        { type: 'text-start', id: 'y' },
-        { type: 'text-delta', id: 'y', delta: 'Noted.' },
-        { type: 'text-end', id: 'y' },
-        {
-          type: 'finish',
-          finishReason: { unified: 'stop', raw: 'stop' },
-          usage,
-        },
-      ]),
-    }),
-  });
+  const followBodies = [];
+  const followModel = aiAgent.createModel(
+    { provider: 'openrouter', model: 'test/model' },
+    SECRET,
+    {
+      fetch: async (_url, init) => {
+        followBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        return sseResponse([{ choices: [{ delta: { content: 'Noted.' } }] }]);
+      },
+    },
+  );
   for (const prompt of ['Make the hero blue', 'Now make it darker']) {
     await new Promise((resolve) => {
       aiAgent.runKeyAgent({
@@ -6968,27 +6976,30 @@ const aiRun = await (async () => {
       });
     });
   }
-  const secondPrompt = JSON.stringify(
-    followModel.doStreamCalls[1]?.prompt ?? [],
-  );
+  const secondPrompt = JSON.stringify(followBodies[1]?.messages ?? []);
   const followUp = { secondPrompt, kept };
   // A run cancelled mid-stream ends as an error, never as done.
   const cancelled = [];
   await new Promise((resolve) => {
-    const slow = new MockLanguageModelV4({
-      doStream: async ({ abortSignal }) => ({
-        stream: new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: 'stream-start', warnings: [] });
-            abortSignal?.addEventListener('abort', () =>
-              controller.error(
-                Object.assign(new Error('aborted'), { name: 'AbortError' }),
-              ),
-            );
-          },
-        }),
-      }),
-    });
+    const slow = aiAgent.createModel(
+      { provider: 'openrouter', model: 'test/model' },
+      SECRET,
+      {
+        fetch: async (_url, init) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                init?.signal?.addEventListener('abort', () =>
+                  controller.error(
+                    Object.assign(new Error('aborted'), { name: 'AbortError' }),
+                  ),
+                );
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'text/event-stream' } },
+          ),
+      },
+    );
     const handle = aiAgent.runKeyAgent({
       model: slow,
       providerLabel: 'OpenRouter',

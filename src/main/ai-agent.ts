@@ -1,36 +1,42 @@
-import { createAnthropic } from '@ai-sdk/anthropic';
-import { createOpenAI } from '@ai-sdk/openai';
-import {
-  generateText,
-  jsonSchema,
-  stepCountIs,
-  streamText,
-  tool,
-  type LanguageModel,
-  type ModelMessage,
-  type ToolSet,
-} from 'ai';
 import type { AgentEvent, AgentHandle } from './agent';
 import type { AiProvider, AiSettings } from './ai-keys';
 
 /**
  * The built-in chat on the person's own AI key (WDL-243). Runs in the main
  * process, so the key never reaches the renderer, and it edits the site only
- * through the same checked actions Claude Code, Codex and Hermes get over
- * Cauldron's connection. Every change is therefore part of a run, and undoable.
+ * through the same checked actions Antigravity, Codex, Hermes and Claude get
+ * over Cauldron's MCP connection. Every change is therefore part of a run,
+ * and undoable.
  *
- * Provider wiring and failure classification follow Starquix (MIT,
- * app/src/ai/AIService.ts `createModelInstance`, app/src/ai/failure.ts):
- * Anthropic natively, OpenAI natively, OpenRouter and Ollama through their
- * OpenAI-compatible chat endpoints.
+ * Uses standard `fetch()` directly against each provider's HTTP API — zero
+ * Vercel AI SDK or provider SDK dependencies.
  */
 
-export const PROVIDER_BASE_URLS: Record<
-  Exclude<AiProvider, 'anthropic' | 'openai'>,
-  string
-> = {
+export const PROVIDER_BASE_URLS: Record<AiProvider, string> = {
   openrouter: 'https://openrouter.ai/api/v1',
   ollama: 'http://localhost:11434/v1',
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1',
+};
+
+export type ModelMessage = {
+  role: 'user' | 'assistant' | 'tool';
+  content: string | null | Array<Record<string, unknown>>;
+  tool_calls?: Array<{
+    id: string;
+    type: 'function';
+    function: { name: string; arguments: string };
+  }>;
+  tool_call_id?: string;
+};
+
+export type LanguageModel = {
+  provider: AiProvider;
+  model: string;
+  baseURL: string;
+  apiKey: string | null;
+  headers: Record<string, string>;
+  fetch: typeof globalThis.fetch;
 };
 
 export type ModelOptions = {
@@ -45,38 +51,32 @@ export function createModel(
   key: string | null,
   options: ModelOptions = {},
 ): LanguageModel {
-  const { fetch } = options;
-  switch (settings.provider) {
-    case 'anthropic':
-      return createAnthropic({
-        apiKey: key ?? '',
-        fetch,
-        ...(options.baseURL ? { baseURL: options.baseURL } : {}),
-      })(settings.model);
-    case 'openai':
-      return createOpenAI({
-        apiKey: key ?? '',
-        fetch,
-        ...(options.baseURL ? { baseURL: options.baseURL } : {}),
-      })(settings.model);
-    case 'openrouter':
-      return createOpenAI({
-        apiKey: key ?? '',
-        baseURL: options.baseURL ?? PROVIDER_BASE_URLS.openrouter,
-        // OpenRouter asks apps to identify themselves; no personal data.
-        headers: {
-          'HTTP-Referer': 'https://github.com/cre8tivoz/cauldron',
-          'X-Title': 'Cauldron',
-        },
-        fetch,
-      }).chat(settings.model);
-    case 'ollama':
-      return createOpenAI({
-        apiKey: 'ollama',
-        baseURL: options.baseURL ?? PROVIDER_BASE_URLS.ollama,
-        fetch,
-      }).chat(settings.model);
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const baseURL = (
+    options.baseURL ?? PROVIDER_BASE_URLS[settings.provider]
+  ).replace(/\/+$/, '');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (settings.provider === 'openrouter') {
+    headers['HTTP-Referer'] = 'https://github.com/cre8tivoz/cauldron';
+    headers['X-Title'] = 'Cauldron';
+    if (key) headers.Authorization = `Bearer ${key}`;
+  } else if (settings.provider === 'openai') {
+    if (key) headers.Authorization = `Bearer ${key}`;
+  } else if (settings.provider === 'anthropic') {
+    headers['anthropic-version'] = '2023-06-01';
+    if (key) headers['x-api-key'] = key;
   }
+  // Ollama never receives an external API key.
+  return {
+    provider: settings.provider,
+    model: settings.model,
+    baseURL,
+    apiKey: settings.provider === 'ollama' ? null : key,
+    headers,
+    fetch: fetchImpl,
+  };
 }
 
 export type AiFailure =
@@ -168,11 +168,6 @@ export const KEY_HISTORY_LIMIT = 40;
 /**
  * Keep the last `limit` messages, starting at a person's message so a tool
  * result is never sent without the tool call that asked for it.
- *
- * A single long tool-calling turn can be longer than `limit` on its own
- * (`KEY_AGENT_MAX_STEPS` steps produce up to 2 × steps + 1 messages). When no
- * person's message falls inside the window, keep the whole latest turn rather
- * than dropping the conversation to nothing.
  */
 export function trimHistory(
   messages: ModelMessage[],
@@ -183,6 +178,107 @@ export function trimHistory(
   if (start >= 0) return kept.slice(start);
   const lastUser = messages.findLastIndex((message) => message.role === 'user');
   return lastUser < 0 ? [] : messages.slice(lastUser);
+}
+
+type PendingCall = { id: string; name: string; args: string };
+
+async function readOpenAiSse(
+  response: Response,
+  signal: AbortSignal,
+  onText: (delta: string) => void,
+): Promise<{ text: string; calls: PendingCall[] }> {
+  const body = response.body;
+  if (!body) {
+    const json = (await response.json()) as {
+      choices?: Array<{
+        message?: {
+          content?: string | null;
+          tool_calls?: Array<{
+            id?: string;
+            function?: { name?: string; arguments?: string };
+          }>;
+        };
+      }>;
+    };
+    const msg = json.choices?.[0]?.message;
+    const text = msg?.content ?? '';
+    if (text) onText(text);
+    const calls = (msg?.tool_calls ?? []).map((c, idx) => ({
+      id: c.id ?? `call_${idx}`,
+      name: c.function?.name ?? '',
+      args: c.function?.arguments ?? '{}',
+    }));
+    return { text, calls };
+  }
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let text = '';
+  const calls: PendingCall[] = [];
+
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx = buf.indexOf('\n');
+      while (idx >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line.startsWith('data:')) {
+          const payload = line.slice(5).trim();
+          if (payload && payload !== '[DONE]') {
+            let chunk: {
+              choices?: Array<{
+                delta?: {
+                  content?: string;
+                  tool_calls?: Array<{
+                    index?: number;
+                    id?: string;
+                    function?: { name?: string; arguments?: string };
+                  }>;
+                };
+              }>;
+            } | null = null;
+            try {
+              chunk = JSON.parse(payload);
+            } catch {
+              chunk = null;
+            }
+            const delta = chunk?.choices?.[0]?.delta;
+            if (typeof delta?.content === 'string' && delta.content.length) {
+              text += delta.content;
+              onText(delta.content);
+            }
+            if (Array.isArray(delta?.tool_calls)) {
+              for (const tc of delta.tool_calls) {
+                const i = typeof tc.index === 'number' ? tc.index : 0;
+                while (calls.length <= i) {
+                  calls.push({ id: '', name: '', args: '' });
+                }
+                if (tc.id) calls[i].id = tc.id;
+                if (tc.function?.name) calls[i].name += tc.function.name;
+                if (tc.function?.arguments)
+                  calls[i].args += tc.function.arguments;
+              }
+            }
+          }
+        }
+        idx = buf.indexOf('\n');
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { text, calls: calls.filter((c) => c.name.length > 0) };
+}
+
+function endpointFor(model: LanguageModel): string {
+  return model.provider === 'anthropic'
+    ? `${model.baseURL}/messages`
+    : `${model.baseURL}/chat/completions`;
 }
 
 export function runKeyAgent(options: {
@@ -210,69 +306,121 @@ export function runKeyAgent(options: {
     options.onEvent(event);
   };
 
-  const tools: ToolSet = {};
-  for (const definition of options.tools) {
-    tools[definition.name] = tool({
-      description: definition.description,
-      inputSchema: jsonSchema(definition.inputSchema as never),
-      execute: async (input: unknown) => {
-        controller.signal.throwIfAborted();
-        const result = await options.call(
-          definition.name,
-          (input ?? {}) as Record<string, unknown>,
-          controller.signal,
-        );
-        return result.text;
-      },
-    });
-  }
+  const openaiTools = options.tools.map((def) => ({
+    type: 'function',
+    function: {
+      name: def.name,
+      description: def.description,
+      parameters: def.inputSchema,
+    },
+  }));
 
-  const userTurn: ModelMessage = { role: 'user', content: options.prompt };
+  const conversation: ModelMessage[] = [
+    ...(options.history ?? []),
+    { role: 'user', content: options.prompt },
+  ];
+  const maxSteps = options.maxSteps ?? KEY_AGENT_MAX_STEPS;
 
   void (async () => {
     let reply = '';
     try {
-      const result = streamText({
-        model: options.model,
-        messages: [...(options.history ?? []), userTurn],
-        tools,
-        stopWhen: stepCountIs(options.maxSteps ?? KEY_AGENT_MAX_STEPS),
-        abortSignal: controller.signal,
-        maxRetries: 1,
-      });
-      for await (const part of result.fullStream) {
-        if (settled) return;
-        switch (part.type) {
-          case 'text-delta':
-            reply += part.text;
-            options.onEvent({ type: 'text', text: part.text, delta: true });
-            break;
-          case 'tool-call': {
-            const input = (part.input ?? {}) as { file?: unknown };
-            options.onEvent({
-              type: 'tool',
-              name: part.toolName,
-              ...(typeof input.file === 'string'
-                ? { paths: [input.file] }
-                : {}),
-            });
-            break;
+      for (let step = 0; step < maxSteps; step += 1) {
+        controller.signal.throwIfAborted();
+        const url = endpointFor(options.model);
+        const body =
+          options.model.provider === 'anthropic'
+            ? {
+                model: options.model.model,
+                max_tokens: 4096,
+                messages: conversation.map((m) => ({
+                  role: m.role === 'tool' ? 'user' : m.role,
+                  content:
+                    typeof m.content === 'string'
+                      ? m.content
+                      : JSON.stringify(m.content ?? ''),
+                })),
+                stream: true,
+              }
+            : {
+                model: options.model.model,
+                messages: conversation,
+                stream: true,
+                ...(openaiTools.length ? { tools: openaiTools } : {}),
+              };
+
+        const response = await options.model.fetch(url, {
+          method: 'POST',
+          headers: options.model.headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw Object.assign(new Error(`HTTP ${response.status}`), {
+            status: response.status,
+          });
+        }
+
+        const stepResult = await readOpenAiSse(
+          response,
+          controller.signal,
+          (delta) => {
+            if (settled) return;
+            reply += delta;
+            options.onEvent({ type: 'text', text: delta, delta: true });
+          },
+        );
+
+        if (stepResult.calls.length === 0) {
+          conversation.push({ role: 'assistant', content: stepResult.text });
+          options.onComplete?.(trimHistory(conversation));
+          finish({ type: 'done', text: reply });
+          return;
+        }
+
+        conversation.push({
+          role: 'assistant',
+          content: stepResult.text || null,
+          tool_calls: stepResult.calls.map((c, i) => ({
+            id: c.id || `call_${step}_${i}`,
+            type: 'function',
+            function: { name: c.name, arguments: c.args || '{}' },
+          })),
+        });
+
+        for (let i = 0; i < stepResult.calls.length; i += 1) {
+          controller.signal.throwIfAborted();
+          const tc = stepResult.calls[i];
+          const callId = tc.id || `call_${step}_${i}`;
+          let parsedArgs: Record<string, unknown> = {};
+          try {
+            const val = JSON.parse(tc.args || '{}');
+            if (val && typeof val === 'object' && !Array.isArray(val)) {
+              parsedArgs = val as Record<string, unknown>;
+            }
+          } catch {
+            parsedArgs = {};
           }
-          case 'error':
-            throw part.error;
-          case 'abort':
-            finish({ type: 'error', text: 'Cancelled.' });
-            return;
+          options.onEvent({
+            type: 'tool',
+            name: tc.name,
+            ...(typeof parsedArgs.file === 'string'
+              ? { paths: [parsedArgs.file] }
+              : {}),
+          });
+          const toolResult = await options.call(
+            tc.name,
+            parsedArgs,
+            controller.signal,
+          );
+          conversation.push({
+            role: 'tool',
+            tool_call_id: callId,
+            content: toolResult.text,
+          });
         }
       }
-      const response = await result.response;
-      options.onComplete?.(
-        trimHistory([
-          ...(options.history ?? []),
-          userTurn,
-          ...response.messages,
-        ]),
-      );
+
+      options.onComplete?.(trimHistory(conversation));
       finish({ type: 'done', text: reply });
     } catch (error) {
       if (controller.signal.aborted) {
@@ -280,7 +428,6 @@ export function runKeyAgent(options: {
         return;
       }
       const failure = classifyAiFailure(error);
-      // Status only: provider errors can echo request headers.
       console.error(`Key agent failed: ${failure}`);
       finish({
         type: 'error',
@@ -298,13 +445,36 @@ export async function testModel(
   providerLabel: string,
 ): Promise<{ ok: true } | { ok: false; failure: AiFailure; problem: string }> {
   try {
-    await generateText({
-      model,
-      prompt: 'Reply with the single word: ready',
-      maxOutputTokens: 16,
-      maxRetries: 0,
-      abortSignal: AbortSignal.timeout(30_000),
+    const url = endpointFor(model);
+    const body =
+      model.provider === 'anthropic'
+        ? {
+            model: model.model,
+            max_tokens: 16,
+            messages: [
+              { role: 'user', content: 'Reply with the single word: ready' },
+            ],
+          }
+        : {
+            model: model.model,
+            max_tokens: 16,
+            stream: false,
+            messages: [
+              { role: 'user', content: 'Reply with the single word: ready' },
+            ],
+          };
+
+    const response = await model.fetch(url, {
+      method: 'POST',
+      headers: model.headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
     });
+    if (!response.ok) {
+      throw Object.assign(new Error(`HTTP ${response.status}`), {
+        status: response.status,
+      });
+    }
     return { ok: true };
   } catch (error) {
     const failure = classifyAiFailure(error);
