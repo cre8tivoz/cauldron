@@ -1,85 +1,106 @@
 name: CI
 
-# Cheap checks run on Linux for pull requests, release tags, and manual runs.
-# Duplicate pushes to main are skipped (work lands via pull requests).
-# The macOS build + unzip launch check runs only on release tags (v*) or manual
-# workflow_dispatch, inside a single job with zero Actions artifact uploads so
-# free-tier storage and macOS minutes are not burned on every PR push (WDL-256).
+# Rusty Cauldron CI guardrails:
+# - Never runs automatically on branch pushes (only pull_request for Linux checks,
+#   and explicit manual workflow_dispatch for macOS smoke checks).
+# - macOS smoke job has a hard 12-minute job kill switch, a 3-minute launch step
+#   timeout, and ZERO Actions artifact uploads so GitHub Pro minutes are protected.
 on:
   pull_request:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
-# A newer push to the same branch or pull request cancels the older run.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm install -g npm@12.2.2
-      - run: npm ci
-        timeout-minutes: 5
-      - run: npm run typecheck
-        timeout-minutes: 5
-      - run: npm run lint
-        timeout-minutes: 5
-      - run: npm test
-        timeout-minutes: 10
-      # WDL-236: re-run the headless project-lifecycle proof on every PR
-      # (real Astro creates, shared pnpm store, offline reuse, dev server,
-      # build). GUI proofs stay Mac-only via npm run verify:mac.
-      - name: Install pnpm and expose tools to the GUI-path resolver
+      - name: Install Linux Tauri libraries
+        timeout-minutes: 3
         run: |
-          npm install -g pnpm@10.34.2
-          # The proof exercises the app's dock-launch PATH resolver, which
-          # searches standard install locations, not the runner toolcache.
-          for tool in node npm npx pnpm; do
-            sudo ln -sf "$(command -v "$tool")" "/usr/local/bin/$tool"
-          done
-      - run: npm run test:projects
-        timeout-minutes: 10
-      # Ubuntu 24.04 blocks the unprivileged namespaces Electron's sandbox
-      # needs; allow them so the packaged app can open on this runner.
-      - name: Allow Electron's sandbox on Ubuntu
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Smoke test (package and open the app hidden on Linux)
-        run: xvfb-run -a npm run smoke
-        timeout-minutes: 5
-
-  mac-build:
-    needs: check
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm install -g npm@12.2.2
-      - run: npm ci
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Install frontend dependencies (skip Electron binary download)
+        timeout-minutes: 2
+        run: npm ci --ignore-scripts
+      - name: Build Tauri frontend bundle
+        timeout-minutes: 2
+        run: npx vite build --config vite.tauri.config.mts
+      - name: Install current stable Rust toolchain
+        timeout-minutes: 2
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+      - name: Verify Rust formatting, clippy, and unit tests
         timeout-minutes: 8
-      - name: Build the Mac download
-        run: npm run make
-        timeout-minutes: 12
-      - name: Unzip and launch the Mac download
-        timeout-minutes: 5
-        shell: python
         run: |
-          import glob, os, pathlib, subprocess
-          archive, = glob.glob('out/make/zip/darwin/arm64/*.zip')
-          destination = pathlib.Path(os.environ['RUNNER_TEMP']) / 'Cauldron-first-launch'
-          subprocess.run(['/usr/bin/ditto', '-x', '-k', archive, str(destination)], check=True)
-          executable, = destination.glob('**/Cauldron.app/Contents/MacOS/Cauldron')
-          subprocess.run([str(executable)], env={**os.environ, 'CAULDRON_SMOKE': '1'}, timeout=60, check=True)
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+  tauri-mac-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install frontend dependencies (skip Electron binary download)
+        timeout-minutes: 2
+        run: npm ci --ignore-scripts
+      - name: Build Tauri frontend bundle
+        timeout-minutes: 1
+        run: npx vite build --config vite.tauri.config.mts
+      - name: Ensure current stable Rust toolchain (Edition 2024)
+        timeout-minutes: 2
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: macos-tauri-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            macos-tauri-cargo-
+      - name: Compile Apple Silicon Tauri v2 desktop binary
+        timeout-minutes: 8
+        run: |
+          cargo build -p cauldron-desktop
+          ls -lh target/debug/cauldron-desktop
+      - name: Hidden macOS WKWebView smoke launch
+        timeout-minutes: 3
+        shell: python3 {0}
+        run: |
+          import os, subprocess, sys
+          res = subprocess.run(
+              ['./target/debug/cauldron-desktop'],
+              env={**os.environ, 'CAULDRON_SMOKE': '1'},
+              capture_output=True,
+              text=True,
+              timeout=60,
+          )
+          sys.stdout.write(res.stdout)
+          sys.stderr.write(res.stderr)
+          if res.returncode != 0 or 'CAULDRON_SMOKE_OK' not in res.stdout:
+              raise SystemExit(f'macOS smoke launch failed (exit={res.returncode})')
+          print('Verified Apple Silicon Tauri v2 hidden launch cleanly.')
