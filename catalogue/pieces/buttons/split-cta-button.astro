@@ -5,7 +5,7 @@
 <section class="cauldron-split-cta-button">
   <div class="sa-wrap">
     <div class="sa-copy">
-      <span class="sa-badge"><span class="sa-dot" aria-hidden="true"></span>Direct booking</span>
+      <span class="c-kicker">Direct booking</span>
       <h2 class="sa-head">Reserve a table for this weekend.</h2>
       <p class="sa-note">Open Wednesday to Sunday. Instant confirmation, no deposit.</p>
     </div>
@@ -41,41 +41,6 @@
   align-items: flex-start;
   gap: var(--cauldron-space-3);
   min-width: 0;
-}
-.cauldron-split-cta-button .sa-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--cauldron-c-line);
-  background: var(--cauldron-c-bg);
-  font-size: var(--cauldron-size-1);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
-}
-.cauldron-split-cta-button .sa-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cauldron-c-primary);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cauldron-split-cta-button .sa-dot {
-    animation: sa-pulse 2.2s ease-in-out infinite;
-  }
-}
-@keyframes sa-pulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.25);
-    opacity: 0.6;
-  }
 }
 .cauldron-split-cta-button .sa-head {
   font-family: var(--cauldron-font-display);
@@ -134,9 +99,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cauldron-split-cta-button .sa-dot {
-    animation: none;
-  }
   .cauldron-split-cta-button .sa-primary,
   .cauldron-split-cta-button .sa-primary svg,
   .cauldron-split-cta-button .sa-secondary {

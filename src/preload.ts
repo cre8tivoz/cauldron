@@ -404,6 +404,7 @@ const api = {
     name: string;
     parent: string;
     template?: string;
+    directionId?: string;
   }) =>
     invoke<
       | { ok: true; project: CauldronCreatedProject }

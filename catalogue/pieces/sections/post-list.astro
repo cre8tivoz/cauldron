@@ -97,25 +97,29 @@
 .cauldron-post-list .pl-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--cauldron-space-2);
+  gap: var(--cauldron-space-5);
   margin-bottom: var(--cauldron-space-4);
+  border-bottom: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
 }
 .cauldron-post-list .pl-filter {
   appearance: none;
-  border: 1px solid var(--cauldron-c-line);
-  background: var(--cauldron-c-surface);
-  color: var(--cauldron-c-ink);
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-size: var(--cauldron-size-1);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cauldron-c-muted);
+  padding: 6px 0 9px;
+  margin-bottom: -1px;
+  font-size: var(--cauldron-size-2);
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+.cauldron-post-list .pl-filter:hover {
+  color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-filter[aria-pressed="true"] {
-  background: var(--cauldron-c-ink);
-  border-color: var(--cauldron-c-ink);
-  color: var(--cauldron-c-bg);
+  border-bottom-color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  color: var(--cauldron-c-ink);
 }
 .cauldron-post-list .pl-filter:focus-visible {
   outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));

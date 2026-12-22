@@ -9,6 +9,7 @@ pub mod directions;
 pub mod error;
 pub mod pieces;
 pub mod showcase;
+pub mod starters;
 
 pub use contrast::{
     BUTTON_CONTRAST, FOCUS_CONTRAST, LARGE_TEXT_CONTRAST, Rgba, TEXT_CONTRAST, contrast_ratio,
@@ -28,6 +29,10 @@ pub use pieces::{
 pub use showcase::{
     ShowcaseConfig, ShowcasePalette, demo_direction_for, load_showcase_config,
     showcase_direction_by_id,
+};
+pub use starters::{
+    ASTRO_VERSION_TESTED, StarterTemplate, find_starter_template, resolve_starter_direction,
+    starter_files, starter_preview_html, starter_templates,
 };
 
 #[cfg(test)]
@@ -140,6 +145,76 @@ mod tests {
                         piece.id,
                         line.trim()
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rebuilt_starters_support_all_ten_directions_and_enforce_visual_bans() {
+        let templates = starter_templates();
+        assert_eq!(templates.len(), 5);
+        assert_eq!(templates[0].id, "penta", "Penta artist starter comes first");
+        assert_eq!(
+            templates[1].id, "sunday-table",
+            "Sunday Table cafe starter comes second"
+        );
+
+        let all_dirs = load_directions().expect("10 directions");
+        assert_eq!(all_dirs.len(), 10);
+
+        for tpl in &templates {
+            // Every starter can pair with every one of the 10 directions.
+            for dir in &all_dirs {
+                let resolved =
+                    resolve_starter_direction(&tpl.id, Some(&dir.id)).expect("direction resolves");
+                assert_eq!(resolved.id, dir.id);
+                let preview = starter_preview_html(tpl, &resolved);
+                assert!(preview.contains("<!doctype html>"));
+            }
+
+            let files = starter_files(&tpl.id, "Studio Demo");
+            let base = files
+                .get("src/layouts/Base.astro")
+                .expect("Base.astro present");
+            assert!(base.contains("import '../../cauldron/tokens.css'"));
+            assert!(!base.contains("fonts.googleapis.com"));
+            assert!(base.contains("prefers-reduced-motion: reduce"));
+            assert!(base.contains(":focus-visible"));
+
+            if tpl.id != "minimal" {
+                assert!(base.contains("details class=\"mobile-nav\""));
+                assert!(base.contains("aria-label=\"Menu\""));
+                assert!(base.contains("min-height: 44px"));
+                assert!(base.contains("Escape"));
+                assert!(base.contains(":disabled"));
+            }
+
+            for (rel, body) in &files {
+                assert!(
+                    !body.contains(" style=\""),
+                    "{}:{rel} must not contain inline style attributes",
+                    tpl.id
+                );
+                for line in body.lines() {
+                    let lower = line.to_ascii_lowercase();
+                    let is_side = lower.contains("border-left:")
+                        || lower.contains("border-right:")
+                        || lower.contains("border-inline-start:")
+                        || lower.contains("border-inline-end:");
+                    if is_side && lower.contains("solid") {
+                        let banned = lower.contains("2px")
+                            || lower.contains("3px")
+                            || lower.contains("4px")
+                            || lower.contains("5px")
+                            || lower.contains("6px");
+                        assert!(
+                            !banned,
+                            "banned solid side-stripe in {}:{rel}: {}",
+                            tpl.id,
+                            line.trim()
+                        );
+                    }
                 }
             }
         }
