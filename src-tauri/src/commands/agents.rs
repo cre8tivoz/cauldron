@@ -424,7 +424,15 @@ pub async fn cauldron_run_action(
 
     let result = run_action(&root, &req);
     record_checked_file_if_mutated(&state, &root, &result);
-    Ok(serde_json::to_value(&result).unwrap_or_else(|_| json!({ "ok": result.ok })))
+    let mut val = serde_json::to_value(&result).unwrap_or_else(|_| json!({ "ok": result.ok }));
+    if let Some(obj) = val.as_object_mut()
+        && let Some(Value::Object(data_map)) = obj.get("data").cloned()
+    {
+        for (k, v) in data_map {
+            obj.entry(k).or_insert(v);
+        }
+    }
+    Ok(val)
 }
 
 /// Returns the catalogue of checked editing actions exposed over MCP.
@@ -456,6 +464,32 @@ pub async fn cauldron_agent_send(
     }
 
     let tool = parse_tool(raw_tool);
+    let run_tool_slug = if raw_tool.trim().eq_ignore_ascii_case("key") {
+        "key"
+    } else {
+        tool.slug()
+    };
+
+    // Pre-check BYOK key availability before creating a Run record.
+    let byok_prep = if tool == AgentTool::OpenRouter {
+        let settings = state.key_store.settings();
+        let api_key = if settings.provider.needs_key() {
+            if let Some(k) = state.key_store.read_key(settings.provider) {
+                Some(k)
+            } else {
+                let msg = format!(
+                    "No API key is saved for {}. Add your key in Agent Settings first.",
+                    settings.provider.label()
+                );
+                return Ok(json!({ "ok": false, "problem": msg }));
+            }
+        } else {
+            None
+        };
+        Some((settings, api_key))
+    } else {
+        None
+    };
 
     let (site_root_str, site_name, selection_desc, session_id, run_id) = {
         let mut guard = state.inner.lock().await;
@@ -477,7 +511,7 @@ pub async fn cauldron_agent_send(
             .runs
             .as_mut()
             .ok_or_else(|| "Run store unavailable.".to_string())?
-            .start(tool.slug(), &request)
+            .start(run_tool_slug, &request)
         {
             Ok(r) => r,
             Err(err) => return Ok(json!({ "ok": false, "problem": err.to_string() })),
@@ -506,7 +540,15 @@ pub async fn cauldron_agent_send(
         catalogue: None,
     });
 
-    if tool == AgentTool::OpenRouter {
+    if let Some((settings, api_key)) = byok_prep {
+        let _ = app.emit_to(
+            "main",
+            "cauldron:agent-event",
+            json!({
+                "type": "status",
+                "text": format!("Starting {} ({})…", settings.provider.label(), settings.model),
+            }),
+        );
         return start_openrouter_run(
             app,
             state.inner().clone(),
@@ -514,9 +556,17 @@ pub async fn cauldron_agent_send(
             site_name,
             prompt,
             run_id,
+            settings,
+            api_key,
         )
         .await;
     }
+
+    let _ = app.emit_to(
+        "main",
+        "cauldron:agent-event",
+        json!({ "type": "status", "text": format!("Starting {}…", tool.label()) }),
+    );
 
     let mcp_conn = match ensure_mcp_server(&state).await {
         Ok(c) => Some(c),
@@ -631,6 +681,7 @@ fn build_openrouter_tool_executor(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn start_openrouter_run(
     app: AppHandle,
     state: AppState,
@@ -638,23 +689,9 @@ async fn start_openrouter_run(
     site_name: String,
     prompt: String,
     run_id: String,
+    settings: cauldron_agent::AiSettings,
+    api_key: Option<String>,
 ) -> Result<Value, String> {
-    let settings = state.key_store.settings();
-    let api_key = if settings.provider.needs_key() {
-        if let Some(k) = state.key_store.read_key(settings.provider) {
-            Some(k)
-        } else {
-            let msg = format!(
-                "No API key is saved for {}. Add your key in Agent Settings first.",
-                settings.provider.label()
-            );
-            finalize_run_and_notify(&app, &state, &run_id, true, msg.clone()).await;
-            return Ok(json!({ "ok": false, "problem": msg }));
-        }
-    } else {
-        None
-    };
-
     let hist_key = key_history_key(&site_root_str, settings.provider);
     let history = {
         let guard = state.inner.lock().await;
@@ -691,25 +728,27 @@ async fn start_openrouter_run(
 
         match res {
             Ok(updated) => {
-                {
+                let checked_count = {
                     let mut guard = state_task.inner.lock().await;
                     guard.key_history.insert(
                         hist_key,
                         trim_history(&updated, cauldron_agent::KEY_HISTORY_LIMIT),
                     );
-                }
-                finalize_run_and_notify(&app_task, &state_task, &run_id_task, false, String::new())
-                    .await;
+                    guard.active_checked_files.len()
+                };
+                let note = if checked_count > 0 {
+                    format!(
+                        "Updated {checked_count} {}.",
+                        if checked_count == 1 { "file" } else { "files" }
+                    )
+                } else {
+                    "Finished.".to_string()
+                };
+                finalize_run_and_notify(&app_task, &state_task, &run_id_task, false, note).await;
             }
-            Err(_) => {
-                finalize_run_and_notify(
-                    &app_task,
-                    &state_task,
-                    &run_id_task,
-                    true,
-                    "The AI request could not finish.".to_string(),
-                )
-                .await;
+            Err(err) => {
+                let note = cauldron_agent::ai_failure_copy(err, settings.provider.label());
+                finalize_run_and_notify(&app_task, &state_task, &run_id_task, true, note).await;
             }
         }
     });

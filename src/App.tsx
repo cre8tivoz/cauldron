@@ -213,7 +213,7 @@ export function App() {
   // Edit shows the working rail; Preview is the site alone, with an exit
   // affordance in the same toggle (and Escape) so nobody gets trapped.
   const [stageMode, setStageMode] = useState<StageMode>('edit');
-  const [agentTool, setAgentTool] = useState<AgentTool>('claude');
+  const [agentTool, setAgentTool] = useState<AgentTool>('antigravity');
   const [agentRuns, setAgentRuns] = useState<CauldronRun[]>([]);
   const [agentStream, setAgentStream] =
     useState<AgentStreamState>(INITIAL_AGENT_STREAM);

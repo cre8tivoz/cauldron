@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { AGENT_TOOL_LABELS, type AgentTool } from '../agent-stream';
+import {
+  AGENT_TOOL_LABELS,
+  AGENT_TOOL_ORDER,
+  type AgentTool,
+} from '../agent-stream';
 import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
@@ -354,10 +358,11 @@ export function QualityPanel({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="claude">Claude Code</SelectItem>
-                    <SelectItem value="codex">Codex</SelectItem>
-                    <SelectItem value="hermes">Hermes</SelectItem>
-                    <SelectItem value="key">Your AI key</SelectItem>
+                    {AGENT_TOOL_ORDER.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {AGENT_TOOL_LABELS[item]}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
 

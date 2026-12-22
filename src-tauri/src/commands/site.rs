@@ -533,3 +533,20 @@ pub fn cauldron_test_preview_introspect() -> Value {
         Value::Null
     }
 }
+
+/// Opens a validated `http://` or `https://` URL in the user's default OS browser.
+#[tauri::command]
+pub fn cauldron_open_external(app: AppHandle, url: String) -> Value {
+    use tauri_plugin_opener::OpenerExt;
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return json!({
+            "ok": false,
+            "problem": "Only http:// and https:// URLs can be opened externally.",
+        });
+    }
+    match app.opener().open_url(trimmed, None::<&str>) {
+        Ok(()) => json!({ "ok": true }),
+        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    }
+}

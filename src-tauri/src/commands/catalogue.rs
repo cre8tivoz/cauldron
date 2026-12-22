@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use cauldron_catalogue::{
-    find_direction, find_piece, load_directions, load_pieces, load_showcase_config, piece_preview,
-    showcase_direction_by_id,
+    find_direction, find_piece, load_directions, load_links_shelf, load_pieces,
+    load_showcase_config, piece_preview, showcase_direction_by_id,
 };
 use cauldron_core::{read_direction, write_direction, write_file_atomic};
 use cauldron_quality::{
@@ -104,9 +104,10 @@ pub async fn cauldron_library(state: State<'_, AppState>) -> Result<Value, Strin
         .collect();
 
     let palettes = showcase.map(|s| s.palettes).unwrap_or_default();
+    let links = load_links_shelf().unwrap_or_default();
     Ok(json!({
         "pieces": piece_items,
-        "links": [],
+        "links": links,
         "palettes": palettes,
     }))
 }

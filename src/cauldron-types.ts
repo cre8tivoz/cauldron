@@ -72,7 +72,7 @@ export type CauldronDirectionSummary = {
 export type CauldronAgentEvent =
   | { type: 'session' }
   | { type: 'text'; text: string; delta?: boolean }
-  | { type: 'tool'; name: string }
+  | { type: 'tool'; name: string; paths?: string[] }
   | { type: 'status'; text: string }
   | { type: 'done'; text: string }
   | { type: 'error'; text: string };
@@ -332,9 +332,10 @@ export type CauldronAiProvider =
   | 'ollama';
 
 export type CauldronAiStatus = {
-  settings: { provider: CauldronAiProvider; model: string };
+  settings: { provider: CauldronAiProvider; model: string; baseUrl?: string };
   keychain: boolean;
   keys: Record<CauldronAiProvider, boolean>;
+  pickerOrder?: string[];
 };
 
 export type CauldronAiResult =

@@ -24,7 +24,7 @@ pub use directions::{
 pub use error::CatalogueError;
 pub use pieces::{
     LibraryPiece, LinkShelfEntry, PieceManifestEntry, PieceTier, PiecesManifest, find_piece,
-    load_pieces, piece_preview, pieces_manifest, shared_parts,
+    load_links_shelf, load_pieces, piece_preview, pieces_manifest, shared_parts,
 };
 pub use showcase::{
     ShowcaseConfig, ShowcasePalette, demo_direction_for, load_showcase_config,
