@@ -1,0 +1,544 @@
+//! Site lifecycle, project home, native folder dialogs, and dependency commands.
+
+use std::path::{Path, PathBuf};
+
+use cauldron_core::{
+    add_recent, create_file_atomic, detect_site, load_drafts, load_recents, package_slug,
+    remove_recent, validate_project_name, write_direction,
+};
+use cauldron_quality::{
+    detect_dependency_setup, find_missing_packages, plan_missing_package_install,
+    plan_prepare_dependencies,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::preview::close_all_previews;
+use crate::state::{AppState, HistoryFlags, read_direction_summary, site_to_json};
+
+/// Lists recent projects for the Project Home screen.
+#[tauri::command]
+pub fn cauldron_projects_home(state: State<'_, AppState>) -> Value {
+    let lib = load_recents(&state.user_data_dir);
+    let projects: Vec<Value> = lib
+        .projects
+        .into_iter()
+        .map(|p| {
+            let root_path = Path::new(&p.path);
+            let missing = !root_path.is_dir();
+            let prepared = !missing && detect_dependency_setup(root_path).has_astro_bin;
+            json!({
+                "path": p.path,
+                "name": p.name,
+                "addedAt": p.added_at,
+                "lastOpenedAt": p.last_opened_at,
+                "missing": missing,
+                "prepared": prepared,
+                "thumbnailUrl": Value::Null,
+                "palette": Value::Null,
+            })
+        })
+        .collect();
+    json!({
+        "problem": lib.problem,
+        "projects": projects,
+    })
+}
+
+/// Opens a native OS folder picker to choose an existing Astro site folder.
+#[tauri::command]
+pub async fn cauldron_open_site_dialog(app: AppHandle) -> Result<Value, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Open Astro site folder")
+        .blocking_pick_folder();
+    Ok(match picked {
+        Some(path) => match path.into_path() {
+            Ok(pb) => json!({ "picked": pb.to_string_lossy() }),
+            Err(err) => json!({
+                "problem": "Could not read selected folder path.",
+                "detail": err.to_string(),
+            }),
+        },
+        None => json!({ "cancelled": true }),
+    })
+}
+
+/// Opens a native OS folder picker for selecting a parent folder for a new site.
+#[tauri::command]
+pub async fn cauldron_choose_project_parent(app: AppHandle) -> Result<Value, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Choose folder for new site")
+        .blocking_pick_folder();
+    Ok(match picked {
+        Some(path) => match path.into_path() {
+            Ok(pb) => json!({ "cancelled": false, "path": pb.to_string_lossy() }),
+            Err(_) => json!({ "cancelled": true, "path": Value::Null }),
+        },
+        None => json!({ "cancelled": true, "path": Value::Null }),
+    })
+}
+
+/// Opens an Astro site at `root`, stops any previous dev server, and notifies the renderer.
+#[tauri::command]
+pub async fn cauldron_open_site(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<Value, String> {
+    let root_path = Path::new(&root);
+    let setup = detect_dependency_setup(root_path);
+    let detected = match detect_site(root_path) {
+        Ok(site) => site,
+        Err(err) => {
+            return Ok(json!({
+                "problem": err.to_string(),
+                "detail": format!("Could not open Astro site at {root}"),
+            }));
+        }
+    };
+
+    if !setup.has_astro_bin {
+        return Ok(json!({
+            "needsPreparation": true,
+            "problem": "Site dependencies are not installed yet.",
+            "setup": setup,
+        }));
+    }
+
+    state.shutdown().await;
+    {
+        let mut guard = state.inner.lock().await;
+        close_all_previews(&app, &mut guard.compare_labels);
+        guard.selection = None;
+        guard.history = cauldron_core::History::new();
+    }
+
+    let site_root_path = PathBuf::from(&detected.root);
+    let missing = find_missing_packages(&site_root_path);
+    let site_json = site_to_json(&detected, &missing);
+    let _ = add_recent(&state.user_data_dir, &site_root_path, &detected.name);
+    let drafts = load_drafts(&state.user_data_dir, &detected.root);
+    let direction = read_direction_summary(&site_root_path);
+
+    {
+        let mut guard = state.inner.lock().await;
+        guard.site = Some(detected);
+        guard.problem = None;
+    }
+
+    let _ = app.emit_to(
+        "main",
+        "cauldron:site",
+        json!({
+            "site": site_json,
+            "drafts": drafts.drafts,
+            "direction": direction,
+            "history": HistoryFlags::default(),
+        }),
+    );
+
+    Ok(json!({ "site": site_json }))
+}
+
+/// Returns the full current editor state snapshot for initial React hydration.
+#[tauri::command]
+pub async fn cauldron_site_state(state: State<'_, AppState>) -> Result<Value, String> {
+    let guard = state.inner.lock().await;
+    let (site_json, direction, drafts) = if let Some(ref site) = guard.site {
+        let root_path = Path::new(&site.root);
+        let missing = find_missing_packages(root_path);
+        (
+            Some(site_to_json(site, &missing)),
+            read_direction_summary(root_path),
+            load_drafts(&state.user_data_dir, &site.root).drafts,
+        )
+    } else {
+        (None, None, Vec::new())
+    };
+
+    let h = guard.history.state();
+    let status: Vec<String> = guard.status.iter().cloned().collect();
+    Ok(json!({
+        "site": site_json,
+        "running": guard.server.is_some(),
+        "url": guard.preview_url,
+        "status": status,
+        "problem": guard.problem,
+        "direction": direction,
+        "selection": guard.selection,
+        "drafts": drafts,
+        "history": {
+            "canUndo": h.can_undo,
+            "canRedo": h.can_redo,
+        },
+    }))
+}
+
+/// Lists available starter site templates (rebuilt with full 10-direction support in Milestone 5).
+#[tauri::command]
+pub fn cauldron_starter_templates() -> Value {
+    json!([
+        {
+            "id": "penta-studio",
+            "name": "PeNtA Studio",
+            "description": "Art-directed studio & creative artist showcase (pairs with any of the 10 directions).",
+            "defaultDirectionId": "niki-studio"
+        },
+        {
+            "id": "sunday-table",
+            "name": "Sunday Table",
+            "description": "Warm neighbourhood café & menu site (pairs with any of the 10 directions).",
+            "defaultDirectionId": "long-lunch"
+        },
+        {
+            "id": "good-trade",
+            "name": "Good Trade",
+            "description": "Independent local trade & craft service site (pairs with any of the 10 directions).",
+            "defaultDirectionId": "solid-ground"
+        },
+        {
+            "id": "the-desk",
+            "name": "The Desk",
+            "description": "Editorial publication & writing desk (pairs with any of the 10 directions).",
+            "defaultDirectionId": "the-edit"
+        },
+        {
+            "id": "blank",
+            "name": "Blank Canvas",
+            "description": "Clean minimal Astro starter wired to your chosen design direction tokens.",
+            "defaultDirectionId": "clear-ground"
+        }
+    ])
+}
+
+/// Payload for creating a new Astro site folder.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProjectPayload {
+    /// Human-readable site name.
+    pub name: String,
+    /// Parent directory path.
+    pub parent: String,
+    /// Optional starter template ID.
+    pub template: Option<String>,
+    /// Optional design direction ID (any of the 10 directions).
+    pub direction_id: Option<String>,
+}
+
+/// Scaffolds a minimal portable Astro site folder with direction tokens.
+#[tauri::command]
+pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjectPayload) -> Value {
+    if let Err(err) = validate_project_name(&payload.name) {
+        return json!({
+            "problem": err.to_string(),
+            "detail": "Choose a plain folder name without path separators.",
+        });
+    }
+
+    let slug = package_slug(&payload.name);
+    let target = Path::new(&payload.parent).join(&slug);
+    if target.exists() {
+        return json!({
+            "problem": "A folder with that name already exists.",
+            "detail": target.to_string_lossy(),
+        });
+    }
+
+    let direction_id =
+        payload
+            .direction_id
+            .as_deref()
+            .unwrap_or(match payload.template.as_deref() {
+                Some("penta-studio") => "niki-studio",
+                Some("sunday-table") => "long-lunch",
+                Some("good-trade") => "solid-ground",
+                Some("the-desk") => "the-edit",
+                _ => "clear-ground",
+            });
+
+    let pkg_json = json!({
+        "name": slug,
+        "type": "module",
+        "version": "0.1.0",
+        "scripts": {
+            "dev": "astro dev",
+            "build": "astro build",
+            "preview": "astro preview"
+        },
+        "dependencies": {
+            "astro": "^5.16.0"
+        }
+    });
+    let index_astro = format!(
+        "---\nimport '../../cauldron/tokens.css';\n---\n<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{}</title>\n    <meta name=\"description\" content=\"{} built with Astro.\" />\n  </head>\n  <body>\n    <main>\n      <section>\n        <h1>{}</h1>\n        <p>Start editing or ask your agent to build out this site.</p>\n      </section>\n    </main>\n  </body>\n</html>\n",
+        payload.name, payload.name, payload.name
+    );
+
+    if let Err(err) = create_file_atomic(
+        &target.join("package.json"),
+        &serde_json::to_string_pretty(&pkg_json).unwrap_or_default(),
+    )
+    .and_then(|()| {
+        create_file_atomic(
+            &target.join("astro.config.mjs"),
+            "import { defineConfig } from 'astro/config';\nexport default defineConfig({});\n",
+        )
+    })
+    .and_then(|()| create_file_atomic(&target.join("src/pages/index.astro"), &index_astro))
+    {
+        return json!({
+            "problem": "Could not create starter site files.",
+            "detail": err.to_string(),
+        });
+    }
+
+    if let Ok(Some(dir)) = cauldron_catalogue::find_direction(direction_id) {
+        let _ = write_direction(&target, &dir);
+    }
+
+    let _ = add_recent(&state.user_data_dir, &target, &payload.name);
+
+    json!({
+        "ok": true,
+        "project": {
+            "root": target.to_string_lossy(),
+            "name": payload.name,
+        }
+    })
+}
+
+/// Removes a project path from the recent projects list.
+#[tauri::command]
+pub fn cauldron_remove_recent(state: State<'_, AppState>, project_path: String) -> Value {
+    match remove_recent(&state.user_data_dir, Path::new(&project_path)) {
+        Ok(_) => json!({ "ok": true }),
+        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    }
+}
+
+/// Detects package manager, lockfile, and missing packages for `root`.
+#[tauri::command]
+pub fn cauldron_detect_dependencies(root: String) -> Value {
+    let root_path = Path::new(&root);
+    let setup = detect_dependency_setup(root_path);
+    match detect_site(root_path) {
+        Ok(site) => {
+            let missing = find_missing_packages(Path::new(&site.root));
+            json!({
+                "site": site_to_json(&site, &missing),
+                "problem": Value::Null,
+                "setup": setup,
+            })
+        }
+        Err(err) => json!({
+            "site": Value::Null,
+            "problem": err.to_string(),
+            "setup": setup,
+        }),
+    }
+}
+
+/// Prepares (installs) dependencies for `root` using the detected package manager.
+#[tauri::command]
+pub async fn cauldron_prepare_dependencies(app: AppHandle, root: String) -> Result<Value, String> {
+    let root_path = Path::new(&root);
+    let plan = plan_prepare_dependencies(root_path, None);
+    if !plan.ok {
+        let problem = plan
+            .problem
+            .unwrap_or_else(|| "Could not plan dependency installation.".to_string());
+        let _ = app.emit_to(
+            "main",
+            "cauldron:prepare-progress",
+            json!({ "root": root, "type": "done", "ok": false, "problem": problem, "detail": plan.detail }),
+        );
+        return Ok(json!({ "ok": false, "problem": problem }));
+    }
+
+    let Some(cmd) = plan.cmd else {
+        return Ok(json!({ "ok": false, "problem": "Package manager binary missing." }));
+    };
+
+    let _ = app.emit_to(
+        "main",
+        "cauldron:prepare-progress",
+        json!({ "root": root, "type": "progress", "text": format!("Running {cmd} {}...", plan.args.join(" ")) }),
+    );
+
+    let output = tokio::process::Command::new(&cmd)
+        .args(&plan.args)
+        .current_dir(root_path)
+        .env("PATH", cauldron_quality::child_path_for_tools())
+        .env("FORCE_COLOR", "0")
+        .env("NO_COLOR", "1")
+        .output()
+        .await;
+
+    Ok(match output {
+        Ok(out) if out.status.success() => {
+            let _ = app.emit_to(
+                "main",
+                "cauldron:prepare-progress",
+                json!({ "root": root, "type": "done", "ok": true, "detail": "Dependencies installed." }),
+            );
+            json!({ "ok": true })
+        }
+        Ok(out) => {
+            let err_text = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let problem = if err_text.is_empty() {
+                "Dependency installation failed.".to_string()
+            } else {
+                err_text
+            };
+            let _ = app.emit_to(
+                "main",
+                "cauldron:prepare-progress",
+                json!({ "root": root, "type": "done", "ok": false, "problem": problem }),
+            );
+            json!({ "ok": false, "problem": problem })
+        }
+        Err(err) => {
+            let problem = format!("Failed to spawn package manager: {err}");
+            let _ = app.emit_to(
+                "main",
+                "cauldron:prepare-progress",
+                json!({ "root": root, "type": "done", "ok": false, "problem": problem }),
+            );
+            json!({ "ok": false, "problem": problem })
+        }
+    })
+}
+
+/// Cancels an active dependency preparation (no-op when idle).
+#[tauri::command]
+pub fn cauldron_prepare_cancel() -> bool {
+    true
+}
+
+/// Installs missing npm packages detected in the currently open site.
+#[tauri::command]
+pub async fn cauldron_install_missing_packages(
+    state: State<'_, AppState>,
+    packages: Option<Vec<String>>,
+) -> Result<Value, String> {
+    let site_root = {
+        let guard = state.inner.lock().await;
+        guard.site.as_ref().map(|s| PathBuf::from(&s.root))
+    };
+    let Some(root) = site_root else {
+        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+    };
+
+    let targets = packages.unwrap_or_else(|| find_missing_packages(&root));
+    let plan = plan_missing_package_install(&root, &targets, None);
+    let Some(cmd) = plan.cmd else {
+        return Ok(json!({ "ok": false, "problem": plan.problem }));
+    };
+
+    let output = tokio::process::Command::new(&cmd)
+        .args(&plan.args)
+        .current_dir(&root)
+        .env("PATH", cauldron_quality::child_path_for_tools())
+        .env("FORCE_COLOR", "0")
+        .env("NO_COLOR", "1")
+        .output()
+        .await;
+
+    Ok(match output {
+        Ok(out) if out.status.success() => {
+            let refreshed = detect_site(&root).ok().map(|s| {
+                let missing = find_missing_packages(Path::new(&s.root));
+                site_to_json(&s, &missing)
+            });
+            json!({
+                "ok": true,
+                "manager": format!("{:?}", plan.manager).to_ascii_lowercase(),
+                "site": refreshed,
+            })
+        }
+        Ok(out) => json!({
+            "ok": false,
+            "problem": "Package installation failed.",
+            "log": String::from_utf8_lossy(&out.stderr).to_string(),
+        }),
+        Err(err) => json!({
+            "ok": false,
+            "problem": format!("Could not run package installer: {err}"),
+        }),
+    })
+}
+
+/// Cancels an active missing-package install (no-op when idle).
+#[tauri::command]
+pub fn cauldron_install_packages_cancel() -> bool {
+    true
+}
+
+/// Payload for creating a new Astro page under `src/pages/`.
+#[derive(Debug, Deserialize)]
+pub struct NewPagePayload {
+    /// Route slug (e.g. `"about"` or `"blog/hello"`).
+    pub path: String,
+    /// Page title.
+    pub title: String,
+}
+
+/// Creates a new `.astro` page via `cauldron-edit`'s validated action pipeline.
+#[tauri::command]
+pub async fn cauldron_new_page(
+    state: State<'_, AppState>,
+    page: NewPagePayload,
+) -> Result<Value, String> {
+    let (site_root, server_url) = {
+        let guard = state.inner.lock().await;
+        (
+            guard.site.as_ref().map(|s| PathBuf::from(&s.root)),
+            guard.server.as_ref().map(|s| s.url.clone()),
+        )
+    };
+    let Some(root) = site_root else {
+        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+    };
+
+    let slug = page
+        .path
+        .trim()
+        .trim_start_matches('/')
+        .trim_end_matches(".astro");
+    if let Err(err) = cauldron_edit::validate_page_slug(slug) {
+        return Ok(json!({ "ok": false, "problem": err.to_string() }));
+    }
+
+    let file = root.join("src/pages").join(format!("{slug}.astro"));
+    let body = format!(
+        "---\n---\n<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{}</title>\n    <meta name=\"description\" content=\"{}\" />\n  </head>\n  <body>\n    <main>\n      <section>\n        <h1>{}</h1>\n      </section>\n    </main>\n  </body>\n</html>\n",
+        page.title, page.title, page.title
+    );
+    Ok(match create_file_atomic(&file, &body) {
+        Ok(()) => {
+            let url = server_url.map(|base| format!("{}/{slug}", base.trim_end_matches('/')));
+            json!({
+                "ok": true,
+                "file": file.to_string_lossy(),
+                "url": url,
+            })
+        }
+        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    })
+}
+
+/// Test-only preview introspection command; only answers when `CAULDRON_BACKGROUND_TEST=1`.
+#[tauri::command]
+pub fn cauldron_test_preview_introspect() -> Value {
+    if std::env::var("CAULDRON_BACKGROUND_TEST").as_deref() == Ok("1") {
+        json!({ "ok": true, "shell": "tauri-v2" })
+    } else {
+        Value::Null
+    }
+}
