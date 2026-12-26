@@ -15,7 +15,7 @@
  */
 import type { CSSProperties } from 'react';
 import { directionImages } from '../assets/directions';
-import { onPrimary as onPrimaryFor } from '../main/directions';
+import { onPrimary as onPrimaryFor } from '../lib/contrast';
 import type { CauldronDirectionSummary } from '../cauldron-types';
 
 type Sample = {

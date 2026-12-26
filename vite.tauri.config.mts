@@ -4,9 +4,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 /**
- * Vite build configuration for the Rusty Cauldron (Tauri v2) desktop shell.
- * Emits into `dist-renderer/` so Electron's `.vite/` build stays untouched
- * until Electron is removed in Milestone 6.
+ * Vite build configuration for Cauldron's Tauri v2 desktop frontend.
+ * Emits compiled assets into `dist-renderer/`.
  */
 export default defineConfig({
   plugins: [react(), tailwindcss()],
