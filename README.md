@@ -71,7 +71,7 @@ npm run package   # produces target/release/bundle/macos/Cauldron.app
 > **Unsigned macOS app — first launch:**
 > Cauldron is distributed **unsigned and not notarised** (no Apple Developer certificate). On first launch, macOS Gatekeeper may block `Cauldron.app`:
 >
-> 1. Unzip `Cauldron-darwin-arm64-0.153.0.zip` and move **`Cauldron.app`** into **Applications**.
+> 1. Unzip `Cauldron-darwin-arm64-0.154.0.zip` and move **`Cauldron.app`** into **Applications**.
 > 2. Try opening **`Cauldron.app`**. If macOS says the developer cannot be verified, dismiss the dialog.
 > 3. Open **System Settings → Privacy & Security**, scroll down to the Cauldron notice, click **Open Anyway**, and confirm **Open**.
 
