@@ -211,8 +211,14 @@ async fn handle_preview_intent(app: &AppHandle, state: &AppState, envelope: Prev
 /// Builds the isolated preview bridge script injected into child preview webviews.
 /// Never exposes editor/filesystem powers; only forwards trusted clicks, height, and Escape.
 #[allow(clippy::too_many_lines)]
-pub fn build_preview_init_script(port: u16, token: &str, is_compare: bool) -> String {
+pub fn build_preview_init_script(
+    port: u16,
+    token: &str,
+    is_compare: bool,
+    initial_pick_mode: bool,
+) -> String {
     let compare_flag = if is_compare { "true" } else { "false" };
+    let pick_flag = if initial_pick_mode { "true" } else { "false" };
     format!(
         r#"(function() {{
   if (window.__cauldronPreviewBridgeInstalled) return;
@@ -220,7 +226,9 @@ pub fn build_preview_init_script(port: u16, token: &str, is_compare: bool) -> St
   const ENDPOINT = "http://127.0.0.1:{port}/intent";
   const TOKEN = "{token}";
   const IS_COMPARE = {compare_flag};
-  window.__cauldronPickMode = true;
+  let storedPick = null;
+  try {{ storedPick = sessionStorage.getItem("__cauldronPickMode"); }} catch (_err) {{}}
+  window.__cauldronPickMode = storedPick === null ? {pick_flag} : storedPick === "true";
 
   const ANNOTATIONS = ["data-astro-source-file", "data-astro-source-loc"];
   const preserve = (el) => {{
@@ -386,10 +394,14 @@ pub fn show_or_navigate_preview(
     let window = app
         .get_window("main")
         .ok_or_else(|| "Main window is not available.".to_string())?;
+    let initial_pick = state
+        .pick_mode_flag
+        .load(std::sync::atomic::Ordering::Relaxed);
     let init_script = build_preview_init_script(
         state.preview_intent_port,
         &state.preview_intent_token,
         false,
+        initial_pick,
     );
 
     let app_for_load = app.clone();
@@ -403,9 +415,14 @@ pub fn show_or_navigate_preview(
         .on_page_load(move |webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 let pick = pick_flag.load(std::sync::atomic::Ordering::Relaxed);
+                let flag = if pick { "true" } else { "false" };
+                let clear_hover = if pick {
+                    ""
+                } else {
+                    "document.querySelectorAll('[data-cauldron-hover]').forEach((el) => el.removeAttribute('data-cauldron-hover'));"
+                };
                 let _ = webview.eval(format!(
-                    "window.__cauldronPickMode = {};",
-                    if pick { "true" } else { "false" }
+                    "window.__cauldronPickMode = {flag}; try {{ sessionStorage.setItem('__cauldronPickMode', '{flag}'); }} catch (_err) {{}} {clear_hover}"
                 ));
                 if payload.url().host_str() == Some("127.0.0.1") {
                     let _ = app_for_load.emit_to(
@@ -460,10 +477,13 @@ pub fn sync_compare_frames(
     let wanted_labels: Vec<String> = frames.iter().map(|f| format!("compare-{}", f.id)).collect();
 
     for old in existing_labels.iter() {
-        if !wanted_labels.contains(old)
-            && let Some(view) = app.get_webview(old)
-        {
-            let _ = view.close();
+        if !wanted_labels.contains(old) {
+            if let Ok(mut zooms) = state.compare_zooms.lock() {
+                zooms.remove(old);
+            }
+            if let Some(view) = app.get_webview(old) {
+                let _ = view.close();
+            }
         }
     }
     existing_labels.retain(|l| wanted_labels.contains(l));
@@ -478,6 +498,10 @@ pub fn sync_compare_frames(
 
     for frame in frames {
         let label = format!("compare-{}", frame.id);
+        let zoom = frame.zoom.clamp(0.25, 1.0);
+        if let Ok(mut zooms) = state.compare_zooms.lock() {
+            zooms.insert(label.clone(), zoom);
+        }
         let bounds = PreviewBounds {
             x: frame.x,
             y: frame.y,
@@ -487,26 +511,43 @@ pub fn sync_compare_frames(
         };
 
         if let Some(view) = app.get_webview(&label) {
-            let _ = view.set_zoom(frame.zoom.clamp(0.25, 1.0));
+            let _ = view.set_zoom(zoom);
             apply_webview_bounds(app, &view, bounds);
         } else {
             let y = frame.y.max(0.0) + titlebar_inset_y(app, frame.viewport_height);
+            let initial_pick = state
+                .pick_mode_flag
+                .load(std::sync::atomic::Ordering::Relaxed);
             let init_script = build_preview_init_script(
                 state.preview_intent_port,
                 &state.preview_intent_token,
                 true,
+                initial_pick,
             );
             let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
+            let zooms_for_load = std::sync::Arc::clone(&state.compare_zooms);
+            let label_for_load = label.clone();
             let builder = WebviewBuilder::new(&label, WebviewUrl::External(parsed.clone()))
                 .initialization_script(&init_script)
                 .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
                 .on_page_load(move |webview, payload| {
                     if payload.event() == tauri::webview::PageLoadEvent::Finished {
                         let pick = pick_flag.load(std::sync::atomic::Ordering::Relaxed);
+                        let flag = if pick { "true" } else { "false" };
+                        let clear_hover = if pick {
+                            ""
+                        } else {
+                            "document.querySelectorAll('[data-cauldron-hover]').forEach((el) => el.removeAttribute('data-cauldron-hover'));"
+                        };
                         let _ = webview.eval(format!(
-                            "window.__cauldronPickMode = {};",
-                            if pick { "true" } else { "false" }
+                            "window.__cauldronPickMode = {flag}; try {{ sessionStorage.setItem('__cauldronPickMode', '{flag}'); }} catch (_err) {{}} {clear_hover}"
                         ));
+                        let latest_zoom = zooms_for_load
+                            .lock()
+                            .ok()
+                            .and_then(|map| map.get(&label_for_load).copied())
+                            .unwrap_or(zoom);
+                        let _ = webview.set_zoom(latest_zoom);
                     }
                 });
 
@@ -517,7 +558,7 @@ pub fn sync_compare_frames(
                     LogicalSize::new(frame.width.max(1.0), frame.height.max(1.0)),
                 )
                 .map_err(|err| format!("Could not attach compare webview {label}: {err}"))?;
-            let _ = child.set_zoom(frame.zoom.clamp(0.25, 1.0));
+            let _ = child.set_zoom(zoom);
             if frame.hidden || frame.width < 1.0 || frame.height < 1.0 {
                 let _ = child.hide();
             }

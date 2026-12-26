@@ -207,9 +207,14 @@ pub async fn cauldron_pick_mode(
     state
         .pick_mode_flag
         .store(on, std::sync::atomic::Ordering::Relaxed);
+    let flag = if on { "true" } else { "false" };
+    let clear_hover = if on {
+        ""
+    } else {
+        "document.querySelectorAll('[data-cauldron-hover]').forEach((el) => el.removeAttribute('data-cauldron-hover'));"
+    };
     let script = format!(
-        "window.__cauldronPickMode = {};",
-        if on { "true" } else { "false" }
+        "window.__cauldronPickMode = {flag}; try {{ sessionStorage.setItem('__cauldronPickMode', '{flag}'); }} catch (_err) {{}} {clear_hover}"
     );
     if let Some(view) = app.get_webview(PREVIEW_LABEL) {
         let _ = view.eval(&script);

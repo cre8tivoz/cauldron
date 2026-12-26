@@ -218,6 +218,8 @@ pub struct AppState {
     pub preview_intent_token: String,
     /// Lock-free mirror of click-to-select pick mode for `on_page_load` callbacks.
     pub pick_mode_flag: Arc<std::sync::atomic::AtomicBool>,
+    /// Latest zoom factor per compare child webview label for `on_page_load` callbacks.
+    pub compare_zooms: Arc<std::sync::Mutex<HashMap<String, f64>>>,
 }
 
 impl AppState {
@@ -236,6 +238,7 @@ impl AppState {
             preview_intent_port,
             preview_intent_token,
             pick_mode_flag: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            compare_zooms: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
     }
 
