@@ -1,0 +1,84 @@
+{
+  "id": "silver-screen",
+  "name": "Silver Screen",
+  "forWhom": "Creative studios",
+  "learnedFrom": "thelinestudio.com",
+  "colours": {
+    "bg": "#dddee2",
+    "surface": "#ffffff",
+    "ink": "#0b0b0c",
+    "muted": "#5c5e64",
+    "primary": "#e2401b",
+    "primary-text": "#bd1000",
+    "primary-soft": "#f4d9d2",
+    "line": "#c8c9ce"
+  },
+  "fonts": {
+    "display": {
+      "family": "Anton",
+      "package": "@fontsource/anton",
+      "weights": [
+        400
+      ],
+      "generic": "sans-serif"
+    },
+    "body": {
+      "family": "Space Grotesk",
+      "package": "@fontsource/space-grotesk",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 0,
+    "card": 0
+  },
+  "motion": {
+    "quick": "180ms",
+    "settle": "320ms",
+    "easing": "cubic-bezier(0.16, 1, 0.3, 1)"
+  },
+  "character": "Cool cinematic silver, near-black type, one red-orange signal colour, oversized lettering that does the designing. Work is the hero; the interface gets out of the way.",
+  "watch": "Keep the red-orange to a single signal per screen. Oversized type needs real contrast and generous line breaks, not shouting.",
+  "structure": {
+    "density": "Viewport-led: huge display type may run near full width, but body and listings cap at 72rem with space-6 (24px) gutters. Sections are tall (space-10 padding) and separated by luminance shifts, not rules; the work grid is two-up on desktop and one-up below 768px.",
+    "displayType": "Two extremes, no middle: display at size-10 with tight tracking -0.04em and leading 0.9-1; micro labels at size-1 (13px) uppercase with 0.08em tracking. Body sits at size-3 or size-4 (17-20px) with 1.5 leading. Never bold display type; scale and space carry hierarchy.",
+    "surfaces": "Sharp corners (radius-0) and no shadows. Depth comes from the silver canvas, a near-white intro panel and the one red-orange footer or active state. A 1px line hairline is the only divider. No glass, no gradients, no card shadows.",
+    "states": "Links are ink with a red-orange underline; hover moves the label to primary, focus-visible draws a 2px primary outline with 2px offset. Keep red-orange to one signal per screen: active nav or footer, not both plus buttons. Disabled is muted text with no strike-through and no opacity trick.",
+    "mobile": "Display type clamps to roughly half its desktop size while keeping tight leading; below 768px the work grid is one column with space-5 gaps and the nav collapses to a minimal text row. Section padding drops to space-9 (64px); scroll and hover motion stop under reduced motion."
+  }
+}

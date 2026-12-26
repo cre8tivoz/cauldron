@@ -1,0 +1,83 @@
+{
+  "id": "after-hours",
+  "name": "After Hours",
+  "forWhom": "Arts, film and venues",
+  "learnedFrom": "siena.film",
+  "colours": {
+    "bg": "#000000",
+    "surface": "#0a0a0a",
+    "ink": "#efe6d5",
+    "muted": "#9a9384",
+    "primary": "#b08d57",
+    "primary-soft": "#262421",
+    "line": "#262421"
+  },
+  "fonts": {
+    "display": {
+      "family": "Cormorant Garamond",
+      "package": "@fontsource/cormorant-garamond",
+      "weights": [
+        300,
+        500
+      ]
+    },
+    "body": {
+      "family": "Libre Franklin",
+      "package": "@fontsource/libre-franklin",
+      "weights": [
+        300,
+        400
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 1,
+    "card": 1
+  },
+  "motion": {
+    "quick": "200ms",
+    "settle": "380ms",
+    "easing": "cubic-bezier(0.22, 0.61, 0.36, 1)"
+  },
+  "character": "Dark theatre black with antique-ivory type and a brass hairline. Programme-like listings, restrained serif, images allowed to glow.",
+  "watch": "This direction names pure black for its background, which Cauldron's taste rules normally avoid. It works here because the ivory type carries the contrast; keep text at 4.5:1 or better and never put small grey copy on black.",
+  "structure": {
+    "density": "Cinema-wide: hero and film stills run full-bleed, while programme text caps at 66rem and listings use a two-column grid with space-6 (24px) gutters. Sections are tall (space-10 padding) and alternate dense type blocks with full-bleed images; never centre a small card in a sea of black.",
+    "displayType": "Display at size-10 uppercase, tracking -0.03em, leading 0.9-1 for title cards; a second, open tracking of 0.06em at size-2 (15px) is for labels. Body sits at size-4 or size-5 (20-25px) at weight 400 with 1.5 leading, ivory on black. One weight only: hierarchy by size, case and tracking, never bold.",
+    "surfaces": "Pure black is the named exception; depth is photography and the ivory-on-black contrast, not shadow. Use radius-1 (4px) on controls and radius-4 for programme pills. No glass panels, no grey cards, no gradients.",
+    "states": "Text buttons only: ivory label with a 1px ivory underline; hover brightens to ink and thickens the rule, focus-visible draws a 2px ivory outline with 3px offset. Never introduce a chromatic hover. Disabled is muted ivory at 4.5:1 or better with the rule removed; a selected programme row uses an ivory left rule, not a fill.",
+    "mobile": "Below 768px the programme grid becomes one column, hero display drops to roughly half its desktop size while keeping uppercase and tracking, and the nav collapses to a minimal labelled text row. Section padding drops to space-9 (64px); preserve black and ivory contrast, and stop video autoplay under reduced motion."
+  }
+}

@@ -1,6 +1,6 @@
 # Cauldron
 
-Cauldron is a free, open-source Mac desktop app for designing and building real Astro websites, with design taste built in. Electron, React and TypeScript. MIT.
+Cauldron is a free, open-source Mac desktop app for designing and building real Astro websites, with design taste built in. Rust, Tauri v2, React and TypeScript. MIT.
 
 This file is the entry point for contributors and AI assistants: what the product is, the rules, and how work happens here.
 
@@ -74,18 +74,18 @@ The exploratory planning documents that predate publication are gone from the re
 ## Working here
 
 ```bash
-npm install          # Node >=22.23.4 (26.13.0 in .nvmrc), npm >=12.2.2
-npm start            # run the app in development
-npm run check        # type check, lint and unit tests — must pass
-npm run smoke        # package the app, open it hidden, confirm the interface renders
+npm install          # Node >=22.23.4 (26.13.0 in .nvmrc), npm >=12.2.2, Rust stable + cargo-tauri
+npm start            # run the app in development (cargo tauri dev)
+npm run check        # type check, lint, cargo fmt, clippy and Rust tests — must pass
+npm run smoke        # build the Tauri app, open it hidden, confirm startup
 npm run verify:mac   # run check + local Mac smoke verification before opening a PR
 ```
 
-**`npm run package` does not type-check.** electron-vite strips types without checking them, so a build can exit 0 with `tsc` errors in it and produce an app that misbehaves at runtime. Run `npm run typecheck` (or `npm run check`) before every package, and never read `PACKAGE=0` as proof the code compiles.
+**`npm run build` and `npm run package` do not run full verification.** Always run `npm run check` before packaging.
 
 Run `npm run check` before every commit (`npm run hooks:install` once per checkout makes the pre-commit hook do it), and run `npm run verify:mac` (or `npm run smoke`) locally before opening or merging a pull request that touches app code.
 
-CI runs `check` (`26.13.0` from `.nvmrc`) on pull requests — covering type check, lint, unit tests, project lifecycle proof, and Linux `smoke` — and it must be green. The `mac-build` job packages and launches the Mac download only on `v*` release tags or manual dispatch from the Actions tab (Run workflow) — run it before cutting a release. Never upload Actions artifacts from that job: it would burn the free storage quota. **Cut a GitHub Release on every version bump** (tag `v<X.Y.Z>`, generate notes from merged PRs with headline items at the top, and attach the verified Mac zip; see `docs/contributing/releasing.md`). If you can't run local Mac verification (say, you're not on a Mac), say so plainly in your report.
+CI runs `check` on pull requests (`ubuntu-latest`) — covering frontend type check, lint, formatting, Tauri frontend build, `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace` — and it must be green. The `tauri-mac-smoke` job builds and launches the Apple Silicon Tauri v2 binary only on manual dispatch from the Actions tab (Run workflow). Never upload Actions artifacts from that job: it would burn the free storage quota. **Cut a GitHub Release on every version bump** (tag `v<X.Y.Z>`, generate notes from merged PRs with headline items at the top, and attach the verified Mac zip; see `docs/contributing/releasing.md`). If you can't run local Mac verification (say, you're not on a Mac), say so plainly in your report.
 
 ## Vocabulary
 

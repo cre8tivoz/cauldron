@@ -1,0 +1,83 @@
+{
+  "id": "componine",
+  "name": "Componine",
+  "forWhom": "Creative studios and art-led portfolios",
+  "learnedFrom": "componine.com — https://www.componine.com/",
+  "colours": {
+    "bg": "#0d0b09",
+    "surface": "#1e140f",
+    "ink": "#f2f1ef",
+    "muted": "#b9b0a4",
+    "primary": "#f9a602",
+    "primary-soft": "#373828",
+    "line": "#373828"
+  },
+  "fonts": {
+    "display": {
+      "family": "Instrument Serif",
+      "package": "@fontsource/instrument-serif",
+      "weights": [
+        400
+      ]
+    },
+    "body": {
+      "family": "Instrument Sans",
+      "package": "@fontsource/instrument-sans",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 4,
+    "card": 3
+  },
+  "motion": {
+    "quick": "180ms",
+    "settle": "340ms",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "character": "Warm-dark editorial theatre: a near-black with a brown cast, warm off-white type, patterned serif headings and one amber flame of an accent. The work and a single motion layer carry the drama, not chrome.",
+  "watch": "The near-black must stay warm, never cool grey or pure black. Amber is the only saturated colour: one highlight per screen, never body copy.",
+  "structure": {
+    "density": "Centred dark stage capped at 72rem, with section padding of space-9 or space-10 and space-6 (24px) gutters. Prose stays in a 58-65 character column; feature blocks may run wider but not edge to edge. Generous dark space below the hero is deliberate, but each section must follow with substance rather than empty scroll.",
+    "displayType": "Display serif at weight 400 only, size-6 or size-7 (31-39px), tracking -0.01em and leading 1.12-1.2; a larger display step is allowed for one hero line. Body is a neutral sans at size-3 (17px) with 1.4 leading; labels are size-2 (15px) at normal tracking. Never bold the display; hierarchy comes from size and the amber accent.",
+    "surfaces": "Warm-dark stack: bg near-black, a slightly warmer surface for featured sections, line as separator and one light panel filled with ink as the only light surface. No shadows; depth comes from colour and a single motion layer. Use radius-3 (20px) on major containers and radius-4 for pills, not a different radius on every card.",
+    "states": "Buttons use a surface fill with ink text; hover raises the surface one step and adds a 1px primary border, focus-visible draws a 2px primary outline with 2px offset. Primary is the sole accent: one highlighted element per screen. Disabled is surface with muted text and no primary border; never use primary on body copy.",
+    "mobile": "Below 768px the stage becomes one column with space-8 (48px) section padding and space-5 gutters; display drops one or two size steps but keeps tight tracking. The nav collapses to a full-width panel over the dark ground; reduce the motion layer to a static image and stop all motion under reduced motion. Body stays at least size-3 (17px)."
+  }
+}

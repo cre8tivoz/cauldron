@@ -1,0 +1,67 @@
+---
+// Editorial intro — Cauldron starter piece.
+---
+
+<section class="cauldron-editorial-intro">
+  <div class="wrap">
+    <p class="label">Cauldron starter</p>
+    <h2>Something worth reading, set properly.</h2>
+    <p class="lede">A short paragraph that says what this place is and who it is for, in plain language.</p>
+    <a class="action" href="/contact/">Start a conversation</a>
+  </div>
+</section>
+
+<style>
+.cauldron-editorial-intro {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-5);
+}
+.cauldron-editorial-intro .wrap {
+  max-width: 62ch;
+  margin-inline: auto;
+}
+.cauldron-editorial-intro .label {
+  font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-3);
+}
+.cauldron-editorial-intro h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-8);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0 0 var(--cauldron-space-4);
+}
+.cauldron-editorial-intro .lede {
+  font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.6;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-5);
+}
+.cauldron-editorial-intro .action {
+  font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: var(--cauldron-space-2);
+  transition: opacity var(--cauldron-motion-quick) var(--cauldron-motion-easing);
+}
+.cauldron-editorial-intro .action:hover {
+  opacity: 0.7;
+}
+.cauldron-editorial-intro .action:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .cauldron-editorial-intro h2 {
+    font-size: var(--cauldron-size-6);
+  }
+}
+</style>

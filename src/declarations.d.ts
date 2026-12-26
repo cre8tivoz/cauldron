@@ -1,4 +1,3 @@
-/// <reference types="@electron-forge/plugin-vite/forge-vite-env" />
 declare module '*.css';
 
 // Vite hands the file over as text at build time (`?raw`).
@@ -7,12 +6,8 @@ declare module '*?raw' {
   export default text;
 }
 
-// Build-time flag defined by `vite.main.config.mts` so production bundles drop
-// the E2E harness while dev (`npm start`) and opt-in builds retain it.
-declare const __CAULDRON_E2E__: boolean | undefined;
-
 // This file is a plain script on purpose: the declarations below apply everywhere,
-// while `CauldronApi` is derived directly from `src/preload.ts`.
+// while `CauldronApi` is defined in `src/cauldron-types.ts`.
 type CauldronSite = import('./cauldron-types').CauldronSite;
 type CauldronSelection = import('./cauldron-types').CauldronSelection;
 type CauldronDraft = import('./cauldron-types').CauldronDraft;
@@ -42,7 +37,7 @@ type CauldronPrepareEvent = import('./cauldron-types').CauldronPrepareEvent;
 type CauldronStarterTemplate =
   import('./cauldron-types').CauldronStarterTemplate;
 type CauldronCreatedProject = import('./cauldron-types').CauldronCreatedProject;
-type CauldronApi = import('./preload').CauldronApi;
+type CauldronApi = import('./cauldron-types').CauldronApi;
 
 interface Window {
   cauldron: CauldronApi;

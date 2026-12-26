@@ -696,29 +696,12 @@
     color: var(--muted);
   }
 
-  .agent-stream-pane {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    min-height: 0;
-  }
-
   .agent-welcome-card {
     padding: 18px;
     border-radius: 10px;
     background: var(--panel-sunken);
     border: 1px dashed var(--hairline);
     text-align: center;
-  }
-
-  .welcome-sparkle {
-    font-size: 20px;
-    color: var(--accent);
-    display: inline-block;
-    margin-bottom: 6px;
   }
 
   .agent-welcome-card h4 {
@@ -740,78 +723,65 @@
     margin-top: 14px;
   }
 
-  .agent-starter-chip {
-    width: 100%;
-    min-block-size: 30px;
-    padding: 6px 10px;
-    border-radius: 7px;
-    border: 1px solid var(--hairline);
-    background: var(--panel);
-    color: var(--text);
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
+  /* Streaming chat utilities (scroll-fade, shimmer, caret) */
+  .scroll-fade {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 10px),
+      transparent 100%
+    );
   }
 
-  .agent-starter-chip:hover {
-    border-color: var(--accent-border);
-    background: var(--accent-soft);
-    color: var(--accent);
+  @keyframes chat-shimmer-sweep {
+    0% {
+      background-position: 120% 0;
+    }
+    100% {
+      background-position: -120% 0;
+    }
   }
 
-  /* Chat Bubbles */
-  .chat-bubble-user {
-    display: flex;
-    gap: 10px;
-    background: var(--accent-soft);
-    border: 1px solid var(--accent-border);
-    border-radius: 12px;
-    padding: 10px 14px;
+  .chat-shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--muted) 0%,
+      var(--text) 48%,
+      var(--muted) 100%
+    );
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: chat-shimmer-sweep 1.8s linear infinite;
   }
 
-  .bubble-avatar {
-    font-size: 15px;
-    flex-shrink: 0;
+  @keyframes chat-caret-blink {
+    0%,
+    49% {
+      opacity: 1;
+    }
+    50%,
+    100% {
+      opacity: 0.15;
+    }
   }
 
-  .bubble-content p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--text);
+  .chat-stream-caret {
+    animation: chat-caret-blink 1s ease-in-out infinite;
   }
 
-  .chat-bubble-agent {
-    background: var(--panel-sunken);
-    border: 1px solid var(--hairline);
-    border-radius: 12px;
-    padding: 12px 14px;
-  }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-shimmer {
+      animation: none;
+      background: none;
+      color: var(--muted);
+    }
 
-  .agent-bubble-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-    font-size: 13px;
-  }
-
-  .agent-avatar {
-    color: var(--accent);
-    display: inline-flex;
-  }
-
-  .agent-state-pill {
-    font-size: 11px;
-    color: var(--muted);
-    margin-left: auto;
-  }
-
-  .agent-transcript-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 12.5px;
+    .chat-stream-caret {
+      animation: none;
+    }
   }
 
   /* Runs Cards */
@@ -2764,8 +2734,14 @@
 
   .starter-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
-    gap: var(--space-4);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 1100px) {
+    .starter-grid {
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    }
   }
 
   .starter-card {
@@ -2844,19 +2820,50 @@
     }
   }
 
-  .starter-page-pill {
-    position: absolute;
-    top: var(--space-3);
-    left: var(--space-3);
-    z-index: 3;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: rgb(0 0 0 / 0.62);
-    color: #ffffff;
-    backdrop-filter: blur(4px);
+  .direction-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: var(--space-2);
+  }
+
+  .direction-pick-tile {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: 8px;
+    border: 1px solid var(--hairline);
+    background: var(--card);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.14s ease,
+      background-color 0.14s ease;
+  }
+
+  .direction-pick-tile:hover:not(:disabled) {
+    border-color: var(--faint);
+  }
+
+  .direction-pick-tile-active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .direction-pick-swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .direction-pick-name {
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .starter-split {
@@ -2894,15 +2901,6 @@
     font-weight: 600;
     letter-spacing: -0.025em;
     white-space: pre-line;
-  }
-
-  .starter-stage-cta {
-    align-self: flex-start;
-    margin-top: 1.5cqw;
-    padding: 1.8cqw 3.4cqw;
-    font-size: 3cqw;
-    font-weight: 700;
-    white-space: nowrap;
   }
 
   .starter-bleed {

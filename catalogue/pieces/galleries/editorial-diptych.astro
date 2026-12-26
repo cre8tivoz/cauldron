@@ -1,0 +1,167 @@
+---
+// Editorial Diptych — Cauldron catalogue piece.
+---
+
+<section class="cauldron-editorial-diptych">
+  <div class="ed-wrap">
+    <div class="ed-header">
+      <span class="c-kicker">Archive selection</span>
+      <h2 class="ed-head">Two studies in form and pigment</h2>
+    </div>
+    <div class="ed-grid">
+      <figure class="ed-frame">
+        <div class="ed-media">
+          <img src="{{lookbook:pavilion}}" alt="Carved granite pilasters, cornices and the tiered tower of a temple at Madurai, photographed in the 1860s" />
+        </div>
+        <figcaption class="ed-meta">
+          <div class="ed-eyebrow"><span>Plate 01</span><span>c. 1868</span></div>
+          <h3 class="ed-title">Madurai Granite Study</h3>
+          <p class="ed-caption">South India — silver albumen print from the reference archive.</p>
+          <a class="ed-link" href="/archive/madurai/">View plate<span class="ed-arrow" aria-hidden="true">→</span></a>
+        </figcaption>
+      </figure>
+      <figure class="ed-frame">
+        <div class="ed-media">
+          <img src="{{lookbook:clear}}" alt="A snow-streaked red Mount Fuji beneath a blue sky of banded white clouds" />
+        </div>
+        <figcaption class="ed-meta">
+          <div class="ed-eyebrow"><span>Plate 02</span><span>c. 1831</span></div>
+          <h3 class="ed-title">South Wind, Clear Sky</h3>
+          <p class="ed-caption">Edo woodblock impression — banded cloud study in mineral pigment.</p>
+          <a class="ed-link" href="/archive/fuji/">View plate<span class="ed-arrow" aria-hidden="true">→</span></a>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-editorial-diptych {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-editorial-diptych .ed-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+}
+.cauldron-editorial-diptych .ed-header {
+  margin: 0 0 var(--cauldron-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+}
+.cauldron-editorial-diptych .ed-head {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.6rem, 3.2vw, var(--cauldron-size-7));
+  line-height: 1.12;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-editorial-diptych .ed-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: var(--cauldron-space-5);
+  align-items: start;
+}
+.cauldron-editorial-diptych .ed-frame {
+  margin: 0;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 14px);
+  overflow: hidden;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.28s ease;
+}
+.cauldron-editorial-diptych .ed-frame:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--cauldron-c-primary) 45%, var(--cauldron-c-line));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12);
+}
+.cauldron-editorial-diptych .ed-media {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+}
+.cauldron-editorial-diptych .ed-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cauldron-editorial-diptych .ed-frame:hover .ed-media img {
+  transform: scale(1.04);
+}
+.cauldron-editorial-diptych .ed-meta {
+  padding: var(--cauldron-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cauldron-space-2);
+}
+.cauldron-editorial-diptych .ed-eyebrow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cauldron-space-2);
+  font-size: var(--cauldron-size-1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+}
+.cauldron-editorial-diptych .ed-title {
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-4);
+  line-height: 1.25;
+  margin: 0;
+  color: var(--cauldron-c-ink);
+}
+.cauldron-editorial-diptych .ed-caption {
+  margin: 0;
+  font-size: var(--cauldron-size-2);
+  line-height: 1.5;
+  color: var(--cauldron-c-muted);
+}
+.cauldron-editorial-diptych .ed-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  align-self: flex-start;
+  margin-top: var(--cauldron-space-1);
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  color: var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.cauldron-editorial-diptych .ed-arrow {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+.cauldron-editorial-diptych .ed-frame:hover .ed-arrow,
+.cauldron-editorial-diptych .ed-link:focus-visible .ed-arrow {
+  transform: translateX(4px);
+}
+.cauldron-editorial-diptych .ed-link:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+@media (max-width: 768px) {
+  .cauldron-editorial-diptych .ed-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-editorial-diptych .ed-frame,
+  .cauldron-editorial-diptych .ed-media img,
+  .cauldron-editorial-diptych .ed-arrow {
+    transition: none;
+  }
+  .cauldron-editorial-diptych .ed-frame:hover,
+  .cauldron-editorial-diptych .ed-frame:hover .ed-media img,
+  .cauldron-editorial-diptych .ed-frame:hover .ed-arrow,
+  .cauldron-editorial-diptych .ed-link:focus-visible .ed-arrow {
+    transform: none;
+  }
+}
+</style>

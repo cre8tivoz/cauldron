@@ -1,0 +1,83 @@
+{
+  "id": "niki-studio",
+  "name": "Niki Studio",
+  "forWhom": "Branding studios and artist portfolios",
+  "learnedFrom": "bynikistudio.com — https://sparkbites.dev/website/Niki%20Studio",
+  "colours": {
+    "bg": "#0a0a0a",
+    "surface": "#1a1a1a",
+    "ink": "#ffffff",
+    "muted": "#a3a3a3",
+    "primary": "#ffffff",
+    "primary-soft": "#2b2b2b",
+    "line": "#2b2b2b"
+  },
+  "fonts": {
+    "display": {
+      "family": "Archivo Black",
+      "package": "@fontsource/archivo-black",
+      "weights": [
+        400
+      ],
+      "generic": "sans-serif"
+    },
+    "body": {
+      "family": "DM Sans",
+      "package": "@fontsource/dm-sans",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    14,
+    16,
+    18,
+    22,
+    28,
+    36,
+    46,
+    58,
+    72,
+    92
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 0,
+    "card": 0
+  },
+  "motion": {
+    "quick": "180ms",
+    "settle": "320ms",
+    "easing": "cubic-bezier(0.16, 1, 0.3, 1)"
+  },
+  "character": "Unapologetically bold and luxury-dark: near-black canvas, pure white type and glass-thin surfaces. One extended display face performs the whole brand, with a binary scale of huge statement and tiny utility.",
+  "watch": "The display statement needs to overwhelm, not sit politely in a card. Keep the canvas near-black rather than pure black, use no accent hue, and never let utility text drop below readable size.",
+  "structure": {
+    "density": "Cinematic single-stage layout: one oversized statement fills the first viewport, then a narrow 64rem content band and a two-column work index with space-6 (24px) gutters. Sections use space-10 padding. Do not add a third content column; the emptiness around the statement is the layout.",
+    "displayType": "One extended display sans at size-10 (92px), weight 400 with the weight baked into the family, tracking -0.01em and leading 0.75-0.8. Body and utility text are plain sans at size-2 or size-3 (16-18px) with 1.5 leading. Hierarchy is binary: statement versus utility. Never add a mid-weight heading or a second display face.",
+    "surfaces": "Monochrome glass, no colour: near-black canvas, a 10% white button glass, a 17% white panel and one darker glass step. Depth comes from opacity, not shadow. Sharp corners are the default; if a radius is used, keep it at radius-1 (4px) or radius-4, never on the display block. No gradients and no accent hue.",
+    "states": "Glass buttons: a 10% white fill to a 17% white fill on hover with an ink border, focus-visible a 2px ink outline with 2px offset. Text links brighten from muted to ink on hover. Disabled is 10% glass with muted text at 4.5:1 or better and no border shift; never use colour to signal state.",
+    "mobile": "The 92px statement scales to roughly 40-52px below 768px while keeping negative tracking and leading under 0.9; body stays at size-2 (16px) or larger. The work index becomes one column, the nav a single labelled text menu, and section padding drops to space-9 (64px). Backdrop blur is optional: fall back to a solid surface where unsupported, and stop all motion under reduced motion."
+  }
+}

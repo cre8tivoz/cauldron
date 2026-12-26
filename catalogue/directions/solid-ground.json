@@ -1,0 +1,86 @@
+{
+  "id": "solid-ground",
+  "name": "Solid Ground",
+  "forWhom": "Trades and builders",
+  "learnedFrom": "quechua-lookbook.com",
+  "colours": {
+    "bg": "#f0ece3",
+    "surface": "#ffffff",
+    "ink": "#23252a",
+    "muted": "#6b6661",
+    "primary": "#a9714b",
+    "primary-text": "#905a35",
+    "primary-deep": "#3a2a1f",
+    "accent": "#2f3438",
+    "line": "#dad5c9"
+  },
+  "fonts": {
+    "display": {
+      "family": "Archivo",
+      "package": "@fontsource/archivo",
+      "weights": [
+        600,
+        700
+      ],
+      "generic": "sans-serif"
+    },
+    "body": {
+      "family": "Work Sans",
+      "package": "@fontsource/work-sans",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  },
+  "typeScale": [
+    13,
+    15,
+    17,
+    20,
+    25,
+    31,
+    39,
+    49,
+    61,
+    76
+  ],
+  "spacing": [
+    0,
+    1,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    96
+  ],
+  "radii": [
+    0,
+    4,
+    10,
+    20,
+    999
+  ],
+  "shape": {
+    "control": 1,
+    "card": 2
+  },
+  "motion": {
+    "quick": "120ms",
+    "settle": "200ms",
+    "easing": "cubic-bezier(0.2, 0.6, 0.3, 1)"
+  },
+  "character": "Practical workwear: charcoal, bone, stone and toffee. Square-ish corners, sturdy weights, information laid out like a job sheet.",
+  "watch": "Do not turn it into a corporate brochure. Real jobs, real materials, real names; prices and availability easy to find.",
+  "structure": {
+    "density": "Full-bleed photography panels run edge to edge with a bone content band between them; text columns cap at 68rem on a 12-column grid with space-5 (16px) gutters. Job-sheet blocks run three across on desktop and stack at 768px; section padding is space-9 (64px) with space-4 (12px) internal gaps.",
+    "displayType": "Sturdy sans headings at weight 600 or 700, size-9 or size-10 for hero words, leading 1.05-1.15 and tracking -0.01em; section headings sit at size-6 or size-7. Body is size-3 or size-4 (17-20px) with 1.55 leading. Labels are sentence case or uppercase at size-2 (15px) with 0.04em tracking; no condensed or decorative faces.",
+    "surfaces": "Flat bone and white panels; depth comes from photography and a 1px line hairline. Use radius-1 (4px) on controls and radius-2 (10px) on medium cards, with no shadows on cards or images. Pricing and availability sit on a white surface against bone, not in a floating card.",
+    "states": "Buttons use toffee or primary-deep fills with light text; hover darkens by one step, focus-visible adds a 2px accent outline with 2px offset. Secondary actions are ink text with a line underline on hover. Disabled is a line-bordered surface with muted text; sold or complete states use ink labels plus a rule, not colour alone.",
+    "mobile": "Below 768px the three-across job blocks become one column, full-bleed images keep their 3:4 or 16:9 ratios, and the nav becomes a compact labelled menu row, not icons alone. Section padding drops to space-8 (48px); display type scales down without changing weight; no sticky parallax."
+  }
+}

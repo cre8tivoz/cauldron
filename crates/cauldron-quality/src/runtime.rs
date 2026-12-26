@@ -1,0 +1,511 @@
+//! GUI-launch executable resolution and login-shell `PATH` discovery.
+//!
+//! A packaged or dock-launched desktop app does not inherit a developer terminal's
+//! `PATH`, so bare `node`, `pnpm`, `agy`, `codex`, `hermes`, and `claude` calls
+//! fail with `ENOENT`. This module locates real installed binaries read-only
+//! without installing anything or modifying shell config.
+
+use std::collections::{HashMap, HashSet};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+const RESOLUTION_TTL: Duration = Duration::from_secs(30);
+const MIN_NODE_MAJOR: u64 = 20;
+const PATH_SENTINEL_START: &str = "__CAULDRON_PATH_START__";
+const PATH_SENTINEL_END: &str = "__CAULDRON_PATH_END__";
+
+/// Default CLI tool names probed during GUI-launch resolution.
+pub const DEFAULT_TOOL_NAMES: &[&str] =
+    &["node", "npm", "pnpm", "agy", "codex", "hermes", "claude"];
+
+/// Resolved executable location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolLocation {
+    /// Tool command name (e.g. `"node"`, `"agy"`).
+    pub name: String,
+    /// Absolute path to the executable binary.
+    pub path: String,
+}
+
+/// Result of resolving installed tools and child `PATH`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedRuntime {
+    /// Resolved Node.js binary (`>= 20` preferred), if found.
+    pub node_path: Option<String>,
+    /// Ordered search directories placed at the head of child `PATH`.
+    pub executable_dirs: Vec<String>,
+    /// Found tool binaries.
+    pub tools: Vec<ToolLocation>,
+    /// Requested tools that were not found.
+    pub missing: Vec<String>,
+    /// User-visible problems encountered during discovery.
+    pub problems: Vec<String>,
+    /// Child `PATH` string ready to inject into spawned processes.
+    pub path_env: String,
+}
+
+/// Options controlling [`resolve_installed_executables`].
+#[derive(Debug, Clone, Default)]
+pub struct ResolveOptions {
+    /// Tool names to locate. Defaults to [`DEFAULT_TOOL_NAMES`].
+    pub names: Option<Vec<String>>,
+    /// Extra directories checked ahead of standard locations.
+    pub extra_dirs: Vec<PathBuf>,
+    /// Bypass the 30-second cache.
+    pub no_cache: bool,
+}
+
+#[derive(Debug, Clone)]
+struct CachedRuntime {
+    value: ResolvedRuntime,
+    expires: Instant,
+}
+
+#[derive(Debug, Clone)]
+struct LoginShellResult {
+    dirs: Vec<String>,
+    problem: Option<String>,
+}
+
+static RESOLUTION_CACHE: OnceLock<Mutex<HashMap<String, CachedRuntime>>> = OnceLock::new();
+static LOGIN_SHELL_CACHE: OnceLock<Mutex<Option<LoginShellResult>>> = OnceLock::new();
+
+fn resolution_cache() -> &'static Mutex<HashMap<String, CachedRuntime>> {
+    RESOLUTION_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn login_shell_cache() -> &'static Mutex<Option<LoginShellResult>> {
+    LOGIN_SHELL_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// Clears cached PATH/runtime lookups (for tests or post-install refreshes).
+pub fn reset_runtime_resolution_cache() {
+    if let Ok(mut guard) = resolution_cache().lock() {
+        guard.clear();
+    }
+    if let Ok(mut guard) = login_shell_cache().lock() {
+        *guard = None;
+    }
+}
+
+fn home_dir() -> PathBuf {
+    env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+fn parse_version_parts(name: &str) -> Vec<u64> {
+    name.trim_start_matches('v')
+        .split('.')
+        .map(|part| part.parse::<u64>().unwrap_or(0))
+        .collect()
+}
+
+fn major_from_version_dir(name: &str) -> Option<u64> {
+    let stripped = name.strip_prefix('v').unwrap_or(name);
+    let digits: String = stripped.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<u64>().ok()
+    }
+}
+
+fn collect_versioned_node_candidates(versions_dir: &Path, suffix: &str) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(versions_dir) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<String> = entries
+        .filter_map(std::result::Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| major_from_version_dir(name).is_some())
+        .collect();
+
+    versions.sort_by_key(|a| std::cmp::Reverse(parse_version_parts(a)));
+
+    let mut compatible = Vec::new();
+    let mut fallback = Vec::new();
+    for version in versions {
+        if let Some(major) = major_from_version_dir(&version) {
+            let bin = versions_dir.join(&version).join(suffix);
+            if major >= MIN_NODE_MAJOR {
+                compatible.push(bin);
+            } else {
+                fallback.push(bin);
+            }
+        }
+    }
+    compatible.extend(fallback);
+    compatible
+}
+
+fn candidate_node_paths(home: &Path) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    candidates.extend(collect_versioned_node_candidates(
+        &home.join(".nvm/versions/node"),
+        "bin/node",
+    ));
+    candidates.extend(collect_versioned_node_candidates(
+        &home.join(".local/share/fnm/node-versions"),
+        "installation/bin/node",
+    ));
+    candidates.extend(collect_versioned_node_candidates(
+        &home.join("Library/Application Support/fnm/node-versions"),
+        "installation/bin/node",
+    ));
+    candidates.extend(collect_versioned_node_candidates(
+        &home.join(".local/share/mise/installs/node"),
+        "bin/node",
+    ));
+    candidates.push(home.join(".volta/bin/node"));
+    candidates.push(home.join(".asdf/shims/node"));
+    candidates.push(PathBuf::from("/opt/homebrew/bin/node"));
+    candidates.push(PathBuf::from("/usr/local/bin/node"));
+    candidates.push(home.join(".local/bin/node"));
+    candidates.push(home.join(".hermes/node/bin/node"));
+    candidates
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        (meta.permissions().mode() & 0o111) != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Returns the first existing executable file from `paths`.
+pub fn first_existing(paths: &[PathBuf]) -> Option<PathBuf> {
+    paths
+        .iter()
+        .find(|candidate| is_executable_file(candidate))
+        .cloned()
+}
+
+/// Extracts colon-delimited existing `PATH` directories between sentinel markers,
+/// ignoring any MOTD or login-shell banners.
+pub fn parse_login_shell_path_output(stdout: &str) -> Vec<String> {
+    let payload = if let Some(start) = stdout.find(PATH_SENTINEL_START) {
+        let after = start + PATH_SENTINEL_START.len();
+        if let Some(end) = stdout[after..].find(PATH_SENTINEL_END) {
+            &stdout[after..after + end]
+        } else {
+            stdout
+        }
+    } else {
+        stdout
+    };
+
+    payload
+        .trim()
+        .split(':')
+        .filter(|dir| !dir.is_empty() && Path::new(dir).is_dir())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn login_shell_dirs() -> LoginShellResult {
+    if let Ok(guard) = login_shell_cache().lock()
+        && let Some(cached) = guard.as_ref()
+    {
+        return cached.clone();
+    }
+
+    let result = probe_login_shell();
+    if let Ok(mut guard) = login_shell_cache().lock() {
+        *guard = Some(result.clone());
+    }
+    result
+}
+
+#[cfg(unix)]
+fn probe_login_shell() -> LoginShellResult {
+    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    if !Path::new(&shell).exists() {
+        return LoginShellResult {
+            dirs: Vec::new(),
+            problem: None,
+        };
+    }
+    let is_fish = Path::new(&shell)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n == "fish");
+    let command = if is_fish {
+        format!("printf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' (string join ':' $PATH)")
+    } else {
+        format!("printf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' \"$PATH\"")
+    };
+
+    let output = Command::new(&shell)
+        .args(["-l", "-c", &command])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+        .env("HOME", home_dir())
+        .stdin(Stdio::null())
+        .output();
+
+    match output {
+        Ok(out) if out.status.success() => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            LoginShellResult {
+                dirs: parse_login_shell_path_output(&stdout),
+                problem: None,
+            }
+        }
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let suffix = if stderr.is_empty() {
+                String::new()
+            } else {
+                format!(": {stderr}")
+            };
+            LoginShellResult {
+                dirs: Vec::new(),
+                problem: Some(format!(
+                    "A login shell ({shell}) did not report its PATH{suffix}."
+                )),
+            }
+        }
+        Err(err) => LoginShellResult {
+            dirs: Vec::new(),
+            problem: Some(format!("A login shell could not be run: {err}")),
+        },
+    }
+}
+
+#[cfg(not(unix))]
+fn probe_login_shell() -> LoginShellResult {
+    LoginShellResult {
+        dirs: Vec::new(),
+        problem: None,
+    }
+}
+
+fn parse_path_dirs(value: Option<&str>) -> Vec<String> {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let mut seen = HashSet::new();
+    let mut dirs = Vec::new();
+    for dir in value.unwrap_or_default().split(sep) {
+        if dir.is_empty() || !seen.insert(dir.to_string()) {
+            continue;
+        }
+        if Path::new(dir).exists() {
+            dirs.push(dir.to_string());
+        }
+    }
+    dirs
+}
+
+fn join_path_dirs(dirs: &[String]) -> String {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for dir in dirs {
+        if !dir.is_empty() && seen.insert(dir.as_str()) {
+            out.push(dir.as_str());
+        }
+    }
+    out.join(sep)
+}
+
+/// Resolves installed CLI executables and constructs a GUI-safe child `PATH`.
+#[allow(clippy::too_many_lines)]
+pub fn resolve_installed_executables(options: &ResolveOptions) -> ResolvedRuntime {
+    let names: Vec<String> = options.names.clone().unwrap_or_else(|| {
+        DEFAULT_TOOL_NAMES
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect()
+    });
+    let current_path = env::var("PATH").unwrap_or_default();
+    let cache_key = format!(
+        "{:?}|{:?}|{}|{}",
+        names, options.extra_dirs, options.no_cache, current_path
+    );
+
+    if !options.no_cache
+        && let Ok(guard) = resolution_cache().lock()
+        && let Some(entry) = guard.get(&cache_key)
+        && Instant::now() < entry.expires
+    {
+        return entry.value.clone();
+    }
+
+    let home = home_dir();
+    let mut problems = Vec::new();
+    let env_path_dirs = parse_path_dirs(Some(&current_path));
+    let login = login_shell_dirs();
+    if let Some(problem) = login.problem {
+        problems.push(problem);
+    }
+
+    let mut node_candidates: Vec<PathBuf> = options
+        .extra_dirs
+        .iter()
+        .map(|dir| dir.join("node"))
+        .collect();
+    node_candidates.extend(candidate_node_paths(&home));
+    node_candidates.extend(env_path_dirs.iter().map(|dir| Path::new(dir).join("node")));
+    node_candidates.extend(login.dirs.iter().map(|dir| Path::new(dir).join("node")));
+
+    let node_path = first_existing(&node_candidates);
+
+    let mut dir_order = Vec::new();
+    let mut add_dir = |dir: String| {
+        if !dir.is_empty() && !dir_order.contains(&dir) && Path::new(&dir).exists() {
+            dir_order.push(dir);
+        }
+    };
+
+    if let Some(ref np) = node_path
+        && let Some(parent) = np.parent()
+    {
+        add_dir(parent.to_string_lossy().to_string());
+    }
+    for dir in &options.extra_dirs {
+        add_dir(dir.to_string_lossy().to_string());
+    }
+    for dir in &env_path_dirs {
+        add_dir(dir.clone());
+    }
+    add_dir(home.join(".local/bin").to_string_lossy().to_string());
+    add_dir("/usr/local/bin".to_string());
+    add_dir("/opt/homebrew/bin".to_string());
+    for dir in &login.dirs {
+        add_dir(dir.clone());
+    }
+
+    let mut tools = Vec::new();
+    let mut missing = Vec::new();
+    for name in &names {
+        let found = if name == "node" {
+            node_path.clone()
+        } else {
+            let candidates: Vec<PathBuf> = dir_order
+                .iter()
+                .map(|dir| Path::new(dir).join(name))
+                .collect();
+            first_existing(&candidates)
+        };
+        if let Some(path) = found {
+            tools.push(ToolLocation {
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+            });
+        } else {
+            missing.push(name.clone());
+        }
+    }
+
+    if node_path.is_none() {
+        problems.push(
+            "No Node.js installation was found. Install Node (nodejs.org, or through nvm) so site dependencies can be prepared.".to_string(),
+        );
+    }
+
+    let mut merged_dirs = dir_order.clone();
+    merged_dirs.extend(env_path_dirs);
+    let path_env = join_path_dirs(&merged_dirs);
+
+    let value = ResolvedRuntime {
+        node_path: node_path.map(|p| p.to_string_lossy().to_string()),
+        executable_dirs: dir_order,
+        tools,
+        missing,
+        problems,
+        path_env,
+    };
+
+    if let Ok(mut guard) = resolution_cache().lock() {
+        guard.insert(
+            cache_key,
+            CachedRuntime {
+                value: value.clone(),
+                expires: Instant::now() + RESOLUTION_TTL,
+            },
+        );
+    }
+
+    value
+}
+
+/// Builds a child `PATH` string with discovered executable directories prepended.
+pub fn child_path_for_tools() -> String {
+    let runtime = resolve_installed_executables(&ResolveOptions {
+        names: Some(Vec::new()),
+        ..ResolveOptions::default()
+    });
+    if runtime.executable_dirs.is_empty() {
+        env::var("PATH").unwrap_or_default()
+    } else {
+        runtime.path_env
+    }
+}
+
+/// Resolves a bare command name (e.g. `"pnpm"`, `"git"`, `"agy"`) to its absolute path.
+pub fn resolve_tool_path(name: &str) -> Option<PathBuf> {
+    let runtime = resolve_installed_executables(&ResolveOptions {
+        names: Some(vec![name.to_string()]),
+        ..ResolveOptions::default()
+    });
+    runtime
+        .tools
+        .into_iter()
+        .next()
+        .map(|t| PathBuf::from(t.path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sentinel_path_ignoring_login_banners() {
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let path_str = temp.path().to_string_lossy();
+            let raw = format!(
+                "Welcome to Ubuntu!\n{PATH_SENTINEL_START}{path_str}:/nonexistent/cauldron/dir{PATH_SENTINEL_END}\nbye"
+            );
+            let parsed = parse_login_shell_path_output(&raw);
+            assert_eq!(parsed, vec![path_str.to_string()]);
+        }
+    }
+
+    #[test]
+    fn version_ordering_sorts_numerically_descending() {
+        assert!(parse_version_parts("v26.13.0") > parse_version_parts("v9.8.0"));
+        assert!(parse_version_parts("v22.23.4") > parse_version_parts("v20.11.0"));
+    }
+
+    #[test]
+    fn resolves_node_in_current_environment() {
+        reset_runtime_resolution_cache();
+        let resolved = resolve_installed_executables(&ResolveOptions {
+            names: Some(vec!["node".to_string()]),
+            no_cache: true,
+            ..ResolveOptions::default()
+        });
+        assert!(resolved.node_path.is_some());
+        assert_eq!(resolved.tools.len(), 1);
+    }
+}

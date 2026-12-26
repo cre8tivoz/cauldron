@@ -1,0 +1,105 @@
+---
+// Woven cloth background — Cauldron starter piece.
+---
+
+<section class="cauldron-woven-cloth">
+  <div class="cloth">
+    <div class="panel">
+      <p class="c-kicker">Gertrude Street, Fitzroy</p>
+      <h2>Linen by the metre, cut while you wait.</h2>
+      <p class="note">Bolt ends and offcuts from the mill in Brunswick, dyed in small batches.</p>
+      <p class="hours">Thursday to Sunday, nine till four</p>
+      <a class="c-btn c-btn-primary c-btn-lg" href="/visit/">Plan your visit</a>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-woven-cloth {
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  background-color: var(--cauldron-c-bg);
+  /* Twill at ±45°: the two thread directions cross into a visible weave, mixed
+     from the ink so the cloth turns light-on-dark or dark-on-light with the
+     direction. Nine-pixel spacing keeps the lines from moiring on screen. */
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--cauldron-c-ink) 13%, transparent) 0 1px,
+      transparent 1px 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--cauldron-c-ink) 9%, transparent) 0 1px,
+      transparent 1px 9px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--cauldron-c-ink) 4%, transparent) 0 1px,
+      transparent 1px 23px
+    );
+}
+.cauldron-woven-cloth .cloth {
+  width: 100%;
+  max-width: 62rem;
+  margin-inline: auto;
+  min-height: 360px;
+  display: grid;
+  place-items: center;
+}
+/* The copy sits on solid paper, not on the threads: the weave is the field,
+   the panel is where the reading happens. One surface, no card inside a card. */
+.cauldron-woven-cloth .panel {
+  width: 100%;
+  max-width: 32rem;
+  /* One paper surface, taken straight from the direction's surface token: white
+     paper on a warm cloth, a lifted near-black on a dark one. */
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 30%, transparent);
+  border-radius: var(--cauldron-radius-card, var(--cauldron-radius-2));
+  padding: var(--cauldron-space-7);
+}
+.cauldron-woven-cloth h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2rem, 4.2vw, var(--cauldron-size-8));
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 var(--cauldron-space-4);
+  text-wrap: balance;
+}
+.cauldron-woven-cloth .note {
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-5);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+.cauldron-woven-cloth .hours {
+  font-size: var(--cauldron-size-2);
+  color: var(--cauldron-c-muted);
+  margin: 0 0 var(--cauldron-space-6);
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent);
+}
+.cauldron-woven-cloth .panel .c-btn {
+  /* Only the fill moves on hover; the label colour never transitions. */
+  transition-property: background-color, border-color;
+}
+.cauldron-woven-cloth .panel .c-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .cauldron-woven-cloth {
+    padding: var(--cauldron-space-7) var(--cauldron-space-5);
+  }
+  .cauldron-woven-cloth .cloth {
+    min-height: 0;
+  }
+  .cauldron-woven-cloth .panel {
+    padding: var(--cauldron-space-6);
+  }
+}
+</style>

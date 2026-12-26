@@ -1,0 +1,92 @@
+---
+// Dot Matrix — Cauldron catalogue piece.
+---
+
+<section class="cauldron-dot-matrix">
+  <div class="dm-stage">
+    <div class="dm-dots" aria-hidden="true"></div>
+    <div class="dm-glow" aria-hidden="true"></div>
+    <div class="dm-content">
+      <h2>Precision, dot by dot.</h2>
+      <p>A radial dot field that fades to the edges.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-dot-matrix {
+  background: var(--cauldron-c-bg);
+  padding: 0;
+}
+.cauldron-dot-matrix .dm-stage {
+  --dx: 50%;
+  --dy: 42%;
+  position: relative;
+  overflow: hidden;
+  padding: var(--cauldron-space-10) var(--cauldron-space-6);
+  min-height: 320px;
+  display: grid;
+  place-items: center;
+}
+.cauldron-dot-matrix .dm-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--cauldron-c-ink) 34%, transparent) 1.4px, transparent 1.5px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(70% 70% at var(--dx) var(--dy), #000 30%, transparent 78%);
+  mask-image: radial-gradient(70% 70% at var(--dx) var(--dy), #000 30%, transparent 78%);
+}
+.cauldron-dot-matrix .dm-glow {
+  position: absolute;
+  left: var(--dx);
+  top: var(--dy);
+  width: 440px;
+  height: 300px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--cauldron-c-primary) 28%, transparent), transparent);
+  filter: blur(10px);
+  transition: left 220ms ease-out, top 220ms ease-out;
+}
+.cauldron-dot-matrix .dm-content {
+  position: relative;
+  text-align: center;
+  max-width: 640px;
+}
+.cauldron-dot-matrix .dm-content h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2rem, 5vw, var(--cauldron-size-7));
+  color: var(--cauldron-c-ink);
+  margin: 0 0 var(--cauldron-space-3);
+  font-weight: 700;
+}
+.cauldron-dot-matrix .dm-content p {
+  color: var(--cauldron-c-ink);
+  font-size: var(--cauldron-size-3);
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-dot-matrix .dm-glow {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+// Moves the dot-field spotlight toward the pointer and recentres on leave.
+const dmReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const stage of document.querySelectorAll('.cauldron-dot-matrix .dm-stage')) {
+  if (stage.dataset.ready || dmReduced) continue;
+  stage.dataset.ready = '1';
+  stage.addEventListener('pointermove', (event) => {
+    const r = stage.getBoundingClientRect();
+    const x = ((event.clientX - r.left) / Math.max(1, r.width)) * 100;
+    const y = ((event.clientY - r.top) / Math.max(1, r.height)) * 100;
+    stage.style.setProperty('--dx', x.toFixed(1) + '%');
+    stage.style.setProperty('--dy', y.toFixed(1) + '%');
+  });
+  stage.addEventListener('pointerleave', () => {
+    stage.style.setProperty('--dx', '50%');
+    stage.style.setProperty('--dy', '42%');
+  });
+}
+</script>

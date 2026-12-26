@@ -1,0 +1,128 @@
+---
+// Holo Card — Cauldron catalogue piece.
+---
+
+<section class="cauldron-holo-card">
+  <div class="hc-wrap">
+    <div class="hc-card">
+      <div class="hc-shine" aria-hidden="true"></div>
+      <span class="hc-chip">MEMBER</span>
+      <h3>The Studio Pass</h3>
+      <p>Early access, source files, and the monthly critique.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.cauldron-holo-card {
+  background: color-mix(in srgb, var(--cauldron-c-primary) 12%, #0a0b12);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+  display: grid;
+  place-items: center;
+}
+.cauldron-holo-card .hc-wrap {
+  perspective: 900px;
+  width: min(420px, 100%);
+}
+.cauldron-holo-card .hc-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --hx: 50%;
+  --hy: 50%;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  padding: var(--cauldron-space-7);
+  border-radius: var(--cauldron-radius-card, 22px);
+  color: #fff;
+  background: conic-gradient(from 210deg at 30% 30%, #ff6ad5, #c774e8, #ad8cff, #8795e8, #94d0ff, #8af5c8, #ffe58a, #ff9a8a, #ff6ad5);
+  box-shadow: 0 0 0 1.5px rgba(255,255,255,0.55) inset, 0 26px 70px rgba(120, 80, 255, 0.45);
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+}
+.cauldron-holo-card .hc-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20,16,40,0.64) 0%, rgba(20,16,40,0.68) 45%, rgba(20,16,40,0.82) 100%);
+}
+.cauldron-holo-card .hc-shine {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(280px 220px at var(--hx) var(--hy), rgba(255,255,255,0.34), transparent 62%),
+    linear-gradient(115deg, transparent 32%, rgba(255,255,255,0.24) 46%, rgba(255,255,255,0.06) 54%, transparent 68%);
+  background-size: 100% 100%, 260% 100%;
+  mix-blend-mode: overlay;
+  animation: hc-sheen 5s ease-in-out infinite;
+  pointer-events: none;
+}
+.cauldron-holo-card .hc-chip {
+  position: relative;
+  display: inline-block;
+  font-size: var(--cauldron-size-1);
+  letter-spacing: 0.24em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  margin-bottom: var(--cauldron-space-5);
+}
+.cauldron-holo-card .hc-card h3 {
+  position: relative;
+  font-family: var(--cauldron-font-display);
+  font-size: var(--cauldron-size-6);
+  margin: 0 0 var(--cauldron-space-3);
+  font-weight: 700;
+}
+.cauldron-holo-card .hc-card p {
+  position: relative;
+  color: #ffffff;
+  font-size: var(--cauldron-size-3);
+  line-height: 1.5;
+  margin: 0;
+}
+@keyframes hc-sheen {
+  0%, 100% {
+    background-position: 50% 50%, 0% 50%;
+  }
+  50% {
+    background-position: 50% 50%, 100% 50%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-holo-card .hc-shine {
+    animation: none;
+  }
+  .cauldron-holo-card .hc-card {
+    transition: none;
+    transform: none;
+  }
+}
+</style>
+
+<script>
+// Applies smooth 3D pointer tilt and foil glint tracking across each holo card.
+const hcReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const card of document.querySelectorAll('.cauldron-holo-card .hc-card')) {
+  if (card.dataset.ready || hcReduced) continue;
+  card.dataset.ready = '1';
+  card.addEventListener('pointermove', (event) => {
+    const r = card.getBoundingClientRect();
+    const px = (event.clientX - r.left) / Math.max(1, r.width);
+    const py = (event.clientY - r.top) / Math.max(1, r.height);
+    const ry = (px - 0.5) * 18;
+    const rx = (0.5 - py) * 14;
+    card.style.setProperty('--rx', Math.max(-11, Math.min(11, rx)).toFixed(2) + 'deg');
+    card.style.setProperty('--ry', Math.max(-11, Math.min(11, ry)).toFixed(2) + 'deg');
+    card.style.setProperty('--hx', (px * 100).toFixed(1) + '%');
+    card.style.setProperty('--hy', (py * 100).toFixed(1) + '%');
+  });
+  card.addEventListener('pointerleave', () => {
+    card.style.setProperty('--rx', '0deg');
+    card.style.setProperty('--ry', '0deg');
+    card.style.setProperty('--hx', '50%');
+    card.style.setProperty('--hy', '50%');
+  });
+}
+</script>

@@ -1,0 +1,152 @@
+---
+// Pill Navigation — Cauldron catalogue piece.
+---
+
+<section class="cauldron-pill-nav">
+  <div class="pn-wrap">
+    <nav class="pn-pill" aria-label="Primary">
+      <span class="pn-indicator" aria-hidden="true"></span>
+      <a class="pn-brand" href="/">Atelier</a>
+      <a href="/work/" aria-current="page">Work</a>
+      <a href="/studio/">Studio</a>
+      <a href="/journal/">Journal</a>
+      <a class="pn-cta" href="/contact/">Contact</a>
+    </nav>
+    <h2 class="pn-head">Quiet work, made with care.</h2>
+  </div>
+</section>
+
+<style>
+.cauldron-pill-nav {
+  background: var(--cauldron-c-bg);
+  padding: var(--cauldron-space-7) var(--cauldron-space-6);
+}
+.cauldron-pill-nav .pn-wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cauldron-space-9);
+}
+.cauldron-pill-nav .pn-head {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(2.2rem, 6vw, var(--cauldron-size-9));
+  color: var(--cauldron-c-ink);
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.04;
+  text-align: center;
+}
+.cauldron-pill-nav .pn-pill {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--cauldron-c-ink) 14%, transparent);
+}
+.cauldron-pill-nav .pn-indicator {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 0;
+  opacity: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cauldron-c-primary) 14%, transparent);
+  pointer-events: none;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+.cauldron-pill-nav .pn-pill a {
+  position: relative;
+  z-index: 1;
+  padding: 9px 18px;
+  border-radius: 999px;
+  color: var(--cauldron-c-muted);
+  text-decoration: none;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  transition: color 160ms ease;
+}
+.cauldron-pill-nav .pn-pill a:hover {
+  color: var(--cauldron-c-ink);
+}
+.cauldron-pill-nav .pn-pill a[aria-current="page"] {
+  background: var(--cauldron-c-primary);
+  color: var(--on-primary);
+}
+/* The brand mark is drawn, not typed: a bullet character is a font glyph and
+   lands as a thin dot in fallback fonts. */
+.cauldron-pill-nav .pn-pill a.pn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cauldron-c-ink);
+  font-weight: 700;
+}
+.cauldron-pill-nav .pn-pill a.pn-brand::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cauldron-c-primary);
+  flex: none;
+}
+.cauldron-pill-nav .pn-pill a.pn-cta {
+  background: var(--cauldron-c-ink);
+  color: var(--cauldron-c-surface);
+}
+@media (max-width: 640px) {
+  .cauldron-pill-nav .pn-wrap {
+    gap: var(--cauldron-space-7);
+  }
+  .cauldron-pill-nav .pn-pill {
+    max-width: 100%;
+  }
+  .cauldron-pill-nav .pn-pill a {
+    padding: 9px 14px;
+  }
+  .cauldron-pill-nav .pn-pill a:not(.pn-brand):not([aria-current="page"]):not(.pn-cta) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cauldron-pill-nav .pn-indicator,
+  .cauldron-pill-nav .pn-pill a {
+    transition: none;
+  }
+}
+</style>
+
+<script>
+// Slides a soft highlight pill under whichever link is hovered or focused.
+for (const pill of document.querySelectorAll('.cauldron-pill-nav .pn-pill')) {
+  if (pill.dataset.ready) continue;
+  pill.dataset.ready = '1';
+  const indicator = pill.querySelector('.pn-indicator');
+  const links = [...pill.querySelectorAll('a')];
+  const current = pill.querySelector('a[aria-current="page"]') || links[0];
+  if (!indicator) continue;
+  const moveTo = (el, visible = true) => {
+    if (!el || el.offsetWidth === 0) return;
+    indicator.style.width = el.offsetWidth + 'px';
+    indicator.style.transform = 'translateX(' + el.offsetLeft + 'px)';
+    indicator.style.opacity = visible ? '1' : '0';
+  };
+  const snapBack = () => moveTo(current, false);
+  links.forEach((link) => {
+    link.addEventListener('pointerenter', () => moveTo(link, link !== current && !link.classList.contains('pn-cta')));
+    link.addEventListener('focus', () => moveTo(link, link !== current && !link.classList.contains('pn-cta')));
+  });
+  pill.addEventListener('pointerleave', snapBack);
+  pill.addEventListener('focusout', (event) => {
+    if (!pill.contains(event.relatedTarget)) snapBack();
+  });
+}
+</script>

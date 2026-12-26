@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { AGENT_TOOL_LABELS, type AgentTool } from '../agent-stream';
+import {
+  AGENT_TOOL_LABELS,
+  AGENT_TOOL_ORDER,
+  type AgentTool,
+} from '../agent-stream';
 import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
@@ -124,7 +128,7 @@ export function QualityPanel({
         <div className="quality-title-group">
           <h2 className="quality-heading">Quality</h2>
           <span className="quality-subtitle">
-            The real build, measured at 375, 768 and 1280px.
+            Checks the real Astro build, page metadata, and design taste rules.
           </span>
           <div className="quality-context-line">
             <span className="quality-site-page">
@@ -216,7 +220,9 @@ export function QualityPanel({
               <h3 className="quality-section-heading">
                 {failures.length === 0
                   ? unverified.length
-                    ? `${unverified.length} checks could not run`
+                    ? unverified.length === 1
+                      ? '1 check was not run'
+                      : `${unverified.length} checks could not run`
                     : 'Everything measured passes'
                   : `${failures.length} to fix`}
               </h3>
@@ -354,10 +360,11 @@ export function QualityPanel({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="claude">Claude Code</SelectItem>
-                    <SelectItem value="codex">Codex</SelectItem>
-                    <SelectItem value="hermes">Hermes</SelectItem>
-                    <SelectItem value="key">Your AI key</SelectItem>
+                    {AGENT_TOOL_ORDER.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {AGENT_TOOL_LABELS[item]}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
 

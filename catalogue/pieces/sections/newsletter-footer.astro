@@ -1,0 +1,120 @@
+---
+// Newsletter footer — Cauldron starter piece.
+const emailId = `cauldron-email-${crypto.randomUUID()}`;
+---
+
+<section class="cauldron-newsletter-footer">
+  <div class="inner">
+    <div class="copy">
+      <h2>A short letter from the studio, once a month.</h2>
+      <p>What we are building, what broke, and one thing worth a look. Written on the last Friday, sent the next morning.</p>
+    </div>
+    <form class="form" action="/newsletter/" method="post">
+      <label for={emailId}>Email address</label>
+      <div class="row">
+        <input id={emailId} name="email" type="email" autocomplete="email" required />
+        <button type="submit" class="c-btn c-btn-primary">Subscribe</button>
+      </div>
+      <p class="fine">One email a month. Unsubscribe in a click.</p>
+    </form>
+  </div>
+</section>
+
+<style>
+.cauldron-newsletter-footer {
+  background: var(--cauldron-c-surface);
+  color: var(--cauldron-c-ink);
+  border-top: 1px solid var(--cauldron-c-line);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-newsletter-footer .inner {
+  width: 100%;
+  max-width: 66rem;
+  margin-inline: auto;
+  display: grid;
+  gap: var(--cauldron-space-7);
+  align-items: start;
+}
+.cauldron-newsletter-footer h2 {
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.5rem, 2.6vw, var(--cauldron-size-6));
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  margin: 0 0 var(--cauldron-space-3);
+  max-width: 24ch;
+  text-wrap: balance;
+}
+.cauldron-newsletter-footer .copy p {
+  font-family: var(--cauldron-font-body);
+  font-size: var(--cauldron-size-3);
+  line-height: 1.55;
+  color: var(--cauldron-c-muted);
+  margin: 0;
+  max-width: 48ch;
+}
+/* The label is a real control label, not a caption: readable size, ink, and
+   the only thing between the heading block and the field. */
+.cauldron-newsletter-footer label {
+  display: block;
+  font-size: var(--cauldron-size-2);
+  font-weight: 600;
+  color: var(--cauldron-c-ink);
+  margin-bottom: var(--cauldron-space-3);
+}
+.cauldron-newsletter-footer .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: var(--cauldron-space-4);
+}
+.cauldron-newsletter-footer input {
+  min-width: 0;
+  font: inherit;
+  color: var(--cauldron-c-ink);
+  /* The field has to read as a field on a white surface: its own tinted
+     ground plus a border mixed from the ink, not the pale hairline token. */
+  background: var(--cauldron-c-bg);
+  border: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 62%, transparent);
+  border-radius: var(--cauldron-radius-control, var(--cauldron-radius-1));
+  min-height: 48px;
+  padding: var(--cauldron-space-3) var(--cauldron-space-4);
+}
+.cauldron-newsletter-footer input:hover {
+  border-color: var(--cauldron-c-ink);
+}
+.cauldron-newsletter-footer input:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-newsletter-footer .form .c-btn {
+  /* Only the fill moves on hover; the label colour never transitions, so it is
+     always painted at full contrast. */
+  transition-property: background-color, border-color;
+}
+.cauldron-newsletter-footer .form .c-btn:focus-visible {
+  outline: 2px solid var(--cauldron-c-primary-text, var(--cauldron-c-primary));
+  outline-offset: 2px;
+}
+.cauldron-newsletter-footer .fine {
+  font-size: var(--cauldron-size-2);
+  line-height: 1.45;
+  color: var(--cauldron-c-muted);
+  margin: var(--cauldron-space-3) 0 0;
+  max-width: 42ch;
+}
+@media (min-width: 800px) {
+  .cauldron-newsletter-footer .inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+    column-gap: var(--cauldron-space-8);
+  }
+}
+@media (max-width: 799px) {
+  .cauldron-newsletter-footer .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cauldron-space-4);
+  }
+  .cauldron-newsletter-footer .row .c-btn {
+    width: 100%;
+  }
+}
+</style>
