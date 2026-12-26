@@ -39,5 +39,5 @@ pub use sections::{
 pub use seo::{
     SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SeoEntrySummary, SeoStorage, SeoValues,
     evaluate_seo_issues, is_safe_image_ref, list_seo_pages, sanitize_single_line,
-    write_page_head_seo,
+    write_page_head_seo, write_page_seo,
 };

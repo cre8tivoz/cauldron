@@ -803,15 +803,31 @@ where
         #[cfg(unix)]
         cmd.process_group(0);
 
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(err) => {
-                temp_guard.cleanup();
-                on_event(AgentEvent::Error {
-                    text: format!("{command_name} could not start: {err}"),
-                });
-                return;
+        let mut child_opt = None;
+        let mut last_spawn_err = None;
+        for attempt in 0..5_u32 {
+            match cmd.spawn() {
+                Ok(c) => {
+                    child_opt = Some(c);
+                    break;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 4 => {
+                    last_spawn_err = Some(err);
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                Err(err) => {
+                    last_spawn_err = Some(err);
+                    break;
+                }
             }
+        }
+        let Some(mut child) = child_opt else {
+            temp_guard.cleanup();
+            let msg = last_spawn_err.map_or_else(|| "unknown error".to_string(), |e| e.to_string());
+            on_event(AgentEvent::Error {
+                text: format!("{command_name} could not start: {msg}"),
+            });
+            return;
         };
 
         let pid = child.id();

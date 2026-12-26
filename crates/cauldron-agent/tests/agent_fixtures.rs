@@ -552,10 +552,13 @@ console.log(JSON.stringify({event:'result',result:{status:'ok',text:'Updated her
         binary_override: Some(bin_err),
     })
     .await;
-    assert!(matches!(
-        evs.last(),
-        Some(AgentEvent::Error { text }) if text.contains("Authentication required")
-    ));
+    assert!(
+        matches!(
+            evs.last(),
+            Some(AgentEvent::Error { text }) if text.contains("Authentication required")
+        ),
+        "unexpected agy error fixture events: {evs:?}"
+    );
 }
 
 #[test]

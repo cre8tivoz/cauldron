@@ -14,7 +14,7 @@ use cauldron_edit::{
     is_valid_responsive_id, list_collections, list_seo_pages, offset_to_line_col,
     parse_responsive_css, read_entry, reorder_sections_in_text, save_entry_fields,
     serialize_responsive_css, set_section_anchor_in_text, snapshot_element, wire_responsive_import,
-    write_page_head_seo,
+    write_page_seo,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1425,11 +1425,111 @@ pub struct SaveEntryPayload {
     pub base_hash: String,
     /// Optional expected schema hash.
     pub schema_hash: Option<String>,
-    /// Updated field key-value map.
+    /// Save payload (`{ field, value, schemaHash }`, `{ text, schemaHash }`, or field map).
     pub change: BTreeMap<String, String>,
+    /// When true, write a backup copy of disk content and save over a hash mismatch.
+    #[serde(default)]
+    pub keep_mine: bool,
 }
 
-/// Saves content collection frontmatter fields safely via `cauldron-edit::content`.
+fn write_conflict_copy(site_root: &Path, full: &Path, disk_text: &str) -> Result<String, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0_u128, |d| d.as_millis());
+    let stem = full.file_stem().and_then(|s| s.to_str()).unwrap_or("entry");
+    let ext = full.extension().and_then(|s| s.to_str()).unwrap_or("md");
+    let copy_name = format!("{stem}.conflict-{stamp}.{ext}");
+    let copy_path = full.with_file_name(copy_name);
+    write_file_atomic(&copy_path, disk_text)
+        .map_err(|err| format!("Could not save conflict copy: {err}"))?;
+    Ok(relative_to_root(site_root, &copy_path.to_string_lossy()))
+}
+
+fn save_content_entry(site_root: &Path, payload: &SaveEntryPayload) -> Value {
+    let rel = relative_to_root(site_root, &payload.file);
+    let full = site_root.join(&rel);
+    if !is_inside(site_root, &full) {
+        return json!({ "ok": false, "problem": "Content entry is outside the site." });
+    }
+    let live_schema = compute_schema_hash(site_root);
+    let supplied_schema = payload
+        .schema_hash
+        .as_deref()
+        .or_else(|| payload.change.get("schemaHash").map(String::as_str));
+    if let Some(expected) = supplied_schema
+        && expected != live_schema
+    {
+        return json!({
+            "ok": false,
+            "problem": "The content schema changed on disk. Reload before saving.",
+        });
+    }
+
+    if let Some(full_text) = payload.change.get("text") {
+        let Ok(disk) = read_file(&full) else {
+            return json!({ "ok": false, "problem": "Could not read content file." });
+        };
+        let mut conflict_copy: Option<String> = None;
+        if disk.hash != payload.base_hash {
+            if !payload.keep_mine {
+                return json!({ "ok": false, "conflict": true, "problem": "Entry changed on disk." });
+            }
+            match write_conflict_copy(site_root, &full, &disk.text) {
+                Ok(copy_rel) => conflict_copy = Some(copy_rel),
+                Err(problem) => return json!({ "ok": false, "problem": problem }),
+            }
+        }
+        if let Err(err) = write_file_atomic(&full, full_text) {
+            return json!({ "ok": false, "problem": err.to_string() });
+        }
+        let hash = hash_of(full_text);
+        return if let Some(copy) = conflict_copy {
+            json!({ "ok": true, "hash": hash, "conflictCopy": copy })
+        } else {
+            json!({ "ok": true, "hash": hash })
+        };
+    }
+
+    let updates = if let Some(field) = payload.change.get("field") {
+        if field.trim().is_empty() {
+            return json!({ "ok": false, "problem": "Missing content field name." });
+        }
+        let Some(value) = payload.change.get("value") else {
+            return json!({ "ok": false, "problem": "Missing content field value." });
+        };
+        let mut map = BTreeMap::new();
+        map.insert(field.clone(), value.clone());
+        map
+    } else {
+        let mut map = payload.change.clone();
+        map.remove("schemaHash");
+        if map.is_empty() {
+            return json!({ "ok": false, "problem": "No content changes were provided." });
+        }
+        map
+    };
+
+    match save_entry_fields(site_root, &rel, &payload.base_hash, &live_schema, &updates) {
+        Ok(hash) => json!({ "ok": true, "hash": hash }),
+        Err(cauldron_edit::EditError::Conflict { disk_text, .. }) if payload.keep_mine => {
+            let copy_rel = match write_conflict_copy(site_root, &full, &disk_text) {
+                Ok(c) => c,
+                Err(problem) => return json!({ "ok": false, "problem": problem }),
+            };
+            let current_hash = hash_of(&disk_text);
+            match save_entry_fields(site_root, &rel, &current_hash, &live_schema, &updates) {
+                Ok(hash) => json!({ "ok": true, "hash": hash, "conflictCopy": copy_rel }),
+                Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+            }
+        }
+        Err(cauldron_edit::EditError::Conflict { .. }) => {
+            json!({ "ok": false, "conflict": true, "problem": "Entry changed on disk." })
+        }
+        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    }
+}
+
+/// Saves content collection frontmatter fields or full entry text safely via `cauldron-edit::content`.
 #[tauri::command]
 pub async fn cauldron_save_entry(
     state: State<'_, AppState>,
@@ -1442,25 +1542,7 @@ pub async fn cauldron_save_entry(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
-    let rel = relative_to_root(&site_root, &payload.file);
-    let schema = payload
-        .schema_hash
-        .unwrap_or_else(|| compute_schema_hash(&site_root));
-    Ok(
-        match save_entry_fields(
-            &site_root,
-            &rel,
-            &payload.base_hash,
-            &schema,
-            &payload.change,
-        ) {
-            Ok(hash) => json!({ "ok": true, "hash": hash }),
-            Err(cauldron_edit::EditError::Conflict { .. }) => {
-                json!({ "ok": false, "conflict": true, "problem": "Entry changed on disk." })
-            }
-            Err(err) => json!({ "ok": false, "problem": err.to_string() }),
-        },
-    )
+    Ok(save_content_entry(&site_root, &payload))
 }
 
 /// Lists SEO summaries for all pages in the open site.
@@ -1508,7 +1590,7 @@ pub async fn cauldron_seo_read(state: State<'_, AppState>, file: String) -> Resu
         "label": summary.label,
         "route": summary.route,
         "file": summary.file,
-        "storage": "page-head",
+        "storage": summary.storage,
         "layoutFile": Value::Null,
         "hash": file_snap.hash,
         "fields": {
@@ -1573,7 +1655,7 @@ pub async fn cauldron_seo_save(
     };
 
     Ok(
-        match write_page_head_seo(&site_root, &rel, &payload.base_hash, &merged) {
+        match write_page_seo(&site_root, &rel, &payload.base_hash, &merged) {
             Ok(_) => {
                 let entry = cauldron_seo_read(state, rel).await.unwrap_or(Value::Null);
                 json!({ "ok": true, "entry": entry })
@@ -1777,6 +1859,107 @@ mod tests {
                 .responsive_styles
                 .as_ref()
                 .is_none_or(|m| m.phone.is_empty())
+        );
+    }
+
+    #[test]
+    fn save_content_entry_decodes_field_and_text_payloads_and_checks_schema() {
+        let tmp = TempDirGuard::new("content-save");
+        let entry_path = tmp.path().join("src/content/posts/hello.md");
+        std::fs::create_dir_all(entry_path.parent().unwrap()).unwrap();
+        let initial = "---\ntitle: \"Old Title\"\n---\nBody copy.\n";
+        std::fs::write(&entry_path, initial).unwrap();
+        let base_hash = hash_of(initial);
+        let schema = compute_schema_hash(tmp.path());
+
+        // Single-field payload from ContentPanel updates `title` without adding literal keys.
+        let mut change = BTreeMap::new();
+        change.insert("field".to_string(), "title".to_string());
+        change.insert("value".to_string(), "Updated Title".to_string());
+        change.insert("schemaHash".to_string(), schema.clone());
+        let res = save_content_entry(
+            tmp.path(),
+            &SaveEntryPayload {
+                file: "src/content/posts/hello.md".to_string(),
+                base_hash,
+                schema_hash: None,
+                change,
+                keep_mine: false,
+            },
+        );
+        assert_eq!(res.get("ok").and_then(Value::as_bool), Some(true), "{res}");
+        let after_field = std::fs::read_to_string(&entry_path).unwrap();
+        assert!(
+            after_field.contains("title: Updated Title")
+                || after_field.contains("title: \"Updated Title\"")
+        );
+        assert!(!after_field.contains("field:"));
+        assert!(!after_field.contains("value:"));
+        assert!(!after_field.contains("schemaHash:"));
+
+        // Schema mismatch is refused.
+        let mut bad_schema = BTreeMap::new();
+        bad_schema.insert("field".to_string(), "title".to_string());
+        bad_schema.insert("value".to_string(), "Nope".to_string());
+        bad_schema.insert("schemaHash".to_string(), "wrong-schema".to_string());
+        let refused = save_content_entry(
+            tmp.path(),
+            &SaveEntryPayload {
+                file: "src/content/posts/hello.md".to_string(),
+                base_hash: hash_of(&after_field),
+                schema_hash: None,
+                change: bad_schema,
+                keep_mine: false,
+            },
+        );
+        assert_eq!(refused.get("ok").and_then(Value::as_bool), Some(false));
+
+        // Whole-text conflict without keep_mine returns conflict; with keep_mine writes backup copy.
+        let mut text_change = BTreeMap::new();
+        text_change.insert(
+            "text".to_string(),
+            "---\ntitle: \"Mine\"\n---\nNew body.\n".to_string(),
+        );
+        text_change.insert("schemaHash".to_string(), schema);
+        let conflict = save_content_entry(
+            tmp.path(),
+            &SaveEntryPayload {
+                file: "src/content/posts/hello.md".to_string(),
+                base_hash: "stale-hash".to_string(),
+                schema_hash: None,
+                change: text_change.clone(),
+                keep_mine: false,
+            },
+        );
+        assert_eq!(
+            conflict.get("conflict").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        let forced = save_content_entry(
+            tmp.path(),
+            &SaveEntryPayload {
+                file: "src/content/posts/hello.md".to_string(),
+                base_hash: "stale-hash".to_string(),
+                schema_hash: None,
+                change: text_change,
+                keep_mine: true,
+            },
+        );
+        assert_eq!(
+            forced.get("ok").and_then(Value::as_bool),
+            Some(true),
+            "{forced}"
+        );
+        let copy_rel = forced
+            .get("conflictCopy")
+            .and_then(Value::as_str)
+            .expect("conflict copy path");
+        assert!(tmp.path().join(copy_rel).exists());
+        assert!(
+            std::fs::read_to_string(&entry_path)
+                .unwrap()
+                .contains("New body.")
         );
     }
 }

@@ -6,7 +6,7 @@ use cauldron_core::{hash_of, is_inside, list_pages, read_file, write_file_atomic
 use serde::{Deserialize, Serialize};
 
 use crate::error::EditError;
-use crate::html::frontmatter_end;
+use crate::html::{Tag, frontmatter_end, parse_tag};
 
 /// Recommended maximum SEO title length in characters.
 pub const SEO_TITLE_MAX: usize = 60;
@@ -229,21 +229,67 @@ fn extract_page_head_seo(text: &str) -> SeoValues {
     }
 }
 
+fn find_layout_wrapper_tag(text: &str) -> Option<Tag> {
+    let mut cursor = frontmatter_end(text);
+    let mut fallback: Option<Tag> = None;
+    while cursor < text.len() {
+        let rel_lt = text[cursor..].find('<')?;
+        let lt = cursor + rel_lt;
+        if text[lt..].starts_with("<!--") {
+            let end_rel = text[lt + 4..].find("-->")?;
+            cursor = lt + 4 + end_rel + 3;
+            continue;
+        }
+        if text.as_bytes().get(lt + 1) == Some(&b'/') {
+            cursor = text[lt..].find('>').map_or(text.len(), |i| lt + i + 1);
+            continue;
+        }
+        let Some(tag) = parse_tag(text, lt) else {
+            cursor = lt + 1;
+            continue;
+        };
+        let is_pascal = tag
+            .name
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_uppercase);
+        if is_pascal {
+            if tag.name == "Base" || tag.name == "Layout" || tag.name.ends_with("Layout") {
+                return Some(tag);
+            }
+            if fallback.is_none() {
+                fallback = Some(tag.clone());
+            }
+        }
+        cursor = tag.tag_end;
+    }
+    fallback
+}
+
 fn extract_layout_prop_seo(text: &str) -> SeoValues {
-    let body = &text[frontmatter_end(text)..];
-    let Some(open_pos) = body.find("<Base").or_else(|| body.find("<Layout")) else {
+    let Some(tag) = find_layout_wrapper_tag(text) else {
         return SeoValues::default();
     };
-    let Some(gt_rel) = body[open_pos..].find('>') else {
-        return SeoValues::default();
+    let get_attr = |name: &str| {
+        tag.attributes
+            .iter()
+            .find(|a| a.name == name && !a.is_expression)
+            .and_then(|a| a.value.clone())
+            .unwrap_or_default()
     };
-    let tag = &body[open_pos..=open_pos + gt_rel];
+    let noindex = tag.attributes.iter().any(|a| {
+        a.name == "noindex"
+            && !a
+                .value
+                .as_deref()
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+    });
     SeoValues {
-        title: extract_quoted_attr(tag, "title").unwrap_or_default(),
-        description: extract_quoted_attr(tag, "description").unwrap_or_default(),
-        image: extract_quoted_attr(tag, "image").unwrap_or_default(),
-        image_alt: extract_quoted_attr(tag, "imageAlt").unwrap_or_default(),
-        noindex: tag.contains("noindex") && !tag.contains("noindex={false}"),
+        title: get_attr("title"),
+        description: get_attr("description"),
+        image: get_attr("image"),
+        image_alt: get_attr("imageAlt"),
+        noindex,
     }
 }
 
@@ -271,6 +317,159 @@ fn extract_frontmatter_seo(text: &str) -> SeoValues {
         }
     }
     vals
+}
+
+/// Saves sanitized SEO values into an Astro page according to its detected
+/// storage mode (`page-head` or `layout-props`) with strict `base_hash` checking.
+///
+/// # Errors
+/// Returns [`EditError::Conflict`] on hash mismatch or [`EditError::Rejected`]
+/// when the image reference is unsafe or no writable SEO target exists.
+pub fn write_page_seo(
+    root: &Path,
+    rel_file: &str,
+    base_hash: &str,
+    values: &SeoValues,
+) -> Result<String, EditError> {
+    let full = root.join(rel_file);
+    if !is_inside(root, &full) {
+        return Err(EditError::Rejected(
+            "Target file is outside the site.".to_string(),
+        ));
+    }
+    if !is_safe_image_ref(&values.image) {
+        return Err(EditError::Rejected(
+            "SEO image must be an https://, http://, or site-relative /path reference.".to_string(),
+        ));
+    }
+
+    let snap = read_file(&full)?;
+    if snap.hash != base_hash {
+        return Err(EditError::Conflict {
+            file: rel_file.to_string(),
+            disk_text: snap.text,
+        });
+    }
+
+    let storage = detect_astro_seo_storage(&snap.text);
+    let next = match storage {
+        SeoStorage::PageHead => {
+            let lower = snap.text.to_ascii_lowercase();
+            if !lower.contains("<title") && !lower.contains("</head>") {
+                return Err(EditError::Rejected(
+                    "Could not find a <head> section or <title> tag to store SEO metadata."
+                        .to_string(),
+                ));
+            }
+            apply_head_seo_values(&snap.text, values)
+        }
+        SeoStorage::LayoutProps => apply_layout_prop_seo_values(&snap.text, values)?,
+        SeoStorage::Frontmatter => {
+            return Err(EditError::Rejected(
+                "Frontmatter SEO writes are handled through the Content editor.".to_string(),
+            ));
+        }
+    };
+
+    write_file_atomic(&full, &next)?;
+    Ok(hash_of(&next))
+}
+
+fn apply_head_seo_values(source: &str, values: &SeoValues) -> String {
+    let title = sanitize_single_line(&values.title);
+    let desc = sanitize_single_line(&values.description);
+    let image = sanitize_single_line(&values.image);
+    let image_alt = sanitize_single_line(&values.image_alt);
+
+    let mut next = upsert_head_title(source, &title);
+    next = upsert_head_meta(&next, "name", "description", &desc);
+    next = upsert_head_meta(&next, "property", "og:image", &image);
+    next = upsert_head_meta(&next, "property", "og:image:alt", &image_alt);
+    upsert_head_meta(
+        &next,
+        "name",
+        "robots",
+        if values.noindex { "noindex" } else { "" },
+    )
+}
+
+fn apply_layout_prop_seo_values(source: &str, values: &SeoValues) -> Result<String, EditError> {
+    if find_layout_wrapper_tag(source).is_none() {
+        return Err(EditError::Rejected(
+            "Could not find a layout wrapper tag to store SEO metadata.".to_string(),
+        ));
+    }
+
+    let title = sanitize_single_line(&values.title);
+    let desc = sanitize_single_line(&values.description);
+    let image = sanitize_single_line(&values.image);
+    let image_alt = sanitize_single_line(&values.image_alt);
+
+    let updates: Vec<(&str, Option<String>)> = vec![
+        ("title", (!title.is_empty()).then_some(title)),
+        ("description", (!desc.is_empty()).then_some(desc)),
+        ("image", (!image.is_empty()).then_some(image)),
+        ("imageAlt", (!image_alt.is_empty()).then_some(image_alt)),
+        ("noindex", values.noindex.then(|| "true".to_string())),
+    ];
+
+    let mut next = source.to_string();
+    for (name, val_opt) in updates {
+        let Some(current_tag) = find_layout_wrapper_tag(&next) else {
+            return Err(EditError::Rejected(
+                "Could not find a layout wrapper tag to store SEO metadata.".to_string(),
+            ));
+        };
+        let is_bool_expr = name == "noindex";
+        if let Some(attr) = current_tag.attributes.iter().find(|a| a.name == name) {
+            if let Some(val) = val_opt {
+                let replacement = if is_bool_expr {
+                    format!("{name}={{{val}}}")
+                } else {
+                    format!("{name}=\"{}\"", val.replace('"', "&quot;"))
+                };
+                next.replace_range(attr.start..attr.end, &replacement);
+            } else {
+                let mut cut_start = attr.start;
+                while cut_start > current_tag.start
+                    && matches!(next.as_bytes()[cut_start - 1], b' ' | b'\t')
+                {
+                    cut_start -= 1;
+                }
+                next.replace_range(cut_start..attr.end, "");
+            }
+        } else if let Some(val) = val_opt {
+            let insert_at = if current_tag.self_closing {
+                current_tag.tag_end.saturating_sub(2)
+            } else {
+                current_tag.tag_end.saturating_sub(1)
+            };
+            let insertion = if is_bool_expr {
+                format!(" {name}={{{val}}}")
+            } else {
+                format!(" {name}=\"{}\"", val.replace('"', "&quot;"))
+            };
+            let mut pad_start = insert_at;
+            while pad_start > current_tag.start
+                && matches!(next.as_bytes()[pad_start - 1], b' ' | b'\t' | b'\n' | b'\r')
+            {
+                pad_start -= 1;
+            }
+            let suffix = &next[pad_start..insert_at];
+            if current_tag.self_closing {
+                next.replace_range(
+                    pad_start..current_tag.tag_end,
+                    &format!("{insertion}{suffix}/>"),
+                );
+            } else {
+                next.replace_range(
+                    pad_start..current_tag.tag_end,
+                    &format!("{insertion}{suffix}>"),
+                );
+            }
+        }
+    }
+    Ok(next)
 }
 
 /// Saves sanitized SEO values into a standalone `<head>` Astro page with strict
@@ -305,22 +504,7 @@ pub fn write_page_head_seo(
         });
     }
 
-    let title = sanitize_single_line(&values.title);
-    let desc = sanitize_single_line(&values.description);
-    let image = sanitize_single_line(&values.image);
-    let image_alt = sanitize_single_line(&values.image_alt);
-
-    let mut next = upsert_head_title(&snap.text, &title);
-    next = upsert_head_meta(&next, "name", "description", &desc);
-    next = upsert_head_meta(&next, "property", "og:image", &image);
-    next = upsert_head_meta(&next, "property", "og:image:alt", &image_alt);
-    next = upsert_head_meta(
-        &next,
-        "name",
-        "robots",
-        if values.noindex { "noindex" } else { "" },
-    );
-
+    let next = apply_head_seo_values(&snap.text, values);
     write_file_atomic(&full, &next)?;
     Ok(hash_of(&next))
 }
@@ -442,5 +626,73 @@ mod tests {
         let updated = list_seo_pages(dir.path());
         assert_eq!(updated[0].values.title, "Sunday Table");
         assert_eq!(updated[0].issues.len(), 0);
+    }
+
+    #[test]
+    fn updates_layout_props_seo_and_rejects_unwritable_pages() {
+        let dir = tempdir().unwrap();
+        let page = dir.path().join("src/pages/about.astro");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let raw = "---\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"Old Title\" description=\"Old desc\">\n  <main><h1>About</h1></main>\n</Base>\n";
+        write_file_atomic(&page, raw).unwrap();
+
+        let entries = list_seo_pages(dir.path());
+        assert_eq!(entries[0].storage, SeoStorage::LayoutProps);
+        assert_eq!(entries[0].values.title, "Old Title");
+
+        let new_hash = write_page_seo(
+            dir.path(),
+            "src/pages/about.astro",
+            &entries[0].hash,
+            &SeoValues {
+                title: "About Us".to_string(),
+                description: "Fresh coffee and sourdough.".to_string(),
+                image: "/images/about.webp".to_string(),
+                image_alt: "Inside the bakery".to_string(),
+                noindex: true,
+            },
+        )
+        .unwrap();
+        assert_ne!(new_hash, entries[0].hash);
+
+        let after = list_seo_pages(dir.path());
+        assert_eq!(after[0].values.title, "About Us");
+        assert_eq!(after[0].values.description, "Fresh coffee and sourdough.");
+        assert_eq!(after[0].values.image, "/images/about.webp");
+        assert_eq!(after[0].values.image_alt, "Inside the bakery");
+        assert!(after[0].values.noindex);
+
+        // Removing noindex clears the attribute cleanly.
+        let cleared_hash = write_page_seo(
+            dir.path(),
+            "src/pages/about.astro",
+            &after[0].hash,
+            &SeoValues {
+                title: "About Us".to_string(),
+                description: "Fresh coffee and sourdough.".to_string(),
+                image: "/images/about.webp".to_string(),
+                image_alt: "Inside the bakery".to_string(),
+                noindex: false,
+            },
+        )
+        .unwrap();
+        assert_ne!(cleared_hash, after[0].hash);
+        let cleared = list_seo_pages(dir.path());
+        assert!(!cleared[0].values.noindex);
+
+        // Bare fragment with neither <head> nor layout wrapper is refused.
+        let bare = dir.path().join("src/pages/bare.astro");
+        let bare_src = "<main><h1>No wrapper</h1></main>\n";
+        write_file_atomic(&bare, bare_src).unwrap();
+        let err = write_page_seo(
+            dir.path(),
+            "src/pages/bare.astro",
+            &hash_of(bare_src),
+            &SeoValues {
+                title: "Nope".to_string(),
+                ..SeoValues::default()
+            },
+        );
+        assert!(err.is_err());
     }
 }

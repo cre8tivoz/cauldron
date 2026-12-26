@@ -128,7 +128,7 @@ export function QualityPanel({
         <div className="quality-title-group">
           <h2 className="quality-heading">Quality</h2>
           <span className="quality-subtitle">
-            The real build, measured at 375, 768 and 1280px.
+            Checks the real Astro build, page metadata, and design taste rules.
           </span>
           <div className="quality-context-line">
             <span className="quality-site-page">
@@ -220,7 +220,9 @@ export function QualityPanel({
               <h3 className="quality-section-heading">
                 {failures.length === 0
                   ? unverified.length
-                    ? `${unverified.length} checks could not run`
+                    ? unverified.length === 1
+                      ? '1 check was not run'
+                      : `${unverified.length} checks could not run`
                     : 'Everything measured passes'
                   : `${failures.length} to fix`}
               </h3>

@@ -138,6 +138,8 @@ pub async fn run_static_quality_audit(
         findings.extend(summarise_seo_checks(&seo_pages));
     }
 
+    findings.push(unverified_browser_checks_finding());
+
     findings.push(Finding {
         id: "opinion-ai-look".to_string(),
         label: "Visual taste review".to_string(),
@@ -269,6 +271,19 @@ fn extract_seo_page(route: &str, html: &str) -> SeoMeasuredPage {
     }
 }
 
+fn unverified_browser_checks_finding() -> Finding {
+    Finding {
+        id: "browser-checks-unverified".to_string(),
+        label: "Live browser checks (375px, 768px, 1280px)".to_string(),
+        status: FindingStatus::Unknown,
+        kind: FindingKind::Failure,
+        detail: "Horizontal overflow, rendered contrast, and keyboard focus checks are not run in a live browser during this static audit. Use Compare widths in the Editor to inspect phone, tablet, and desktop layouts.".to_string(),
+        page: None,
+        width: None,
+        scope: Some(FindingScope::Site),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,5 +292,13 @@ mod tests {
     fn crate_identity_is_set() {
         assert_eq!(CRATE_NAME, "cauldron-quality");
         assert_eq!(TASTE_RULES.len(), 15);
+    }
+
+    #[test]
+    fn unverified_browser_checks_are_reported_as_unknown_failure() {
+        let finding = unverified_browser_checks_finding();
+        assert_eq!(finding.status, FindingStatus::Unknown);
+        assert_eq!(finding.kind, FindingKind::Failure);
+        assert_eq!(finding.id, "browser-checks-unverified");
     }
 }
