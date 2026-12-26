@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-agent"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "axum",
  "cauldron-catalogue",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-catalogue"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "base64 0.23.1",
  "indexmap 2.15.0",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-core"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "cauldron-catalogue",
  "chrono",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-desktop"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "base64 0.23.1",
  "cauldron-agent",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-edit"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "cauldron-catalogue",
  "cauldron-core",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-mcp"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "cauldron-quality"
-version = "0.154.0-alpha.1"
+version = "0.154.0"
 dependencies = [
  "cauldron-catalogue",
  "cauldron-core",
