@@ -169,7 +169,12 @@ pub async fn cauldron_preview_open_page(
             let _ = view.navigate(parsed.clone());
         }
     }
-    state.inner.lock().await.preview_url = Some(parsed.to_string());
+    {
+        let mut guard = state.inner.lock().await;
+        guard.preview_url = Some(parsed.to_string());
+        guard.selection = None;
+    }
+    let _ = app.emit_to("main", "cauldron:selection", Value::Null);
     let _ = app.emit_to(
         "main",
         "cauldron:preview",

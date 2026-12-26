@@ -342,7 +342,7 @@ where
 
         let mut step_text = String::new();
         let mut pending_calls: Vec<(String, String, String)> = Vec::new();
-        let mut sse_buf = String::new();
+        let mut sse_buf: Vec<u8> = Vec::new();
         let mut stream = resp.bytes_stream();
 
         while let Some(chunk_res) = stream.next().await {
@@ -353,10 +353,9 @@ where
                 });
                 return Err(kind);
             };
-            sse_buf.push_str(&String::from_utf8_lossy(&bytes));
-            while let Some(nl) = sse_buf.find('\n') {
-                let line = sse_buf[..nl].trim().to_string();
-                sse_buf.drain(..=nl);
+            sse_buf.extend_from_slice(&bytes);
+            while let Some(raw_line) = take_next_sse_line(&mut sse_buf) {
+                let line = raw_line.trim();
                 let Some(data) = line.strip_prefix("data:") else {
                     continue;
                 };
@@ -492,4 +491,35 @@ where
 
     on_event(AgentEvent::Done { text: final_reply });
     Ok(trim_history(&conversation, KEY_HISTORY_LIMIT))
+}
+
+fn take_next_sse_line(buf: &mut Vec<u8>) -> Option<String> {
+    let nl = buf.iter().position(|&b| b == b'\n')?;
+    let line_bytes: Vec<u8> = buf.drain(..=nl).collect();
+    Some(String::from_utf8_lossy(&line_bytes[..nl]).into_owned())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffers_multibyte_utf8_split_across_sse_chunks() {
+        let full = "data: {\"text\":\"Café 🎉\"}\n";
+        let bytes = full.as_bytes();
+        // Split right inside the 2-byte UTF-8 sequence for 'é' (0xC3 0xA9).
+        let split_idx = bytes
+            .iter()
+            .position(|&b| b == 0xC3)
+            .expect("utf8 lead byte")
+            + 1;
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&bytes[..split_idx]);
+        assert!(take_next_sse_line(&mut buf).is_none());
+        buf.extend_from_slice(&bytes[split_idx..]);
+        let line = take_next_sse_line(&mut buf).expect("complete line");
+        assert_eq!(line, "data: {\"text\":\"Café 🎉\"}");
+        assert_eq!(buf, [] as [u8; 0]);
+    }
 }
