@@ -278,11 +278,19 @@ fn extract_layout_prop_seo(text: &str) -> SeoValues {
             .unwrap_or_default()
     };
     let noindex = tag.attributes.iter().any(|a| {
-        a.name == "noindex"
-            && !a
-                .value
-                .as_deref()
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("false"))
+        if a.name != "noindex" {
+            return false;
+        }
+        if a.is_expression {
+            text.get(a.value_start..a.value_end)
+                .map(str::trim)
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+        } else {
+            match a.value.as_deref().map(str::trim) {
+                None => true,
+                Some(v) => v.eq_ignore_ascii_case("true"),
+            }
+        }
     });
     SeoValues {
         title: get_attr("title"),
@@ -422,6 +430,20 @@ fn apply_layout_prop_seo_values(source: &str, values: &SeoValues) -> Result<Stri
         };
         let is_bool_expr = name == "noindex";
         if let Some(attr) = current_tag.attributes.iter().find(|a| a.name == name) {
+            // Preserve dynamic Astro expression props (e.g. `title={pageTitle}` or
+            // `noindex={isDraft}`) so saving unrelated fields never deletes or rewrites them.
+            if !is_bool_expr && attr.is_expression {
+                continue;
+            }
+            if is_bool_expr && attr.is_expression {
+                let expr_val = next.get(attr.value_start..attr.value_end).map(str::trim);
+                if expr_val != Some("true") && expr_val != Some("false") {
+                    continue;
+                }
+                if expr_val == Some("false") && val_opt.is_none() {
+                    continue;
+                }
+            }
             if let Some(val) = val_opt {
                 let replacement = if is_bool_expr {
                     format!("{name}={{{val}}}")
@@ -694,5 +716,37 @@ mod tests {
             },
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn preserves_expression_backed_layout_props_when_updating_other_fields() {
+        let dir = tempdir().unwrap();
+        let page = dir.path().join("src/pages/dynamic.astro");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let raw = "---\nimport Base from '../layouts/Base.astro';\nconst pageTitle = 'Dyn';\n---\n<Base title={pageTitle} description=\"Old\" noindex={false}>\n  <main><h1>Dyn</h1></main>\n</Base>\n";
+        write_file_atomic(&page, raw).unwrap();
+
+        let entries = list_seo_pages(dir.path());
+        assert!(!entries[0].values.noindex);
+
+        let merged = SeoValues {
+            title: entries[0].values.title.clone(),
+            description: "Updated".to_string(),
+            image: entries[0].values.image.clone(),
+            image_alt: entries[0].values.image_alt.clone(),
+            noindex: entries[0].values.noindex,
+        };
+        write_page_seo(
+            dir.path(),
+            "src/pages/dynamic.astro",
+            &entries[0].hash,
+            &merged,
+        )
+        .unwrap();
+
+        let after = std::fs::read_to_string(&page).unwrap();
+        assert!(after.contains("title={pageTitle}"), "{after}");
+        assert!(after.contains("description=\"Updated\""), "{after}");
+        assert!(after.contains("noindex={false}"), "{after}");
     }
 }

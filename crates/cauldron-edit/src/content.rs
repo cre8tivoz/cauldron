@@ -253,6 +253,51 @@ pub fn is_iso_date(value: &str) -> bool {
         && bytes[8..10].iter().all(u8::is_ascii_digit)
 }
 
+fn decode_yaml_scalar(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed.strip_prefix('"') {
+        let body = inner.strip_suffix('"')?;
+        let mut out = String::with_capacity(body.len());
+        let mut chars = body.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\\' {
+                match chars.next()? {
+                    '\\' => out.push('\\'),
+                    '"' => out.push('"'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    _ => return None,
+                }
+            } else if ch == '"' {
+                return None;
+            } else {
+                out.push(ch);
+            }
+        }
+        return Some(out);
+    }
+    if let Some(inner) = trimmed.strip_prefix('\'') {
+        let body = inner.strip_suffix('\'')?;
+        let mut out = String::with_capacity(body.len());
+        let mut chars = body.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '\'' {
+                if chars.peek() == Some(&'\'') {
+                    let _ = chars.next();
+                    out.push('\'');
+                } else {
+                    return None;
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        return Some(out);
+    }
+    Some(trimmed.to_string())
+}
+
 fn parse_simple_frontmatter(text: &str) -> BTreeMap<String, String> {
     let mut values = BTreeMap::new();
     let fm_end = frontmatter_end(text);
@@ -271,11 +316,11 @@ fn parse_simple_frontmatter(text: &str) -> BTreeMap<String, String> {
         if let Some((k, v)) = trimmed.split_once(':') {
             let key = k.trim();
             let raw_val = v.trim();
-            if !key.is_empty() && !raw_val.starts_with(['[', '{', '>', '|']) {
-                values.insert(
-                    key.to_string(),
-                    raw_val.trim_matches(['"', '\'']).to_string(),
-                );
+            if !key.is_empty()
+                && !raw_val.starts_with(['[', '{', '>', '|'])
+                && let Some(decoded) = decode_yaml_scalar(raw_val)
+            {
+                values.insert(key.to_string(), decoded);
             }
         }
     }
@@ -324,6 +369,26 @@ fn collection_field_types(
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn reject_duplicate_keys(
+    raw_lines: &[&str],
+    updates: &BTreeMap<String, String>,
+) -> Result<(), EditError> {
+    let mut seen_keys = std::collections::HashSet::new();
+    for line in raw_lines {
+        if !line.starts_with([' ', '\t', '-'])
+            && let Some((k, _)) = line.split_once(':')
+        {
+            let key = k.trim();
+            if updates.contains_key(key) && !seen_keys.insert(key.to_string()) {
+                return Err(EditError::Rejected(format!(
+                    "Duplicate frontmatter key `{key}` cannot be edited safely."
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Saves structured frontmatter field updates back into a content entry,
@@ -376,19 +441,7 @@ pub fn save_entry_fields(
     let raw_lines: Vec<&str> = fm_slice.lines().collect();
 
     // Detect duplicate keys before editing.
-    let mut seen_keys = std::collections::HashSet::new();
-    for line in &raw_lines {
-        if !line.starts_with([' ', '\t', '-'])
-            && let Some((k, _)) = line.split_once(':')
-        {
-            let key = k.trim();
-            if updates.contains_key(key) && !seen_keys.insert(key.to_string()) {
-                return Err(EditError::Rejected(format!(
-                    "Duplicate frontmatter key `{key}` cannot be edited safely."
-                )));
-            }
-        }
-    }
+    reject_duplicate_keys(&raw_lines, updates)?;
 
     let field_types = collection_field_types(root, rel_file);
 
@@ -408,6 +461,11 @@ pub fn save_entry_fields(
                 if raw_v.starts_with(['[', '{', '>', '|']) || next_indented {
                     return Err(EditError::Rejected(format!(
                         "Multiline or complex YAML field `{key}` cannot be overwritten by a single-line edit."
+                    )));
+                }
+                if decode_yaml_scalar(raw_v).is_none() {
+                    return Err(EditError::Rejected(format!(
+                        "YAML field `{key}` uses an escape sequence that cannot be edited safely."
                     )));
                 }
                 if new_val.contains(['\r', '\n']) {
@@ -560,5 +618,43 @@ mod tests {
         assert!(raw.contains("title: \"123\""), "got:\n{raw}");
         assert!(raw.contains("order: 42"), "got:\n{raw}");
         assert!(raw.contains("draft: true"), "got:\n{raw}");
+    }
+
+    #[test]
+    fn decodes_single_and_double_quoted_yaml_scalars_on_round_trip() {
+        let dir = tempdir().unwrap();
+        let post = dir.path().join("src/content/posts/quoted.md");
+        fs::create_dir_all(post.parent().unwrap()).unwrap();
+        write_file_atomic(
+            &post,
+            "---\ntitle: 'It''s fine'\nsubtitle: \"Say \\\"hi\\\"\"\n---\nBody.\n",
+        )
+        .unwrap();
+
+        let entry = read_entry(dir.path(), "src/content/posts/quoted.md").unwrap();
+        assert_eq!(
+            entry.values.get("title").map(String::as_str),
+            Some("It's fine")
+        );
+        assert_eq!(
+            entry.values.get("subtitle").map(String::as_str),
+            Some("Say \"hi\"")
+        );
+
+        let mut updates = BTreeMap::new();
+        updates.insert("title".to_string(), "It's fine!".to_string());
+        save_entry_fields(
+            dir.path(),
+            &entry.file,
+            &entry.hash,
+            &entry.schema_hash,
+            &updates,
+        )
+        .unwrap();
+        let reread = read_entry(dir.path(), "src/content/posts/quoted.md").unwrap();
+        assert_eq!(
+            reread.values.get("title").map(String::as_str),
+            Some("It's fine!")
+        );
     }
 }

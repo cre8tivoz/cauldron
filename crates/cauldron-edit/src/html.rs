@@ -157,7 +157,11 @@ pub fn is_valid_attr_name(name: &str) -> bool {
 /// Returns the byte offset immediately after Astro's leading `---...---`
 /// frontmatter block, or `0` if none is present.
 pub fn frontmatter_end(text: &str) -> usize {
-    let after_bom = usize::from(text.starts_with('\u{feff}'));
+    let after_bom = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
     let rest = &text[after_bom..];
     let first_len = if rest.starts_with("---\r\n") {
         5
@@ -946,5 +950,12 @@ mod tests {
         };
         assert!(edited.contains("<h1>Boulangerie — ouvert</h1>"));
         assert!(edited.contains("<p>Crème brûlée</p>"));
+    }
+
+    #[test]
+    fn skips_full_three_byte_utf8_bom_in_frontmatter_end() {
+        let bom_doc = "\u{feff}---\ntitle: 'Hi'\n---\n<h1>Hello</h1>\n";
+        let end = frontmatter_end(bom_doc);
+        assert_eq!(&bom_doc[end..], "<h1>Hello</h1>\n");
     }
 }
