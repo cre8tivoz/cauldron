@@ -677,6 +677,48 @@ pub struct NewPagePayload {
 
 /// Creates a new `.astro` page via `cauldron-edit`'s validated action pipeline.
 #[tauri::command]
+fn create_new_page_in_site(root: &Path, server_url: Option<&str>, page: &NewPagePayload) -> Value {
+    let normalized = page
+        .path
+        .trim()
+        .trim_start_matches('/')
+        .trim_end_matches(".astro")
+        .to_string();
+    let res = cauldron_edit::run_action(
+        root,
+        &cauldron_edit::ActionRequest::CreatePage {
+            page: normalized,
+            title: page.title.clone(),
+        },
+    );
+    if !res.ok {
+        return json!({
+            "ok": false,
+            "problem": res.problem.unwrap_or_else(|| "Could not create page.".to_string()),
+        });
+    }
+    let rel = res
+        .data
+        .as_ref()
+        .and_then(|d| d.get("file"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let route = res
+        .data
+        .as_ref()
+        .and_then(|d| d.get("page"))
+        .and_then(Value::as_str)
+        .unwrap_or("/");
+    let abs_file = root.join(rel);
+    let url = server_url.map(|base| format!("{}{route}", base.trim_end_matches('/')));
+    json!({
+        "ok": true,
+        "file": abs_file.to_string_lossy(),
+        "url": url,
+    })
+}
+
+#[tauri::command]
 pub async fn cauldron_new_page(
     state: State<'_, AppState>,
     page: NewPagePayload,
@@ -691,32 +733,7 @@ pub async fn cauldron_new_page(
     let Some(root) = site_root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
-
-    let slug = page
-        .path
-        .trim()
-        .trim_start_matches('/')
-        .trim_end_matches(".astro");
-    if let Err(err) = cauldron_edit::validate_page_slug(slug) {
-        return Ok(json!({ "ok": false, "problem": err.to_string() }));
-    }
-
-    let file = root.join("src/pages").join(format!("{slug}.astro"));
-    let body = format!(
-        "---\n---\n<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{}</title>\n    <meta name=\"description\" content=\"{}\" />\n  </head>\n  <body>\n    <main>\n      <section>\n        <h1>{}</h1>\n      </section>\n    </main>\n  </body>\n</html>\n",
-        page.title, page.title, page.title
-    );
-    Ok(match create_file_atomic(&file, &body) {
-        Ok(()) => {
-            let url = server_url.map(|base| format!("{}/{slug}", base.trim_end_matches('/')));
-            json!({
-                "ok": true,
-                "file": file.to_string_lossy(),
-                "url": url,
-            })
-        }
-        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
-    })
+    Ok(create_new_page_in_site(&root, server_url.as_deref(), &page))
 }
 
 /// Test-only preview introspection command; only answers when `CAULDRON_BACKGROUND_TEST=1`.
@@ -917,5 +934,29 @@ mod tests {
             .expect("join")
             .expect("command result");
         assert!(matches!(res, CancellableOutput::Cancelled));
+    }
+
+    #[test]
+    fn creates_nested_page_with_escaped_title() {
+        let tmp = TempDirGuard::new("nested-page");
+        let res = create_new_page_in_site(
+            tmp.path(),
+            Some("http://127.0.0.1:4321"),
+            &NewPagePayload {
+                path: "blog/launch".to_string(),
+                title: "Pricing {plans} \"Pro\"".to_string(),
+            },
+        );
+        assert_eq!(res.get("ok").and_then(Value::as_bool), Some(true), "{res}");
+        assert_eq!(
+            res.get("url").and_then(Value::as_str),
+            Some("http://127.0.0.1:4321/blog/launch")
+        );
+        let content =
+            std::fs::read_to_string(tmp.path().join("src/pages/blog/launch.astro")).unwrap();
+        assert!(
+            content.contains("const pageTitle = \"Pricing {plans} \\\"Pro\\\"\";"),
+            "{content}"
+        );
     }
 }

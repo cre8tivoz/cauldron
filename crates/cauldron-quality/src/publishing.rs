@@ -903,99 +903,490 @@ pub async fn deploy_vercel(root: &Path) -> DeployResult {
     }
 }
 
-/// Validates and checks prerequisites for deploying the built `dist/` folder to GitHub Pages.
-pub async fn deploy_github_pages(root: &Path, repo_slug: Option<&str>) -> DeployResult {
-    let Some(gh) = resolve_tool_path("gh") else {
-        return DeployResult {
-            ok: false,
-            url: None,
-            note: None,
-            is_auth_error: true,
-            created_files: None,
-            problem: Some("GitHub CLI (`gh`) was not found on PATH.".to_string()),
-            log: None,
-        };
-    };
+fn parse_github_repo_from_remote(url: &str) -> Option<String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    let path_part = trimmed
+        .strip_prefix("https://github.com/")
+        .or_else(|| trimmed.strip_prefix("http://github.com/"))
+        .or_else(|| trimmed.strip_prefix("ssh://git@github.com/"))
+        .or_else(|| trimmed.strip_prefix("git@github.com:"))?;
+    let clean = path_part.strip_suffix(".git").unwrap_or(path_part);
+    is_safe_github_repo_slug(clean).then(|| clean.to_string())
+}
 
-    if let Some(slug) = repo_slug
-        && !is_safe_github_repo_slug(slug)
-    {
-        return DeployResult {
-            ok: false,
-            url: None,
-            note: None,
-            is_auth_error: false,
-            created_files: None,
-            problem: Some(format!("Invalid GitHub repository slug: {slug}")),
-            log: None,
-        };
+fn slug_for_site(root: &Path, preferred: Option<&str>) -> String {
+    let raw = preferred
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| root.file_name().and_then(|n| n.to_str()))
+        .unwrap_or("cauldron-site");
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
     }
+    let trimmed = slug.trim_matches('-');
+    if trimmed.is_empty() {
+        "cauldron-site".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn resolve_github_repo_target(
+    root: &Path,
+    input: Option<&str>,
+    remote_url: Option<&str>,
+    gh_login: Option<&str>,
+) -> Result<String, String> {
+    if let Some(raw) = input.map(str::trim).filter(|s| !s.is_empty())
+        && is_safe_github_repo_slug(raw)
+    {
+        return Ok(raw.to_string());
+    }
+    if let Some(remote) = remote_url
+        && let Some(parsed) = parse_github_repo_from_remote(remote)
+    {
+        return Ok(parsed);
+    }
+    if let Some(login) = gh_login.map(str::trim).filter(|s| !s.is_empty()) {
+        let name = slug_for_site(root, input);
+        let candidate = format!("{login}/{name}");
+        if is_safe_github_repo_slug(&candidate) {
+            return Ok(candidate);
+        }
+        return Err(format!("Invalid GitHub repository slug: {candidate}"));
+    }
+    Err("Could not determine the GitHub repository name for this site.".to_string())
+}
+
+fn shell_quote_posix(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            continue;
+        }
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if ft.is_dir() {
+            copy_dir_recursive(&from, &to)?;
+        } else if ft.is_file() {
+            fs::copy(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
+fn rewrite_dir_base(dir: &Path, repo_short: &str) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rewrite_dir_base(&path, repo_short);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            let is_css = ext.eq_ignore_ascii_case("css");
+            let is_html = ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm");
+            if (is_css || is_html)
+                && let Ok(src) = fs::read_to_string(&path)
+            {
+                let next = rewrite_github_pages_base(&src, repo_short, is_css);
+                if next != src {
+                    let _ = fs::write(&path, next);
+                }
+            }
+        }
+    }
+}
+
+struct StagingDirGuard(std::path::PathBuf);
+
+impl StagingDirGuard {
+    fn create() -> std::io::Result<Self> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0_u128, |d| d.as_nanos());
+        let dir =
+            std::env::temp_dir().join(format!("cauldron-ghpages-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for StagingDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn fail_deploy(is_auth_error: bool, problem: String, log: Option<String>) -> DeployResult {
+    DeployResult {
+        ok: false,
+        url: None,
+        note: None,
+        is_auth_error,
+        created_files: None,
+        problem: Some(problem),
+        log,
+    }
+}
+
+/// Builds, pushes to `gh-pages`, and configures GitHub Pages for the site.
+#[allow(clippy::too_many_lines)]
+pub async fn deploy_github_pages(root: &Path, repo_name: Option<&str>) -> DeployResult {
+    let Some(gh) = resolve_tool_path("gh") else {
+        return fail_deploy(
+            true,
+            "GitHub CLI (`gh`) was not found on PATH.".to_string(),
+            None,
+        );
+    };
+    let Some(git) = resolve_tool_path("git") else {
+        return fail_deploy(false, "Git was not found on PATH.".to_string(), None);
+    };
 
     match run_cmd(&gh, &["auth", "status"], root, Duration::from_secs(15), &[]).await {
         Ok((true, _, _)) => {}
         Ok((false, out, err)) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: true,
-                created_files: None,
-                problem: Some(
-                    "Sign in with `gh auth login` before deploying to GitHub Pages.".to_string(),
-                ),
-                log: Some(format!("{out}\n{err}")),
-            };
+            return fail_deploy(
+                true,
+                "Sign in with `gh auth login` before deploying to GitHub Pages.".to_string(),
+                Some(format!("{out}\n{err}")),
+            );
         }
-        Err(problem) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: true,
-                created_files: None,
-                problem: Some(problem),
-                log: None,
-            };
-        }
+        Err(problem) => return fail_deploy(true, problem, None),
     }
+
+    let remote_url = if root.join(".git").exists() {
+        run_cmd(
+            &git,
+            &["remote", "get-url", "origin"],
+            root,
+            Duration::from_secs(10),
+            &[],
+        )
+        .await
+        .ok()
+        .and_then(|(ok, out, _)| ok.then(|| out.trim().to_string()))
+    } else {
+        None
+    };
+
+    let gh_login = if repo_name
+        .map(str::trim)
+        .is_some_and(is_safe_github_repo_slug)
+        || remote_url
+            .as_deref()
+            .and_then(parse_github_repo_from_remote)
+            .is_some()
+    {
+        None
+    } else {
+        match run_cmd(
+            &gh,
+            &["api", "user", "--jq", ".login"],
+            root,
+            Duration::from_secs(15),
+            &[],
+        )
+        .await
+        {
+            Ok((true, out, _)) if !out.trim().is_empty() => Some(out.trim().to_string()),
+            Ok((_, out, err)) => {
+                return fail_deploy(
+                    true,
+                    "Could not read your GitHub username from `gh`.".to_string(),
+                    Some(format!("{out}\n{err}")),
+                );
+            }
+            Err(problem) => return fail_deploy(true, problem, None),
+        }
+    };
+
+    let repo_slug = match resolve_github_repo_target(
+        root,
+        repo_name,
+        remote_url.as_deref(),
+        gh_login.as_deref(),
+    ) {
+        Ok(slug) => slug,
+        Err(problem) => return fail_deploy(false, problem, None),
+    };
 
     let build = match build_site(root).await {
         Ok(b) if b.ok && b.dist.join("index.html").is_file() => b,
         Ok(b) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: false,
-                created_files: None,
-                problem: Some("Site build failed or produced no index.html.".to_string()),
-                log: Some(b.log),
-            };
+            return fail_deploy(
+                false,
+                "Site build failed or produced no index.html.".to_string(),
+                Some(b.log),
+            );
         }
+        Err(err) => return fail_deploy(false, err.to_string(), None),
+    };
+
+    let mut logs = vec![build.log];
+
+    let view_ok = run_cmd(
+        &gh,
+        &["repo", "view", &repo_slug, "--json", "nameWithOwner"],
+        root,
+        Duration::from_secs(15),
+        &[],
+    )
+    .await
+    .is_ok_and(|(ok, _, _)| ok);
+    if !view_ok {
+        match run_cmd(
+            &gh,
+            &["repo", "create", &repo_slug, "--public"],
+            root,
+            Duration::from_secs(30),
+            &[],
+        )
+        .await
+        {
+            Ok((true, out, _)) => {
+                if !out.trim().is_empty() {
+                    logs.push(out.trim().to_string());
+                }
+            }
+            Ok((false, out, err)) => {
+                logs.push(format!("{out}\n{err}"));
+                return fail_deploy(
+                    false,
+                    format!("Could not create GitHub repository {repo_slug}."),
+                    Some(logs.join("\n")),
+                );
+            }
+            Err(problem) => return fail_deploy(false, problem, Some(logs.join("\n"))),
+        }
+    }
+
+    let (owner, repo_short) = repo_slug
+        .split_once('/')
+        .unwrap_or(("", repo_slug.as_str()));
+    let is_user_root_site = repo_short.eq_ignore_ascii_case(&format!("{owner}.github.io"));
+    let has_cname = build.dist.join("CNAME").exists() || root.join("public/CNAME").exists();
+
+    let staging = match StagingDirGuard::create() {
+        Ok(dir) => dir,
         Err(err) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: false,
-                created_files: None,
-                problem: Some(err.to_string()),
-                log: None,
-            };
+            return fail_deploy(
+                false,
+                format!("Could not create temporary deploy folder: {err}"),
+                Some(logs.join("\n")),
+            );
         }
     };
+    if let Err(err) = copy_dir_recursive(&build.dist, staging.path()) {
+        return fail_deploy(
+            false,
+            format!("Could not copy built site files: {err}"),
+            Some(logs.join("\n")),
+        );
+    }
+    if !is_user_root_site && !has_cname {
+        rewrite_dir_base(staging.path(), repo_short);
+    }
+    if let Err(err) = fs::write(staging.path().join(".nojekyll"), "") {
+        return fail_deploy(
+            false,
+            format!("Could not prepare .nojekyll marker: {err}"),
+            Some(logs.join("\n")),
+        );
+    }
+
+    let cred_helper = format!(
+        "credential.helper=!{} auth git-credential",
+        shell_quote_posix(&gh.to_string_lossy())
+    );
+    let remote_push_url = format!("https://github.com/{repo_slug}.git");
+    let git_steps: Vec<Vec<String>> = vec![
+        vec!["init".into(), "-b".into(), "gh-pages".into()],
+        vec!["config".into(), "user.name".into(), "Cauldron".into()],
+        vec![
+            "config".into(),
+            "user.email".into(),
+            "cauldron@users.noreply.github.com".into(),
+        ],
+        vec!["add".into(), "-A".into()],
+        vec![
+            "commit".into(),
+            "-m".into(),
+            "Deploy static site to GitHub Pages".into(),
+        ],
+        vec![
+            "-c".into(),
+            "credential.helper=".into(),
+            "-c".into(),
+            cred_helper,
+            "push".into(),
+            "--force".into(),
+            remote_push_url,
+            "gh-pages".into(),
+        ],
+    ];
+    for step in &git_steps {
+        let args: Vec<&str> = step.iter().map(String::as_str).collect();
+        match run_cmd(&git, &args, staging.path(), Duration::from_secs(60), &[]).await {
+            Ok((true, _, _)) => {}
+            Ok((false, out, err)) => {
+                logs.push(format!("{out}\n{err}"));
+                return fail_deploy(
+                    false,
+                    "Failed to push built site to the gh-pages branch.".to_string(),
+                    Some(logs.join("\n")),
+                );
+            }
+            Err(problem) => return fail_deploy(false, problem, Some(logs.join("\n"))),
+        }
+    }
+
+    let pages_endpoint = format!("repos/{repo_slug}/pages");
+    let mut pages_url = format!("https://{owner}.github.io/{repo_short}/");
+    if is_user_root_site {
+        pages_url = format!("https://{owner}.github.io/");
+    }
+
+    let pages_get = run_cmd(
+        &gh,
+        &["api", &pages_endpoint],
+        root,
+        Duration::from_secs(15),
+        &[],
+    )
+    .await;
+    match pages_get {
+        Ok((true, out, _)) => {
+            let parsed = serde_json::from_str::<serde_json::Value>(&out).ok();
+            if let Some(ref val) = parsed {
+                if let Some(u) = val.get("html_url").and_then(serde_json::Value::as_str) {
+                    pages_url = u.to_string();
+                }
+                let wrong_source = val.get("build_type").and_then(serde_json::Value::as_str)
+                    == Some("workflow")
+                    || val
+                        .pointer("/source/branch")
+                        .and_then(serde_json::Value::as_str)
+                        != Some("gh-pages")
+                    || val
+                        .pointer("/source/path")
+                        .and_then(serde_json::Value::as_str)
+                        != Some("/");
+                if wrong_source {
+                    match run_cmd(
+                        &gh,
+                        &[
+                            "api",
+                            "-X",
+                            "PUT",
+                            &pages_endpoint,
+                            "-f",
+                            "build_type=legacy",
+                            "-f",
+                            "source[branch]=gh-pages",
+                            "-f",
+                            "source[path]=/",
+                        ],
+                        root,
+                        Duration::from_secs(20),
+                        &[],
+                    )
+                    .await
+                    {
+                        Ok((true, upd_out, _)) => {
+                            if let Ok(upd_val) = serde_json::from_str::<serde_json::Value>(&upd_out)
+                                && let Some(u) =
+                                    upd_val.get("html_url").and_then(serde_json::Value::as_str)
+                            {
+                                pages_url = u.to_string();
+                            }
+                        }
+                        Ok((false, uout, uerr)) => {
+                            logs.push(format!("{uout}\n{uerr}"));
+                            return fail_deploy(
+                                false,
+                                "Pushed files, but could not configure GitHub Pages source."
+                                    .to_string(),
+                                Some(logs.join("\n")),
+                            );
+                        }
+                        Err(problem) => return fail_deploy(false, problem, Some(logs.join("\n"))),
+                    }
+                }
+            }
+        }
+        Ok((false, _, _)) => {
+            match run_cmd(
+                &gh,
+                &[
+                    "api",
+                    "-X",
+                    "POST",
+                    &pages_endpoint,
+                    "-f",
+                    "build_type=legacy",
+                    "-f",
+                    "source[branch]=gh-pages",
+                    "-f",
+                    "source[path]=/",
+                ],
+                root,
+                Duration::from_secs(20),
+                &[],
+            )
+            .await
+            {
+                Ok((true, post_out, _)) => {
+                    if let Ok(post_val) = serde_json::from_str::<serde_json::Value>(&post_out)
+                        && let Some(u) =
+                            post_val.get("html_url").and_then(serde_json::Value::as_str)
+                    {
+                        pages_url = u.to_string();
+                    }
+                }
+                Ok((false, pout, perr)) => {
+                    logs.push(format!("{pout}\n{perr}"));
+                    return fail_deploy(
+                        false,
+                        "Pushed files, but could not enable GitHub Pages.".to_string(),
+                        Some(logs.join("\n")),
+                    );
+                }
+                Err(problem) => return fail_deploy(false, problem, Some(logs.join("\n"))),
+            }
+        }
+        Err(problem) => return fail_deploy(false, problem, Some(logs.join("\n"))),
+    }
 
     DeployResult {
         ok: true,
-        url: None,
+        url: Some(pages_url),
         note: Some(format!(
-            "Built static output ready at {} for GitHub Pages publishing.",
-            build.dist.display()
+            "Deployed {repo_slug} to GitHub Pages (gh-pages branch)."
         )),
         is_auth_error: false,
         created_files: None,
         problem: None,
-        log: Some(build.log),
+        log: Some(logs.join("\n")),
     }
 }
 
@@ -1005,8 +1396,45 @@ fn extract_matching_url(text: &str, pattern: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_github_repo_targets_from_site_name_remote_or_slug() {
+        assert_eq!(
+            parse_github_repo_from_remote("https://github.com/cre8tivoz/my-site.git").as_deref(),
+            Some("cre8tivoz/my-site")
+        );
+        assert_eq!(
+            parse_github_repo_from_remote("git@github.com:cre8tivoz/my-site.git").as_deref(),
+            Some("cre8tivoz/my-site")
+        );
+        assert_eq!(
+            slug_for_site(Path::new("/tmp/My Cool Site"), Some("My Site!")),
+            "my-site"
+        );
+        assert_eq!(
+            resolve_github_repo_target(
+                Path::new("/tmp/my-site"),
+                Some("my-site"),
+                None,
+                Some("cre8tivoz")
+            )
+            .unwrap(),
+            "cre8tivoz/my-site"
+        );
+        assert_eq!(
+            resolve_github_repo_target(
+                Path::new("/tmp/my-site"),
+                Some("owner/explicit"),
+                None,
+                Some("cre8tivoz")
+            )
+            .unwrap(),
+            "owner/explicit"
+        );
+    }
 
     #[test]
     fn validates_git_refs_and_github_slugs() {

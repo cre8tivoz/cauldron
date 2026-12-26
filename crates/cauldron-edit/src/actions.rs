@@ -627,21 +627,64 @@ fn run_edit_css_rule(
     ))
 }
 
+fn relative_posix(from_dir: &Path, target: &Path) -> String {
+    let from_parts: Vec<_> = from_dir.components().collect();
+    let to_parts: Vec<_> = target.components().collect();
+    let mut common = 0;
+    while common < from_parts.len()
+        && common < to_parts.len()
+        && from_parts[common] == to_parts[common]
+    {
+        common += 1;
+    }
+    let mut rel = Vec::new();
+    for _ in common..from_parts.len() {
+        rel.push("..".to_string());
+    }
+    for part in &to_parts[common..] {
+        rel.push(part.as_os_str().to_string_lossy().to_string());
+    }
+    let joined = rel.join("/");
+    if joined.starts_with('.') {
+        joined
+    } else {
+        format!("./{joined}")
+    }
+}
+
 fn run_create_page(root: &Path, page: &str, title: &str) -> Result<ActionResult, EditError> {
     let slug = validate_page_slug(page)?;
     let rel = format!("src/pages/{slug}.astro");
     let full = source_at(root, &rel)?;
-    if let Some(parent) = full.parent() {
-        fs::create_dir_all(parent).map_err(|source| CoreError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    }
+    let page_parent = full.parent().unwrap_or(root);
+    fs::create_dir_all(page_parent).map_err(|source| CoreError::Io {
+        path: page_parent.to_path_buf(),
+        source,
+    })?;
     let full = source_at(root, &rel)?;
-    let safe_title = serde_json::to_string(title.trim()).unwrap_or_else(|_| "\"Page\"".to_string());
-    let content = format!(
-        "---\nimport Base from '../layouts/Base.astro';\nconst pageTitle = {safe_title};\n---\n\n<Base title={{pageTitle}}>\n  <main>\n    <section>\n      <h1>{{pageTitle}}</h1>\n    </section>\n  </main>\n</Base>\n"
-    );
+    let clean_title = if title.trim().is_empty() {
+        "New page"
+    } else {
+        title.trim()
+    };
+    let safe_title = serde_json::to_string(clean_title).unwrap_or_else(|_| "\"Page\"".to_string());
+    let base_layout = root.join("src/layouts/Base.astro");
+    let content = if base_layout.is_file() {
+        let rel_layout = relative_posix(page_parent, &base_layout);
+        format!(
+            "---\nimport Base from '{rel_layout}';\nconst pageTitle = {safe_title};\n---\n\n<Base title={{pageTitle}} description={{pageTitle}}>\n  <main>\n    <section>\n      <h1>{{pageTitle}}</h1>\n    </section>\n  </main>\n</Base>\n"
+        )
+    } else {
+        let tokens = root.join("cauldron/tokens.css");
+        let tokens_import = if tokens.is_file() {
+            format!("import '{}';\n", relative_posix(page_parent, &tokens))
+        } else {
+            String::new()
+        };
+        format!(
+            "---\n{tokens_import}const pageTitle = {safe_title};\n---\n<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{{pageTitle}}</title>\n    <meta name=\"description\" content={{pageTitle}} />\n  </head>\n  <body>\n    <main>\n      <section>\n        <h1>{{pageTitle}}</h1>\n      </section>\n    </main>\n  </body>\n</html>\n"
+        )
+    };
     create_file_atomic(&full, &content)?;
     let after_hash = hash_of(&content);
     let write = ActionWriteRecord {
@@ -858,5 +901,47 @@ mod tests {
         );
         assert!(ok.ok, "{:?}", ok.problem);
         assert!(fs::read_to_string(&page).unwrap().contains("<h1>New</h1>"));
+    }
+
+    #[test]
+    fn create_page_resolves_nested_layout_and_escapes_astro_title() {
+        let dir = tempdir().unwrap();
+        let layout = dir.path().join("src/layouts/Base.astro");
+        fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        fs::write(&layout, "<html><slot /></html>").unwrap();
+
+        let nested = run_action(
+            dir.path(),
+            &ActionRequest::CreatePage {
+                page: "blog/launch".to_string(),
+                title: "Pricing {plans} \"Pro\"".to_string(),
+            },
+        );
+        assert!(nested.ok, "{:?}", nested.problem);
+        let content = fs::read_to_string(dir.path().join("src/pages/blog/launch.astro")).unwrap();
+        assert!(
+            content.contains("from '../../layouts/Base.astro'"),
+            "{content}"
+        );
+        assert!(
+            content.contains("const pageTitle = \"Pricing {plans} \\\"Pro\\\"\";"),
+            "{content}"
+        );
+        assert!(content.contains("<h1>{pageTitle}</h1>"), "{content}");
+
+        // Standalone site without Base.astro produces valid HTML without broken layout import.
+        let standalone = tempdir().unwrap();
+        let res = run_action(
+            standalone.path(),
+            &ActionRequest::CreatePage {
+                page: "about".to_string(),
+                title: "About {us}".to_string(),
+            },
+        );
+        assert!(res.ok, "{:?}", res.problem);
+        let html = fs::read_to_string(standalone.path().join("src/pages/about.astro")).unwrap();
+        assert!(!html.contains("Base.astro"), "{html}");
+        assert!(html.contains("<title>{pageTitle}</title>"), "{html}");
+        assert!(html.contains("content={pageTitle}"), "{html}");
     }
 }
