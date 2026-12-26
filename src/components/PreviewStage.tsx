@@ -189,7 +189,7 @@ export function PreviewStage({
                 disabled={!running}
                 onValueChange={onOpenPage}
               >
-                <Tooltip>
+                <Tooltip hidePreview={false}>
                   <TooltipTrigger asChild>
                     <span className="inline-flex">
                       <SelectTrigger
@@ -201,7 +201,9 @@ export function PreviewStage({
                       </SelectTrigger>
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>Switch preview page</TooltipContent>
+                  <TooltipContent side="top">
+                    Switch preview page
+                  </TooltipContent>
                 </Tooltip>
                 <SelectContent>
                   {routeOptions.map((entry) => (
@@ -211,7 +213,7 @@ export function PreviewStage({
                   ))}
                 </SelectContent>
               </Select>
-              <Tooltip>
+              <Tooltip hidePreview={false}>
                 <TooltipTrigger asChild>
                   <Button
                     type="button"
@@ -225,7 +227,7 @@ export function PreviewStage({
                     <Plus size={13} />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Create a new page</TooltipContent>
+                <TooltipContent side="top">Create a new page</TooltipContent>
               </Tooltip>
             </div>
 
@@ -257,7 +259,7 @@ export function PreviewStage({
             </div>
 
             <div className="stage-toolbar-right">
-              <Tooltip>
+              <Tooltip hidePreview={false}>
                 <TooltipTrigger asChild>
                   <span className="inline-flex">
                     <Button
@@ -272,7 +274,7 @@ export function PreviewStage({
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>Reload preview</TooltipContent>
+                <TooltipContent side="top">Reload preview</TooltipContent>
               </Tooltip>
             </div>
           </div>

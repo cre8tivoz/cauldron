@@ -69,10 +69,10 @@ const STARTER_VISUALS: Record<string, StarterVisual> = {
     ctaInk: '#111111',
     ctaRadius: '0px',
     displayFont: "'Space Grotesk', system-ui, sans-serif",
-    eyebrow: 'Architecture',
-    headline: 'PeNtA\nStudio',
+    eyebrow: 'Visual Practice',
+    headline: 'Penta\nStudio',
     cta: 'Selected work',
-    image: directionImages['the-edit'],
+    image: directionImages.componine,
     uppercase: false,
   },
   'good-trade': {
@@ -104,7 +104,7 @@ const STARTER_VISUALS: Record<string, StarterVisual> = {
     eyebrow: 'Essays & Print',
     headline: 'The Desk /\nAtelier',
     cta: 'Read latest',
-    image: directionImages['quiet-frame'],
+    image: directionImages['henry-from-online'],
     italic: true,
   },
   minimal: {
