@@ -492,7 +492,7 @@ pub fn find_closing_tag(text: &str, opening: &Tag) -> Option<(usize, usize)> {
             i = expr_end;
             continue;
         }
-        if text[i..].starts_with("<!--") {
+        if bytes[i..].starts_with(b"<!--") {
             let end = text[i + 4..].find("-->")?;
             i = i + 4 + end + 3;
             continue;
@@ -921,5 +921,30 @@ mod tests {
             ),
             EditResult::Err { .. }
         ));
+    }
+
+    #[test]
+    fn handles_multibyte_utf8_without_panicking() {
+        let src = "<main>\n  <h1>Café — “hello” 🎉</h1>\n  <p>Crème brûlée</p>\n</main>\n";
+        let loc = Location {
+            file: "src/pages/index.astro".to_string(),
+            line: 2,
+            column: 3,
+            name: "h1".to_string(),
+        };
+        let snap = snapshot_element(src, &loc).expect("snapshot");
+        assert_eq!(snap.text, "Café — “hello” 🎉");
+        let edited = match apply_edit(
+            src,
+            &loc,
+            &EditOperation::Text {
+                value: "Boulangerie — ouvert".to_string(),
+            },
+        ) {
+            EditResult::Ok { text, .. } => text,
+            EditResult::Err { reason } => panic!("unexpected err: {reason}"),
+        };
+        assert!(edited.contains("<h1>Boulangerie — ouvert</h1>"));
+        assert!(edited.contains("<p>Crème brûlée</p>"));
     }
 }

@@ -64,7 +64,7 @@ fn scan_range(source: &str, start: usize, end: usize, out: &mut Vec<SectionSpan>
             i = expr_end.min(end);
             continue;
         }
-        if source[i..end].starts_with("<!--") {
+        if bytes[i..end].starts_with(b"<!--") {
             if let Some(rel) = source[i + 4..end].find("-->") {
                 i = i + 4 + rel + 3;
             } else {
@@ -365,5 +365,14 @@ mod tests {
 
         let deleted = delete_section_in_text(&anchored, 2).unwrap();
         assert_eq!(find_section_blocks(&deleted).len(), 2);
+    }
+
+    #[test]
+    fn scans_sections_with_multibyte_utf8_text() {
+        let page = "<main>\n  <section><h2>Café Menu</h2><p>Crème brûlée 🎉</p></section>\n  <section><h2>Hours — “Open”</h2></section>\n</main>\n";
+        let sections = find_section_blocks(page);
+        assert_eq!(sections.len(), 2);
+        assert!(sections[0].info.preview.contains("Café Menu"));
+        assert!(sections[1].info.preview.contains("Hours"));
     }
 }

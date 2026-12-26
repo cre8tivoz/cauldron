@@ -198,28 +198,48 @@ fn collect_entries(root: &Path, base: &Path, dir: &Path, out: &mut Vec<ContentEn
 }
 
 fn infer_fields_from_frontmatter(text: &str) -> Vec<ContentField> {
-    let parsed = parse_simple_frontmatter(text);
-    parsed
-        .into_iter()
-        .map(|(name, value)| {
-            let field_type =
-                if value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false") {
-                    ContentFieldType::Boolean
-                } else if is_iso_date(&value) {
-                    ContentFieldType::Date
-                } else if value.parse::<f64>().is_ok() {
-                    ContentFieldType::Number
-                } else {
-                    ContentFieldType::Text
-                };
-            ContentField {
-                name,
+    let fm_end = frontmatter_end(text);
+    if fm_end == 0 {
+        return Vec::new();
+    }
+    let mut fields = Vec::new();
+    for line in text[..fm_end].lines() {
+        let trimmed = line.trim();
+        if trimmed == "---" || trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if line.starts_with([' ', '\t', '-']) {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            let name = k.trim();
+            let raw_val = v.trim();
+            if name.is_empty() || raw_val.starts_with(['[', '{', '>', '|']) {
+                continue;
+            }
+            let is_quoted = (raw_val.starts_with('"') && raw_val.ends_with('"'))
+                || (raw_val.starts_with('\'') && raw_val.ends_with('\''));
+            let field_type = if is_quoted {
+                ContentFieldType::Text
+            } else if raw_val.eq_ignore_ascii_case("true") || raw_val.eq_ignore_ascii_case("false")
+            {
+                ContentFieldType::Boolean
+            } else if is_iso_date(raw_val) {
+                ContentFieldType::Date
+            } else if raw_val.parse::<f64>().is_ok_and(f64::is_finite) {
+                ContentFieldType::Number
+            } else {
+                ContentFieldType::Text
+            };
+            fields.push(ContentField {
+                name: name.to_string(),
                 field_type,
                 options: None,
                 optional: false,
-            }
-        })
-        .collect()
+            });
+        }
+    }
+    fields
 }
 
 /// Validates an ISO date prefix (`YYYY-MM-DD...`).
@@ -286,6 +306,26 @@ pub fn read_entry(root: &Path, rel_file: &str) -> Result<ContentEntry, EditError
     })
 }
 
+fn collection_field_types(
+    root: &Path,
+    rel_file: &str,
+) -> std::collections::HashMap<String, ContentFieldType> {
+    let collection_name = rel_file
+        .replace('\\', "/")
+        .strip_prefix("src/content/")
+        .and_then(|rest| rest.split('/').next())
+        .map(str::to_string);
+    collection_name
+        .and_then(|col| list_collections(root).into_iter().find(|c| c.name == col))
+        .map(|col| {
+            col.fields
+                .into_iter()
+                .map(|f| (f.name, f.field_type))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Saves structured frontmatter field updates back into a content entry,
 /// enforcing `is_inside`, `base_hash`, `schema_hash`, line-ending preservation,
 /// and refusal of duplicate or multiline block YAML keys.
@@ -350,6 +390,8 @@ pub fn save_entry_fields(
         }
     }
 
+    let field_types = collection_field_types(root, rel_file);
+
     let mut out_lines: Vec<String> = Vec::with_capacity(raw_lines.len());
     let mut touched = std::collections::HashSet::new();
 
@@ -373,7 +415,7 @@ pub fn save_entry_fields(
                         "Value for `{key}` must be single-line."
                     )));
                 }
-                let formatted = format_yaml_scalar(new_val);
+                let formatted = format_yaml_scalar(key, new_val, field_types.get(key).copied())?;
                 out_lines.push(format!("{key}: {formatted}"));
                 touched.insert(key.to_string());
                 continue;
@@ -395,7 +437,8 @@ pub fn save_entry_fields(
                     "Value for `{key}` must be single-line."
                 )));
             }
-            out_lines.insert(insert_at, format!("{key}: {}", format_yaml_scalar(new_val)));
+            let formatted = format_yaml_scalar(key, new_val, field_types.get(key).copied())?;
+            out_lines.insert(insert_at, format!("{key}: {formatted}"));
             insert_at += 1;
         }
     }
@@ -405,16 +448,39 @@ pub fn save_entry_fields(
     Ok(hash_of(&next_text))
 }
 
-fn format_yaml_scalar(val: &str) -> String {
-    if val.eq_ignore_ascii_case("true")
-        || val.eq_ignore_ascii_case("false")
-        || is_iso_date(val)
-        || val.parse::<f64>().is_ok()
-    {
-        return val.to_string();
+fn format_yaml_scalar(
+    key: &str,
+    val: &str,
+    field_type: Option<ContentFieldType>,
+) -> Result<String, EditError> {
+    let trimmed = val.trim();
+    match field_type {
+        Some(ContentFieldType::Boolean) => {
+            if trimmed.eq_ignore_ascii_case("true") {
+                Ok("true".to_string())
+            } else if trimmed.eq_ignore_ascii_case("false") {
+                Ok("false".to_string())
+            } else {
+                Err(EditError::Rejected(format!(
+                    "Field `{key}` expects true or false."
+                )))
+            }
+        }
+        Some(ContentFieldType::Number) => {
+            if trimmed.parse::<f64>().is_ok_and(f64::is_finite) {
+                Ok(trimmed.to_string())
+            } else {
+                Err(EditError::Rejected(format!(
+                    "Field `{key}` expects a finite number."
+                )))
+            }
+        }
+        Some(ContentFieldType::Date) if is_iso_date(trimmed) => Ok(trimmed.to_string()),
+        _ => {
+            let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
+            Ok(format!("\"{escaped}\""))
+        }
     }
-    let escaped = val.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("\"{escaped}\"")
 }
 
 #[cfg(test)]
@@ -463,5 +529,36 @@ mod tests {
             Some("On Slow Craft")
         );
         assert_eq!(reread.values.get("draft").map(String::as_str), Some("true"));
+    }
+
+    #[test]
+    fn preserves_yaml_field_types_when_text_looks_like_number_or_bool() {
+        let dir = tempdir().unwrap();
+        let post = dir.path().join("src/content/posts/first.md");
+        fs::create_dir_all(post.parent().unwrap()).unwrap();
+        write_file_atomic(
+            &post,
+            "---\ntitle: \"Hello\"\norder: 1\ndraft: false\n---\nBody.\n",
+        )
+        .unwrap();
+
+        let entry = read_entry(dir.path(), "src/content/posts/first.md").unwrap();
+        let mut updates = BTreeMap::new();
+        updates.insert("title".to_string(), "123".to_string());
+        updates.insert("order".to_string(), "42".to_string());
+        updates.insert("draft".to_string(), "true".to_string());
+        save_entry_fields(
+            dir.path(),
+            &entry.file,
+            &entry.hash,
+            &entry.schema_hash,
+            &updates,
+        )
+        .unwrap();
+
+        let raw = fs::read_to_string(&post).unwrap();
+        assert!(raw.contains("title: \"123\""), "got:\n{raw}");
+        assert!(raw.contains("order: 42"), "got:\n{raw}");
+        assert!(raw.contains("draft: true"), "got:\n{raw}");
     }
 }

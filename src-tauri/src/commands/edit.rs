@@ -21,18 +21,16 @@ use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::state::{
-    ActiveSelection, AppState, HistoryFlags, SelectionAttribute, read_responsive_selection_meta,
+    ActiveSelection, AppState, HistoryFlags, InnerState, SelectionAttribute,
+    read_responsive_selection_meta,
 };
 
-/// Re-reads the currently selected element from disk and returns its updated snapshot.
-#[tauri::command]
-pub async fn cauldron_refresh_selection(state: State<'_, AppState>) -> Result<Value, String> {
-    let mut guard = state.inner.lock().await;
-    let Some(current) = guard.selection.clone() else {
-        return Ok(Value::Null);
-    };
+fn refresh_selection_from_disk(guard: &mut InnerState) -> Option<ActiveSelection> {
+    let current = guard.selection.clone()?;
+    let site_root = guard.site.as_ref().map(|s| PathBuf::from(&s.root))?;
     let Ok(file_snap) = read_file(Path::new(&current.file)) else {
-        return Ok(Value::Null);
+        guard.selection = None;
+        return None;
     };
     let loc = Location {
         file: current.file.clone(),
@@ -41,10 +39,8 @@ pub async fn cauldron_refresh_selection(state: State<'_, AppState>) -> Result<Va
         name: current.name.clone(),
     };
     let Some(snap) = snapshot_element(&file_snap.text, &loc) else {
-        return Ok(Value::Null);
-    };
-    let Some(site_root) = guard.site.as_ref().map(|s| PathBuf::from(&s.root)) else {
-        return Ok(Value::Null);
+        guard.selection = None;
+        return None;
     };
     let h = guard.history.state();
     let attributes: Vec<SelectionAttribute> = snap
@@ -73,7 +69,14 @@ pub async fn cauldron_refresh_selection(state: State<'_, AppState>) -> Result<Va
         ..current
     };
     guard.selection = Some(updated.clone());
-    Ok(json!(updated))
+    Some(updated)
+}
+
+/// Re-reads the currently selected element from disk and returns its updated snapshot.
+#[tauri::command]
+pub async fn cauldron_refresh_selection(state: State<'_, AppState>) -> Result<Value, String> {
+    let mut guard = state.inner.lock().await;
+    Ok(refresh_selection_from_disk(&mut guard).map_or(Value::Null, |sel| json!(sel)))
 }
 
 /// Clears the active element selection.
@@ -697,25 +700,43 @@ pub async fn cauldron_force_write(
     Ok(apply_selected_edit(&app, &state, op, "Force edit").await)
 }
 
-/// Undoes the most recent visual edit via `cauldron-core::History`.
+/// Undoes the most recent visual edit via `cauldron-core::History` and refreshes selection.
 #[tauri::command]
 pub async fn cauldron_undo(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
-    let res = {
+    let (res, refreshed, emit_sel) = {
         let mut guard = state.inner.lock().await;
-        guard.history.undo()
+        let res = guard.history.undo();
+        if res.ok && guard.selection.is_some() {
+            (res, refresh_selection_from_disk(&mut guard), true)
+        } else {
+            (res, None, false)
+        }
     };
     state.emit_history(&app).await;
+    if emit_sel {
+        let payload = refreshed.map_or(Value::Null, |s| json!(s));
+        let _ = app.emit_to("main", "cauldron:selection", payload);
+    }
     Ok(json!({ "ok": res.ok, "problem": res.problem }))
 }
 
-/// Redoes the most recently undone visual edit via `cauldron-core::History`.
+/// Redoes the most recently undone visual edit via `cauldron-core::History` and refreshes selection.
 #[tauri::command]
 pub async fn cauldron_redo(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
-    let res = {
+    let (res, refreshed, emit_sel) = {
         let mut guard = state.inner.lock().await;
-        guard.history.redo()
+        let res = guard.history.redo();
+        if res.ok && guard.selection.is_some() {
+            (res, refresh_selection_from_disk(&mut guard), true)
+        } else {
+            (res, None, false)
+        }
     };
     state.emit_history(&app).await;
+    if emit_sel {
+        let payload = refreshed.map_or(Value::Null, |s| json!(s));
+        let _ = app.emit_to("main", "cauldron:selection", payload);
+    }
     Ok(json!({ "ok": res.ok, "problem": res.problem }))
 }
 
@@ -1218,16 +1239,22 @@ pub struct ReorderSectionsPayload {
 /// Reorders two sections on a page with hash verification.
 #[tauri::command]
 pub async fn cauldron_reorder_page_sections(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: ReorderSectionsPayload,
 ) -> Result<Value, String> {
-    Ok(
-        mutate_page_sections(&state, &payload.page, &payload.base_hash, |src, _| {
+    Ok(mutate_page_sections(
+        &app,
+        &state,
+        &payload.page,
+        &payload.base_hash,
+        "Reorder sections",
+        |src, _| {
             reorder_sections_in_text(src, payload.from_index, payload.to_index)
                 .map_err(|e| e.to_string())
-        })
-        .await,
+        },
     )
+    .await)
 }
 
 /// Payload for deleting or duplicating a page section.
@@ -1245,29 +1272,37 @@ pub struct SectionIndexPayload {
 /// Deletes a section from a page with hash verification.
 #[tauri::command]
 pub async fn cauldron_delete_page_section(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: SectionIndexPayload,
 ) -> Result<Value, String> {
-    Ok(
-        mutate_page_sections(&state, &payload.page, &payload.base_hash, |src, _| {
-            delete_section_in_text(src, payload.section_index).map_err(|e| e.to_string())
-        })
-        .await,
+    Ok(mutate_page_sections(
+        &app,
+        &state,
+        &payload.page,
+        &payload.base_hash,
+        "Delete section",
+        |src, _| delete_section_in_text(src, payload.section_index).map_err(|e| e.to_string()),
     )
+    .await)
 }
 
 /// Duplicates a section on a page with hash verification.
 #[tauri::command]
 pub async fn cauldron_duplicate_page_section(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: SectionIndexPayload,
 ) -> Result<Value, String> {
-    Ok(
-        mutate_page_sections(&state, &payload.page, &payload.base_hash, |src, _| {
-            duplicate_section_in_text(src, payload.section_index).map_err(|e| e.to_string())
-        })
-        .await,
+    Ok(mutate_page_sections(
+        &app,
+        &state,
+        &payload.page,
+        &payload.base_hash,
+        "Duplicate section",
+        |src, _| duplicate_section_in_text(src, payload.section_index).map_err(|e| e.to_string()),
     )
+    .await)
 }
 
 /// Payload for setting a section anchor ID.
@@ -1287,6 +1322,7 @@ pub struct SectionAnchorPayload {
 /// Sets or clears an `id="..."` anchor on a page section.
 #[tauri::command]
 pub async fn cauldron_set_page_section_anchor(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: SectionAnchorPayload,
 ) -> Result<Value, String> {
@@ -1296,9 +1332,11 @@ pub async fn cauldron_set_page_section_anchor(
         Some(payload.anchor_id.as_str())
     };
     Ok(mutate_page_sections(
+        &app,
         &state,
         &payload.page,
         &payload.base_hash,
+        "Set section anchor",
         |src, file_str| {
             set_section_anchor_in_text(src, file_str, payload.section_index, opt)
                 .map_err(|e| e.to_string())
@@ -1324,6 +1362,7 @@ pub struct InsertSectionPayload {
 /// Inserts a section block into an Astro page with hash verification.
 #[tauri::command]
 pub async fn cauldron_insert_page_section(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: InsertSectionPayload,
 ) -> Result<Value, String> {
@@ -1331,57 +1370,118 @@ pub async fn cauldron_insert_page_section(
         .section_code
         .unwrap_or_else(|| "<section>\n  <h2>New section</h2>\n</section>".to_string());
     let after = usize::try_from(payload.after_index).ok();
-    Ok(
-        mutate_page_sections(&state, &payload.page, &payload.base_hash, |src, _| {
-            insert_section_in_text(src, after, &snippet).map_err(|e| e.to_string())
-        })
-        .await,
+    Ok(mutate_page_sections(
+        &app,
+        &state,
+        &payload.page,
+        &payload.base_hash,
+        "Insert section",
+        |src, _| insert_section_in_text(src, after, &snippet).map_err(|e| e.to_string()),
     )
+    .await)
+}
+
+fn apply_section_mutation_to_disk<F>(
+    site_root: &Path,
+    history: &mut History,
+    page: &str,
+    base_hash: &str,
+    label: &str,
+    transform: F,
+) -> Result<Value, Value>
+where
+    F: FnOnce(&str, &str) -> Result<String, String>,
+{
+    let Ok(file) = resolve_page_file(site_root, page) else {
+        return Err(json!({ "ok": false, "problem": format!("Could not resolve page: {page}") }));
+    };
+    let Ok(before) = read_file(&file) else {
+        return Err(json!({ "ok": false, "problem": "Could not read page file." }));
+    };
+    if before.hash != base_hash {
+        return Err(
+            json!({ "ok": false, "problem": "Page changed on disk. Refresh and try again." }),
+        );
+    }
+    let file_str = file.to_string_lossy().to_string();
+    let after = match transform(&before.text, &file_str) {
+        Ok(next) => next,
+        Err(problem) => return Err(json!({ "ok": false, "problem": problem })),
+    };
+    if let Err(err) = write_file_atomic(&file, &after) {
+        return Err(json!({ "ok": false, "problem": err.to_string() }));
+    }
+    let after_hash = hash_of(&after);
+    history.record(NewChange {
+        file: file_str.clone(),
+        before: before.text,
+        after: after.clone(),
+        before_hash: before.hash,
+        after_hash: after_hash.clone(),
+        label: label.to_string(),
+        run_id: None,
+        created: false,
+        root: Some(site_root.to_string_lossy().to_string()),
+        rollback: None,
+    });
+    let sections: Vec<PageSection> = find_section_blocks(&after)
+        .into_iter()
+        .map(|s| s.info)
+        .collect();
+    Ok(json!({
+        "ok": true,
+        "sections": sections,
+        "hash": after_hash,
+        "file": file_str,
+    }))
 }
 
 async fn mutate_page_sections<F>(
+    app: &AppHandle,
     state: &AppState,
     page: &str,
     base_hash: &str,
+    label: &str,
     transform: F,
 ) -> Value
 where
     F: FnOnce(&str, &str) -> Result<String, String>,
 {
-    let root = {
-        let guard = state.inner.lock().await;
-        guard.site.as_ref().map(|s| PathBuf::from(&s.root))
+    let (result, refreshed, emit_sel) = {
+        let mut guard = state.inner.lock().await;
+        let Some(site_root) = guard.site.as_ref().map(|s| PathBuf::from(&s.root)) else {
+            return json!({ "ok": false, "problem": "No site is currently open." });
+        };
+        match apply_section_mutation_to_disk(
+            &site_root,
+            &mut guard.history,
+            page,
+            base_hash,
+            label,
+            transform,
+        ) {
+            Ok(ok_json) => {
+                let target_file = ok_json.get("file").and_then(Value::as_str);
+                let should_refresh = target_file
+                    .is_some_and(|tf| guard.selection.as_ref().is_some_and(|s| s.file == tf));
+                let sel = if should_refresh {
+                    refresh_selection_from_disk(&mut guard)
+                } else {
+                    None
+                };
+                (ok_json, sel, should_refresh)
+            }
+            Err(err_json) => (err_json, None, false),
+        }
     };
-    let Some(site_root) = root else {
-        return json!({ "ok": false, "problem": "No site is currently open." });
-    };
-    let Ok(file) = resolve_page_file(&site_root, page) else {
-        return json!({ "ok": false, "problem": format!("Could not resolve page: {page}") });
-    };
-    let Ok(before) = read_file(&file) else {
-        return json!({ "ok": false, "problem": "Could not read page file." });
-    };
-    if before.hash != base_hash {
-        return json!({ "ok": false, "problem": "Page changed on disk. Refresh and try again." });
+    if result.get("ok").and_then(Value::as_bool) == Some(true) {
+        state.emit_history(app).await;
+        if emit_sel {
+            let payload = refreshed.map_or(Value::Null, |s| json!(s));
+            let _ = app.emit_to("main", "cauldron:selection", payload);
+        }
     }
-    let file_str = file.to_string_lossy().to_string();
-    let after = match transform(&before.text, &file_str) {
-        Ok(next) => next,
-        Err(problem) => return json!({ "ok": false, "problem": problem }),
-    };
-    if let Err(err) = write_file_atomic(&file, &after) {
-        return json!({ "ok": false, "problem": err.to_string() });
-    }
-    let sections: Vec<PageSection> = find_section_blocks(&after)
-        .into_iter()
-        .map(|s| s.info)
-        .collect();
-    json!({
-        "ok": true,
-        "sections": sections,
-        "hash": hash_of(&after),
-        "file": file_str,
-    })
+    result
 }
 
 /// Lists Astro content collections for the open site.
@@ -1961,5 +2061,101 @@ mod tests {
                 .unwrap()
                 .contains("New body.")
         );
+    }
+
+    #[test]
+    fn section_mutation_records_undo_history_and_undo_restores_page() {
+        let tmp = TempDirGuard::new("section-undo");
+        let page = tmp.path().join("src/pages/index.astro");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let initial = "<main>\n  <section><h2>One</h2></section>\n  <section><h2>Two</h2></section>\n</main>\n";
+        std::fs::write(&page, initial).unwrap();
+        let mut history = History::new();
+
+        let res = apply_section_mutation_to_disk(
+            tmp.path(),
+            &mut history,
+            "/",
+            &hash_of(initial),
+            "Delete section",
+            |src, _| delete_section_in_text(src, 1).map_err(|e| e.to_string()),
+        )
+        .expect("delete section");
+        assert_eq!(res.get("ok").and_then(Value::as_bool), Some(true));
+        assert!(history.state().can_undo);
+        assert!(!std::fs::read_to_string(&page).unwrap().contains("Two"));
+
+        let undone = history.undo();
+        assert!(undone.ok);
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), initial);
+    }
+
+    #[test]
+    fn undo_and_redo_refresh_active_selection_snapshot_and_hash() {
+        let tmp = TempDirGuard::new("sel-undo");
+        let page = tmp.path().join("src/pages/index.astro");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let initial = "<main>\n  <h1>Original</h1>\n</main>\n";
+        std::fs::write(&page, initial).unwrap();
+
+        let mut inner = InnerState {
+            site: Some(cauldron_core::Site {
+                root: tmp.path().to_string_lossy().to_string(),
+                name: "Demo".to_string(),
+                astro_version: "7.4.7".to_string(),
+                package_manager: cauldron_core::PackageManager::Npm,
+                has_dependencies: true,
+                missing_packages: None,
+                build_error: None,
+            }),
+            selection: Some(ActiveSelection {
+                id: "s1".to_string(),
+                base_hash: hash_of(initial),
+                file: page.to_string_lossy().to_string(),
+                line: 2,
+                column: 3,
+                name: "h1".to_string(),
+                text: "Original".to_string(),
+                text_editable: true,
+                text_edit_reason: None,
+                attributes: Vec::new(),
+                style: BTreeMap::new(),
+                responsive_id: None,
+                responsive_styles: None,
+                page_url: "http://127.0.0.1:4321/".to_string(),
+                dom_path: "h1".to_string(),
+                history: HistoryFlags::default(),
+            }),
+            ..InnerState::default()
+        };
+
+        let edited_text = "<main>\n  <h1>Updated</h1>\n</main>\n";
+        std::fs::write(&page, edited_text).unwrap();
+        inner.history.record(NewChange {
+            file: page.to_string_lossy().to_string(),
+            before: initial.to_string(),
+            after: edited_text.to_string(),
+            before_hash: hash_of(initial),
+            after_hash: hash_of(edited_text),
+            label: "Edit text".to_string(),
+            run_id: None,
+            created: false,
+            root: Some(tmp.path().to_string_lossy().to_string()),
+            rollback: None,
+        });
+
+        let after_edit = refresh_selection_from_disk(&mut inner).expect("selection after edit");
+        assert_eq!(after_edit.text, "Updated");
+        assert_eq!(after_edit.base_hash, hash_of(edited_text));
+
+        assert!(inner.history.undo().ok);
+        let after_undo = refresh_selection_from_disk(&mut inner).expect("selection after undo");
+        assert_eq!(after_undo.text, "Original");
+        assert_eq!(after_undo.base_hash, hash_of(initial));
+
+        assert!(inner.history.redo().ok);
+        let after_redo = refresh_selection_from_disk(&mut inner).expect("selection after redo");
+        assert_eq!(after_redo.text, "Updated");
+        assert_eq!(after_redo.base_hash, hash_of(edited_text));
     }
 }
