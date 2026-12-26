@@ -26,7 +26,7 @@ Cauldron opens or creates an [Astro](https://astro.build) site folder on your Ma
 
 ## Build with agents
 
-Drive **Claude Code**, **Codex**, or **Hermes** directly from the built-in Agent panel using the CLIs already installed on your Mac. Agents receive your site's active design direction and tokens, work through Cauldron's checked actions, and every run comes with live progress and per-run undo.
+Drive **Antigravity**, **Codex**, **Hermes**, or **Claude Code** directly from the built-in Agent panel using the tools already installed on your Mac. Agents receive your site's active design direction and tokens, work through Cauldron's checked actions, and every run comes with live progress and per-run undo.
 
 No agent installed? Choose **Your AI key** in the Agent panel and paste a key from **OpenRouter**, **Anthropic** or **OpenAI**, or point it at a model running locally in **Ollama**. The chat then runs inside Cauldron with the same checked actions and undo. Your key is encrypted by your Mac's keychain and is only ever sent to the provider you chose.
 
@@ -61,11 +61,11 @@ Commit and push through the site's own Git repository, deploy in one click to **
 
 ## Download (unsigned Mac build)
 
-Download **`Cauldron-darwin-arm64-0.153.0.zip`** from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases), or build it locally from source (`Node.js` `>=22.23.4` with `26.13.0` in `.nvmrc`, `npm` `>=12.2.2`):
+Download the latest macOS release from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases), or build it locally from source (`Node.js` `>=22.23.4` with `26.13.0` in `.nvmrc`, `npm` `>=12.2.2`, and a current stable Rust toolchain with `cargo-tauri`):
 
 ```bash
 npm install
-npm run make   # produces out/make/zip/darwin/arm64/Cauldron-darwin-arm64-0.153.0.zip
+npm run package   # produces target/release/bundle/macos/Cauldron.app
 ```
 
 > **Unsigned macOS app — first launch:**
@@ -77,7 +77,7 @@ npm run make   # produces out/make/zip/darwin/arm64/Cauldron-darwin-arm64-0.153.
 
 ## Development
 
-Requires **Node.js `>=22.23.4`** (`26.13.0` pinned in `.nvmrc`) and **npm `>=12.2.2`** (`pnpm` is optional and used automatically for shared site dependencies when installed).
+Requires **Node.js `>=22.23.4`** (`26.13.0` pinned in `.nvmrc`), **npm `>=12.2.2`**, and a current stable **Rust** toolchain (`rustc` / `cargo`, with `tauri-cli` for `cargo tauri dev` and `cargo tauri build`). `pnpm` is optional and used automatically for shared site dependencies when installed.
 
 ```bash
 git clone https://github.com/cre8tivoz/cauldron.git
@@ -89,16 +89,18 @@ npm start
 Checks:
 
 ```bash
-npm run check       # type check, lint, formatting, and unit tests
-npm run smoke       # package the app, open it hidden, confirm it renders
+npm run check       # type check, lint, formatting, Clippy, and Rust unit tests
+npm run smoke       # build the Tauri app, open it hidden, confirm it starts
 npm run verify:mac  # run check + local Mac smoke verification
 ```
 
 | Folder            | Contents                                                                                                      |
 | ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `src/main/`       | Electron main process: Astro dev server, preview host, MCP actions, agents, quality, publishing               |
+| `crates/`         | Rust engine crates: catalogue, core site/project ops, Astro/CSS editor, MCP server, agents, and quality       |
+| `src-tauri/`      | Tauri v2 desktop shell, native preview webviews, commands, and macOS bundle configuration                     |
+| `catalogue/`      | Design directions, Astro starter templates, and library pieces as real files                                  |
 | `src/components/` | React editor interface (Agent panel, Inspector, Projects, Library, Design, Content, SEO, Quality, Publishing) |
-| `scripts/`        | Unit test suites (`test-core`, `test-agent`), packaged-app UI checks, and smoke checks                        |
+| `scripts/`        | Tauri smoke test runner and local Git hook installer                                                          |
 | `docs/`           | Architecture, product, and contributor notes                                                                  |
 
 Want to tinker or send a pull request? See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -126,7 +128,7 @@ The app only goes online when you ask it to:
 - load Google Fonts in site previews or the Design directions view;
 - download npm/pnpm packages when you create or prepare an Astro project;
 - send your requests to the AI provider you chose, with your own key, when you use **Your AI key**;
-- run your installed CLI agents (`claude`, `codex`, `hermes`) or deploy to a host you choose (Git, Cloudflare Pages, Vercel, or GitHub Pages) using your own local credentials.
+- run your installed CLI agents (`agy`, `codex`, `hermes`, `claude`) or deploy to a host you choose (Git, Cloudflare Pages, Vercel, or GitHub Pages) using your own local credentials.
 
 ## Licence
 

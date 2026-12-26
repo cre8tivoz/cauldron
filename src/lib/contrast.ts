@@ -1,16 +1,8 @@
 /**
- * The contrast measurements the quality report uses (plan 4.4 and the approved
- * taste tests). The threshold, not just the presence of a colour change, decides
- * whether text, buttons and the keyboard focus ring pass.
+ * Browser-safe colour contrast helpers used by design direction previews.
  */
 
 export type Rgba = { r: number; g: number; b: number; a: number };
-
-/** Approved thresholds from design/camillo/taste-tests.md. */
-export const TEXT_CONTRAST = 4.5;
-export const LARGE_TEXT_CONTRAST = 3;
-export const BUTTON_CONTRAST = 4.5;
-export const FOCUS_CONTRAST = 3;
 
 const NAMED: Record<string, Rgba> = {
   transparent: { r: 0, g: 0, b: 0, a: 0 },
@@ -99,13 +91,6 @@ export function parseColour(value: string | null | undefined): Rgba | null {
   return null;
 }
 
-export function parseColourTuple(
-  value: string | null | undefined,
-): [number, number, number, number] | null {
-  const parsed = parseColour(value);
-  return parsed ? [parsed.r, parsed.g, parsed.b, parsed.a] : null;
-}
-
 function asRgba(value: Rgba | number[]): Rgba {
   return Array.isArray(value)
     ? {
@@ -161,76 +146,9 @@ export function contrastRatio(
   return (light + 0.05) / (dark + 0.05);
 }
 
-/** Approved text thresholds: 4.5:1, or 3:1 for large text. */
-export function textContrastRequired(
-  fontSize: number,
-  fontWeight: number,
-): number {
-  const large = fontSize >= 24 || (fontWeight >= 700 && fontSize >= 18.66);
-  return large ? LARGE_TEXT_CONTRAST : TEXT_CONTRAST;
-}
-
-export function round1(value: number): number {
-  return Math.round(value * 10) / 10;
-}
-
-export type FocusSample = {
-  where: string;
-  outlineStyle: string;
-  outlineWidth: number;
-  outlineColor: string;
-  /** A positive offset puts the ring outside the element, on the page behind it. */
-  outlineOffset?: number;
-  boxShadow: string;
-  background: string;
-  parentBackground: string;
-  beforeBackground: string;
-};
-
-const firstColour = (value: string): string | null =>
-  /rgba?\([^)]*\)|#[0-9a-f]{3,8}/i.exec(value)?.[0] ?? null;
-
-/**
- * Judges the keyboard focus indicator against the approved 3:1 threshold. A
- * ring that exists but cannot be seen fails, which is what the approved test
- * asks for; measuring presence alone was the confirmed fault.
- */
-export function judgeFocus(sample: FocusSample): {
-  state: 'missing' | 'low-contrast' | 'ok';
-  ratio: number;
-  indicator: string | null;
-} {
-  let indicator: string | null = null;
-  let surroundings: string[] = [];
-  if (sample.outlineStyle !== 'none' && sample.outlineWidth >= 1) {
-    indicator = sample.outlineColor;
-    surroundings =
-      (sample.outlineOffset ?? 0) > 0
-        ? [sample.parentBackground]
-        : [sample.background, sample.parentBackground];
-  } else if (sample.boxShadow && sample.boxShadow !== 'none') {
-    indicator = firstColour(sample.boxShadow);
-    surroundings = [sample.parentBackground];
-  } else if (
-    sample.background &&
-    sample.beforeBackground &&
-    sample.background !== sample.beforeBackground
-  ) {
-    indicator = sample.background;
-    surroundings = [sample.beforeBackground];
-  }
-  const colour = parseColour(indicator);
-  if (!indicator || !colour || colour.a < 0.5) {
-    return { state: 'missing', ratio: 0, indicator };
-  }
-  const ratios = surroundings
-    .map((value) => parseColour(value))
-    .filter((value): value is Rgba => Boolean(value))
-    .map((value) => contrastRatio(colour, value));
-  const ratio = ratios.length ? Math.min(...ratios) : 0;
-  return {
-    state: ratio >= FOCUS_CONTRAST ? 'ok' : 'low-contrast',
-    ratio: round1(ratio),
-    indicator,
-  };
+/** Chooses black or white ink with the higher WCAG contrast against `primary`. */
+export function onPrimary(primary: string): '#000000' | '#ffffff' {
+  return contrastRatio('#ffffff', primary) >= contrastRatio('#000000', primary)
+    ? '#ffffff'
+    : '#000000';
 }

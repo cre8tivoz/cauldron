@@ -87,7 +87,7 @@ If you can edit HTML and CSS, you can contribute here.
 
 ### The component library
 
-The library lives in `src/main/library-pieces.ts`. Each piece is **plain Astro markup plus its own CSS**, built from the site's tokens, with a live preview in the app's component browser.
+The library lives in `catalogue/`. Each piece is **plain Astro markup plus its own CSS**, built from the site's tokens, with a live preview in the app's component browser.
 
 The whole job — the piece contract, a worked example, how to prove it, and the list of things that get a piece rejected — is in [docs/contributing/components.md](docs/contributing/components.md). What's already built is in [docs/reference/library-catalogue.md](docs/reference/library-catalogue.md).
 
@@ -114,7 +114,7 @@ And the behaviour bar is simple: **don't be a dickhead**. Be decent and helpful 
 
 ### Get running
 
-Cauldron pins **Node.js `26.13.0`** in `.nvmrc` (used by CI and releases) and supports **`>=22.23.4`** (`engines.node` in `package.json` — Node 22 LTS is the oldest current LTS required by Astro `7.4.7`), paired with **npm `>=12.2.2`** (for example, `npm install -g npm@12.2.2`). `pnpm` is optional — Cauldron uses it automatically for shared site dependencies when it's installed, and falls back to `npm` when it isn't.
+Cauldron pins **Node.js `26.13.0`** in `.nvmrc` (used by CI and releases) and supports **`>=22.23.4`** (`engines.node` in `package.json` — Node 22 LTS is the oldest current LTS required by Astro `7.4.7`), paired with **npm `>=12.2.2`** (for example, `npm install -g npm@12.2.2`), plus a current stable **Rust** toolchain (`rustc` / `cargo` and `cargo-tauri`). `pnpm` is optional — Cauldron uses it automatically for shared site dependencies when it's installed, and falls back to `npm` when it isn't.
 
 ```bash
 git clone https://github.com/cre8tivoz/cauldron.git
@@ -126,18 +126,20 @@ npm start
 
 Rough map of the repo, so you know where to point your editor:
 
-- `src/main/` — Electron main process: Astro dev server, preview host, agent actions, taste checks, quality and publishing.
+- `crates/` — Rust engine crates: catalogue, core site/project ops, Astro/CSS editor, MCP server, agents, and quality.
+- `src-tauri/` — Tauri v2 desktop shell, native preview webviews, commands, and macOS bundle configuration.
+- `catalogue/` — design directions, Astro starter templates, and library pieces as real files.
 - `src/components/` — the React editor interface: Agent panel, Inspector, rail screens, canvas, SEO and Quality panels.
-- `scripts/` — unit suites, the packaged-app checks and smoke checks.
+- `scripts/` — Tauri smoke test runner and Git hook installer.
 
 ### Checks
 
 ```bash
-npm run check       # typecheck + oxlint/oxfmt + unit tests
-npm run verify:mac  # check + packaged Mac smoke verification
+npm run check       # typecheck + oxlint/oxfmt + cargo fmt + clippy + Rust tests
+npm run verify:mac  # check + local Tauri Mac smoke verification
 ```
 
-`npm run check` runs `tsc --noEmit`, lint and formatting, then the unit suites. `npm run verify:mac` runs that and then packages and smoke-launches the Mac app. If you can't run the Mac part — say, you're not on a Mac — say so plainly in your report.
+`npm run check` runs `tsc --noEmit`, lint and formatting, then Rust formatting, Clippy, and workspace tests. `npm run verify:mac` runs that and then builds and smoke-launches the Tauri Mac app. If you can't run the Mac part — say, you're not on a Mac — say so plainly in your report.
 
 Want Git to run `npm run check` before every commit? Opt in once per checkout:
 
@@ -145,19 +147,14 @@ Want Git to run `npm run check` before every commit? Opt in once per checkout:
 npm run hooks:install
 ```
 
-### Packaged-app suites
-
-After `npm run package`, these exercise the real app rather than unit-level code:
+### Packaging
 
 ```bash
-npm run test:app:shell   # real packaged app over CDP: no-site states, creating a project
-npm run test:projects    # real Astro installs through the shared store, then a real dev server
-npm run test:library:ui  # real packaged app over CDP: the component browser
+npm run check     # verify TypeScript, formatting, Clippy, and Rust tests first
+npm run package   # produces target/release/bundle/macos/Cauldron.app
 ```
 
-`test:app:shell` and `test:library:ui` drive the real `Cauldron.app` over CDP. `test:projects` is a real-workflow proof: two genuine Astro projects installed into one shared store, a second offline install reusing it, and a dev server started under a restricted PATH. If you touch a rail, menu or inspector behaviour, these are the checks that catch what unit tests miss.
-
-**`npm run package` does not type-check.** electron-vite strips types without checking them, so a package can exit 0 with type errors in it. Run `npm run typecheck` or `npm run check` before packaging, and don't read `PACKAGE=0` as proof the code compiles.
+**`npm run build` and `npm run package` do not run full verification.** Always run `npm run check` before packaging.
 
 ## How contributions work
 

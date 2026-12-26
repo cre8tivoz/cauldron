@@ -1,22 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { CauldronApi, CauldronEventName } from './preload';
-
-const TAURI_EVENTS: readonly CauldronEventName[] = [
-  'cauldron:site',
-  'cauldron:preview',
-  'cauldron:status',
-  'cauldron:problem',
-  'cauldron:selection',
-  'cauldron:history',
-  'cauldron:preview-height',
-  'cauldron:exit-preview',
-  'cauldron:drafts',
-  'cauldron:agent-event',
-  'cauldron:agent-done',
-  'cauldron:menu',
-  'cauldron:prepare-progress',
-];
+import { CAULDRON_EVENTS, type CauldronApi } from './cauldron-types';
 
 function call<Result>(
   command: string,
@@ -26,9 +10,8 @@ function call<Result>(
 }
 
 /**
- * Detects whether the React renderer is running inside the Tauri v2 shell
- * (without Electron's preload bridge) and installs a drop-in `window.cauldron`
- * implementation backed by native Rust Tauri commands and events.
+ * Installs the `window.cauldron` bridge backed by native Rust Tauri v2
+ * commands and events when the React renderer runs inside the Tauri shell.
  */
 export function installTauriBridge(): boolean {
   if (typeof window === 'undefined') return false;
@@ -172,7 +155,7 @@ export function installTauriBridge(): boolean {
     testPreviewIntrospect: () => call('cauldron_test_preview_introspect'),
 
     on: (channel, callback) => {
-      if (!TAURI_EVENTS.includes(channel)) {
+      if (!CAULDRON_EVENTS.includes(channel)) {
         throw new Error(`Unknown event: ${channel}`);
       }
       let unlisten: (() => void) | null = null;
