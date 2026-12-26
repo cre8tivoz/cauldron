@@ -25,6 +25,9 @@ pub struct PreviewBounds {
     pub width: f64,
     /// Height in logical pixels.
     pub height: f64,
+    /// Optional HTML viewport height (`window.innerHeight`) used to compute macOS titlebar inset.
+    #[serde(default, rename = "viewportHeight")]
+    pub viewport_height: Option<f64>,
 }
 
 /// Geometry descriptor for one multi-width compare column (`phone`, `tablet`, `desktop`).
@@ -47,6 +50,9 @@ pub struct CompareFrameSpec {
     /// When true, hide without destroying the child webview (e.g. while a Radix menu is open).
     #[serde(default)]
     pub hidden: bool,
+    /// Optional HTML viewport height (`window.innerHeight`) used to compute macOS titlebar inset.
+    #[serde(default, rename = "viewportHeight")]
+    pub viewport_height: Option<f64>,
 }
 
 fn default_zoom() -> f64 {
@@ -210,6 +216,8 @@ pub struct AppState {
     pub preview_intent_port: u16,
     /// Per-session random token required on preview intent POSTs.
     pub preview_intent_token: String,
+    /// Lock-free mirror of click-to-select pick mode for `on_page_load` callbacks.
+    pub pick_mode_flag: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl AppState {
@@ -227,6 +235,7 @@ impl AppState {
             user_data_dir,
             preview_intent_port,
             preview_intent_token,
+            pick_mode_flag: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         }
     }
 

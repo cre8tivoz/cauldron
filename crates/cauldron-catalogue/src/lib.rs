@@ -302,4 +302,14 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn starter_base_css_enforces_hidden_attribute() {
+        let files = starter_files("sunday-table", "Test");
+        let base = files
+            .get("src/layouts/Base.astro")
+            .expect("Base.astro should exist");
+        assert!(base.contains("[hidden]"));
+        assert!(base.contains("display: none !important"));
+    }
 }

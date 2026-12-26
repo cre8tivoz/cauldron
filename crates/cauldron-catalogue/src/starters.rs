@@ -312,6 +312,10 @@ const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
     box-sizing: border-box;
   }}
 
+  [hidden] {{
+    display: none !important;
+  }}
+
   html {{
     background: var(--cauldron-c-bg);
     color: var(--cauldron-c-ink);
@@ -2250,6 +2254,10 @@ const {{ title = {site_json} }} = Astro.props;
   *::before,
   *::after {{
     box-sizing: border-box;
+  }}
+
+  [hidden] {{
+    display: none !important;
   }}
 
   body {{

@@ -44,9 +44,24 @@ export function installTauriBridge(): boolean {
     stopPreview: () => call('cauldron_stop_preview'),
     reloadPreview: () => call('cauldron_preview_reload'),
     openPreviewPage: (page) => call('cauldron_preview_open_page', { page }),
-    setPreviewBounds: (bounds) => call('cauldron_preview_bounds', { bounds }),
+    setPreviewBounds: (bounds) =>
+      call('cauldron_preview_bounds', {
+        bounds: { ...bounds, viewportHeight: window.innerHeight },
+      }),
     pickMode: (on) => call('cauldron_pick_mode', { on }),
-    setCompareFrames: (frames) => call('cauldron_preview_compare', { frames }),
+    setCompareFrames: (frames) =>
+      call('cauldron_preview_compare', {
+        frames: Array.isArray(frames)
+          ? frames.map((frame) =>
+              frame && typeof frame === 'object'
+                ? {
+                    ...(frame as Record<string, unknown>),
+                    viewportHeight: window.innerHeight,
+                  }
+                : frame,
+            )
+          : frames,
+      }),
 
     applyText: (value) => call('cauldron_apply_text', { value }),
     applyAttribute: (name, value) =>

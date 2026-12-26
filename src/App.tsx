@@ -828,6 +828,7 @@ export function App() {
     inspectorCollapsed,
     view,
     site?.root,
+    preview.running,
     previewViewport,
     compareWidths,
     previewCovered,
@@ -852,7 +853,7 @@ export function App() {
         }`,
       );
     });
-  }, [picking, site, preview.running]);
+  }, [picking, site, preview.running, preview.url]);
 
   const queueDraft = useCallback(
     (field: string, value: string) => {

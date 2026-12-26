@@ -350,6 +350,21 @@ pub fn build_preview_init_script(port: u16, token: &str, is_compare: bool) -> St
     )
 }
 
+fn titlebar_inset_y(app: &AppHandle, viewport_height: Option<f64>) -> f64 {
+    let Some(vh) = viewport_height.filter(|h| *h > 0.0) else {
+        return 0.0;
+    };
+    let Some(window) = app.get_window("main") else {
+        return 0.0;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let Ok(inner) = window.inner_size() else {
+        return 0.0;
+    };
+    let content_h = inner.to_logical::<f64>(scale).height;
+    (content_h - vh).clamp(0.0, 120.0)
+}
+
 /// Ensures the primary isolated child preview webview exists inside the main window,
 /// loading `url` at `bounds` with zero Tauri capabilities.
 ///
@@ -364,7 +379,7 @@ pub fn show_or_navigate_preview(
     let parsed = Url::parse(url_str).map_err(|err| format!("Invalid preview URL: {err}"))?;
     if let Some(webview) = app.get_webview(PREVIEW_LABEL) {
         let _ = webview.navigate(parsed);
-        apply_webview_bounds(&webview, bounds);
+        apply_webview_bounds(app, &webview, bounds);
         return Ok(());
     }
 
@@ -377,16 +392,35 @@ pub fn show_or_navigate_preview(
         false,
     );
 
+    let app_for_load = app.clone();
+    let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
+    let y = bounds.y.max(0.0) + titlebar_inset_y(app, bounds.viewport_height);
     let width = bounds.width.max(1.0);
     let height = bounds.height.max(1.0);
     let builder = WebviewBuilder::new(PREVIEW_LABEL, WebviewUrl::External(parsed))
         .initialization_script(&init_script)
-        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny);
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
+        .on_page_load(move |webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let pick = pick_flag.load(std::sync::atomic::Ordering::Relaxed);
+                let _ = webview.eval(format!(
+                    "window.__cauldronPickMode = {};",
+                    if pick { "true" } else { "false" }
+                ));
+                if payload.url().host_str() == Some("127.0.0.1") {
+                    let _ = app_for_load.emit_to(
+                        "main",
+                        "cauldron:preview",
+                        serde_json::json!({ "running": true, "url": payload.url().as_str() }),
+                    );
+                }
+            }
+        });
 
     let child = window
         .add_child(
             builder,
-            LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)),
+            LogicalPosition::new(bounds.x.max(0.0), y),
             LogicalSize::new(width, height),
         )
         .map_err(|err| format!("Could not attach preview webview: {err}"))?;
@@ -398,13 +432,16 @@ pub fn show_or_navigate_preview(
 }
 
 /// Repositions or hides the primary preview child webview.
-pub fn apply_webview_bounds(webview: &tauri::Webview, bounds: PreviewBounds) {
+pub fn apply_webview_bounds(app: &AppHandle, webview: &tauri::Webview, bounds: PreviewBounds) {
     if bounds.width < 1.0 || bounds.height < 1.0 {
         let _ = webview.hide();
         return;
     }
-    let _ = webview.set_position(LogicalPosition::new(bounds.x.max(0.0), bounds.y.max(0.0)));
-    let _ = webview.set_size(LogicalSize::new(bounds.width, bounds.height));
+    let y = bounds.y.max(0.0) + titlebar_inset_y(app, bounds.viewport_height);
+    let _ = webview.set_bounds(tauri::Rect {
+        position: LogicalPosition::new(bounds.x.max(0.0), y).into(),
+        size: LogicalSize::new(bounds.width, bounds.height).into(),
+    });
     let _ = webview.show();
 }
 
@@ -446,25 +483,37 @@ pub fn sync_compare_frames(
             y: frame.y,
             width: if frame.hidden { 0.0 } else { frame.width },
             height: if frame.hidden { 0.0 } else { frame.height },
+            viewport_height: frame.viewport_height,
         };
 
         if let Some(view) = app.get_webview(&label) {
             let _ = view.set_zoom(frame.zoom.clamp(0.25, 1.0));
-            apply_webview_bounds(&view, bounds);
+            apply_webview_bounds(app, &view, bounds);
         } else {
+            let y = frame.y.max(0.0) + titlebar_inset_y(app, frame.viewport_height);
             let init_script = build_preview_init_script(
                 state.preview_intent_port,
                 &state.preview_intent_token,
                 true,
             );
+            let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
             let builder = WebviewBuilder::new(&label, WebviewUrl::External(parsed.clone()))
                 .initialization_script(&init_script)
-                .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny);
+                .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
+                .on_page_load(move |webview, payload| {
+                    if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                        let pick = pick_flag.load(std::sync::atomic::Ordering::Relaxed);
+                        let _ = webview.eval(format!(
+                            "window.__cauldronPickMode = {};",
+                            if pick { "true" } else { "false" }
+                        ));
+                    }
+                });
 
             let child = window
                 .add_child(
                     builder,
-                    LogicalPosition::new(frame.x.max(0.0), frame.y.max(0.0)),
+                    LogicalPosition::new(frame.x.max(0.0), y),
                     LogicalSize::new(frame.width.max(1.0), frame.height.max(1.0)),
                 )
                 .map_err(|err| format!("Could not attach compare webview {label}: {err}"))?;
