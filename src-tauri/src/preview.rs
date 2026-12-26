@@ -477,10 +477,13 @@ pub fn sync_compare_frames(
     let wanted_labels: Vec<String> = frames.iter().map(|f| format!("compare-{}", f.id)).collect();
 
     for old in existing_labels.iter() {
-        if !wanted_labels.contains(old)
-            && let Some(view) = app.get_webview(old)
-        {
-            let _ = view.close();
+        if !wanted_labels.contains(old) {
+            if let Ok(mut zooms) = state.compare_zooms.lock() {
+                zooms.remove(old);
+            }
+            if let Some(view) = app.get_webview(old) {
+                let _ = view.close();
+            }
         }
     }
     existing_labels.retain(|l| wanted_labels.contains(l));
@@ -495,6 +498,10 @@ pub fn sync_compare_frames(
 
     for frame in frames {
         let label = format!("compare-{}", frame.id);
+        let zoom = frame.zoom.clamp(0.25, 1.0);
+        if let Ok(mut zooms) = state.compare_zooms.lock() {
+            zooms.insert(label.clone(), zoom);
+        }
         let bounds = PreviewBounds {
             x: frame.x,
             y: frame.y,
@@ -504,11 +511,10 @@ pub fn sync_compare_frames(
         };
 
         if let Some(view) = app.get_webview(&label) {
-            let _ = view.set_zoom(frame.zoom.clamp(0.25, 1.0));
+            let _ = view.set_zoom(zoom);
             apply_webview_bounds(app, &view, bounds);
         } else {
             let y = frame.y.max(0.0) + titlebar_inset_y(app, frame.viewport_height);
-            let zoom = frame.zoom.clamp(0.25, 1.0);
             let initial_pick = state
                 .pick_mode_flag
                 .load(std::sync::atomic::Ordering::Relaxed);
@@ -519,6 +525,8 @@ pub fn sync_compare_frames(
                 initial_pick,
             );
             let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
+            let zooms_for_load = std::sync::Arc::clone(&state.compare_zooms);
+            let label_for_load = label.clone();
             let builder = WebviewBuilder::new(&label, WebviewUrl::External(parsed.clone()))
                 .initialization_script(&init_script)
                 .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
@@ -534,7 +542,12 @@ pub fn sync_compare_frames(
                         let _ = webview.eval(format!(
                             "window.__cauldronPickMode = {flag}; try {{ sessionStorage.setItem('__cauldronPickMode', '{flag}'); }} catch (_err) {{}} {clear_hover}"
                         ));
-                        let _ = webview.set_zoom(zoom);
+                        let latest_zoom = zooms_for_load
+                            .lock()
+                            .ok()
+                            .and_then(|map| map.get(&label_for_load).copied())
+                            .unwrap_or(zoom);
+                        let _ = webview.set_zoom(latest_zoom);
                     }
                 });
 
