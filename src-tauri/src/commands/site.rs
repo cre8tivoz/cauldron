@@ -118,6 +118,11 @@ pub async fn cauldron_open_site(
         guard.selection = None;
         guard.history = cauldron_core::History::new();
     }
+    let _ = app.emit_to(
+        "main",
+        "cauldron:preview",
+        json!({ "running": false, "url": Value::Null }),
+    );
 
     let site_root_path = PathBuf::from(&detected.root);
     let missing = find_missing_packages(&site_root_path);
@@ -147,6 +152,17 @@ pub async fn cauldron_open_site(
             "history": HistoryFlags::default(),
         }),
     );
+
+    let preview_result = crate::commands::preview::start_preview_internal(&app, &state).await;
+    if let Some(problem) = preview_result.get("problem").and_then(Value::as_str) {
+        eprintln!("[site] Preview failed to start on open: {problem}");
+        let _ = app.emit_to("main", "cauldron:problem", problem);
+        return Ok(json!({
+            "site": site_json,
+            "problem": problem,
+            "detail": preview_result.get("detail").cloned().unwrap_or(Value::Null),
+        }));
+    }
 
     Ok(json!({ "site": site_json }))
 }
@@ -219,29 +235,13 @@ pub struct CreateProjectPayload {
     pub direction_id: Option<String>,
 }
 
-/// Scaffolds a full portable Astro 7.4.7 site folder with any of the 10 design directions.
-#[tauri::command]
-pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjectPayload) -> Value {
-    if let Err(err) = validate_project_name(&payload.name) {
-        return json!({
-            "problem": err.to_string(),
-            "detail": "Choose a plain folder name without path separators.",
-        });
-    }
-
-    let slug = package_slug(&payload.name);
-    let target = Path::new(&payload.parent).join(&slug);
-    if target.exists() {
-        return json!({
-            "problem": "A folder with that name already exists.",
-            "detail": target.to_string_lossy(),
-        });
-    }
-
-    let template_id = payload.template.as_deref().unwrap_or("penta");
-    let direction =
-        cauldron_catalogue::resolve_starter_direction(template_id, payload.direction_id.as_deref());
-
+fn write_starter_contents(
+    target: &Path,
+    slug: &str,
+    name: &str,
+    template_id: &str,
+    direction: Option<&cauldron_catalogue::DesignDirection>,
+) -> Result<(), (String, String)> {
     let pkg_json = json!({
         "name": slug,
         "type": "module",
@@ -272,26 +272,101 @@ pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjec
     .and_then(|()| create_file_atomic(&target.join(".gitignore"), gitignore));
 
     if let Err(err) = base_write {
+        return Err((
+            "Could not create starter site configuration files.".to_string(),
+            err.to_string(),
+        ));
+    }
+
+    for (rel_path, content) in cauldron_catalogue::starter_files(template_id, name) {
+        let dest = target.join(&rel_path);
+        if let Some(parent_dir) = dest.parent()
+            && let Err(err) = std::fs::create_dir_all(parent_dir)
+        {
+            return Err((
+                format!("Could not create folder for starter file `{rel_path}`."),
+                err.to_string(),
+            ));
+        }
+        if let Err(err) = create_file_atomic(&dest, &content) {
+            return Err((
+                format!("Could not write starter file `{rel_path}`."),
+                err.to_string(),
+            ));
+        }
+    }
+
+    if let Some(dir) = direction
+        && let Err(err) = write_direction(target, dir)
+    {
+        return Err((
+            "Could not write starter design direction files.".to_string(),
+            err.to_string(),
+        ));
+    }
+
+    Ok(())
+}
+
+/// Scaffolds a full portable Astro 7.4.7 site folder with any of the 10 design directions.
+pub(crate) fn scaffold_project(user_data_dir: &Path, payload: &CreateProjectPayload) -> Value {
+    if let Err(err) = validate_project_name(&payload.name) {
         return json!({
-            "problem": "Could not create starter site configuration files.",
+            "problem": err.to_string(),
+            "detail": "Choose a plain folder name without path separators.",
+        });
+    }
+
+    let parent_trimmed = payload.parent.trim();
+    let parent_path = Path::new(parent_trimmed);
+    if parent_trimmed.is_empty() || !parent_path.is_dir() {
+        return json!({
+            "problem": "The chosen location is not an existing folder.",
+            "detail": payload.parent,
+        });
+    }
+
+    let slug = package_slug(&payload.name);
+    let target = parent_path.join(&slug);
+    if let Err(err) = std::fs::create_dir(&target) {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+            return json!({
+                "problem": "A folder with that name already exists.",
+                "detail": target.to_string_lossy(),
+            });
+        }
+        eprintln!(
+            "[site] Could not create project folder `{}`: {err}",
+            target.display()
+        );
+        return json!({
+            "problem": "Could not create the project folder.",
             "detail": err.to_string(),
         });
     }
 
-    for (rel_path, content) in cauldron_catalogue::starter_files(template_id, &payload.name) {
-        if let Err(err) = create_file_atomic(&target.join(&rel_path), &content) {
-            return json!({
-                "problem": format!("Could not write starter file `{rel_path}`."),
-                "detail": err.to_string(),
-            });
-        }
+    let template_id = payload.template.as_deref().unwrap_or("penta");
+    let direction =
+        cauldron_catalogue::resolve_starter_direction(template_id, payload.direction_id.as_deref());
+
+    if let Err((problem, detail)) = write_starter_contents(
+        &target,
+        &slug,
+        &payload.name,
+        template_id,
+        direction.as_ref(),
+    ) {
+        let _ = std::fs::remove_dir_all(&target);
+        eprintln!("[site] {problem} ({detail})");
+        return json!({
+            "problem": problem,
+            "detail": detail,
+        });
     }
 
-    if let Some(dir) = direction {
-        let _ = write_direction(&target, &dir);
+    if let Err(err) = add_recent(user_data_dir, &target, &payload.name) {
+        eprintln!("[site] Could not add new project to recents: {err}");
     }
-
-    let _ = add_recent(&state.user_data_dir, &target, &payload.name);
 
     json!({
         "ok": true,
@@ -302,6 +377,12 @@ pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjec
             "slug": slug,
         }
     })
+}
+
+/// Scaffolds a full portable Astro 7.4.7 site folder with any of the 10 design directions.
+#[tauri::command]
+pub fn cauldron_create_project(state: State<'_, AppState>, payload: CreateProjectPayload) -> Value {
+    scaffold_project(&state.user_data_dir, &payload)
 }
 
 /// Removes a project path from the recent projects list.
@@ -548,5 +629,161 @@ pub fn cauldron_open_external(app: AppHandle, url: String) -> Value {
     match app.opener().open_url(trimmed, None::<&str>) {
         Ok(()) => json!({ "ok": true }),
         Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    struct TempDirGuard(PathBuf);
+
+    impl TempDirGuard {
+        fn new(label: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "cauldron-site-test-{label}-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn scaffolds_penta_starter_with_direction() {
+        let tmp = TempDirGuard::new("penta");
+        let parent = tmp.path().join("projects");
+        let user_data = tmp.path().join("user-data");
+        std::fs::create_dir_all(&parent).unwrap();
+        std::fs::create_dir_all(&user_data).unwrap();
+
+        let payload = CreateProjectPayload {
+            name: "My Penta Site".to_string(),
+            parent: parent.to_string_lossy().into_owned(),
+            template: Some("penta".to_string()),
+            direction_id: Some("the-edit".to_string()),
+        };
+
+        let result = scaffold_project(&user_data, &payload);
+        assert_eq!(
+            result.get("ok").and_then(Value::as_bool),
+            Some(true),
+            "{result}"
+        );
+
+        let target = parent.join("my-penta-site");
+        assert!(target.join("package.json").is_file());
+        assert!(target.join("astro.config.mjs").is_file());
+        assert!(target.join("tsconfig.json").is_file());
+        assert!(target.join(".gitignore").is_file());
+        assert!(target.join("src/pages/index.astro").is_file());
+        assert!(target.join("cauldron/design.json").is_file());
+        assert!(target.join("cauldron/tokens.css").is_file());
+    }
+
+    #[test]
+    fn scaffolds_sunday_table_starter_with_nested_files() {
+        let tmp = TempDirGuard::new("sunday-table");
+        let parent = tmp.path().join("projects");
+        let user_data = tmp.path().join("user-data");
+        std::fs::create_dir_all(&parent).unwrap();
+        std::fs::create_dir_all(&user_data).unwrap();
+
+        let payload = CreateProjectPayload {
+            name: "Sunday Table Test".to_string(),
+            parent: parent.to_string_lossy().into_owned(),
+            template: Some("sunday-table".to_string()),
+            direction_id: Some("long-lunch".to_string()),
+        };
+
+        let result = scaffold_project(&user_data, &payload);
+        assert_eq!(
+            result.get("ok").and_then(Value::as_bool),
+            Some(true),
+            "{result}"
+        );
+
+        let target = parent.join("sunday-table-test");
+        assert!(target.join("package.json").is_file());
+        assert!(target.join("src/pages/index.astro").is_file());
+        assert!(target.join("cauldron/design.json").is_file());
+        assert!(target.join("cauldron/tokens.css").is_file());
+
+        let expected = cauldron_catalogue::starter_files("sunday-table", &payload.name);
+        assert!(
+            expected.keys().any(|k| k.contains('/')),
+            "expected nested starter files"
+        );
+        for rel in expected.keys() {
+            assert!(target.join(rel).is_file(), "missing starter file {rel}");
+        }
+    }
+
+    #[test]
+    fn rejects_empty_or_missing_parent_directory() {
+        let tmp = TempDirGuard::new("missing-parent");
+        let user_data = tmp.path().join("user-data");
+        std::fs::create_dir_all(&user_data).unwrap();
+
+        for bad_parent in [
+            String::new(),
+            "   ".to_string(),
+            tmp.path()
+                .join("does-not-exist")
+                .to_string_lossy()
+                .into_owned(),
+        ] {
+            let payload = CreateProjectPayload {
+                name: "Valid Name".to_string(),
+                parent: bad_parent,
+                template: Some("penta".to_string()),
+                direction_id: None,
+            };
+            let result = scaffold_project(&user_data, &payload);
+            assert_eq!(result.get("ok").and_then(Value::as_bool), None, "{result}");
+            assert_eq!(
+                result.get("problem").and_then(Value::as_str),
+                Some("The chosen location is not an existing folder."),
+                "{result}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_existing_target_without_modifying_it() {
+        let tmp = TempDirGuard::new("existing-target");
+        let parent = tmp.path().join("projects");
+        let user_data = tmp.path().join("user-data");
+        let existing = parent.join("already-here");
+        std::fs::create_dir_all(&existing).unwrap();
+        std::fs::create_dir_all(&user_data).unwrap();
+        let sentinel = existing.join("keep.txt");
+        std::fs::write(&sentinel, "precious").unwrap();
+
+        let payload = CreateProjectPayload {
+            name: "Already Here".to_string(),
+            parent: parent.to_string_lossy().into_owned(),
+            template: Some("penta".to_string()),
+            direction_id: None,
+        };
+        let result = scaffold_project(&user_data, &payload);
+        assert_eq!(result.get("ok").and_then(Value::as_bool), None, "{result}");
+        assert_eq!(
+            result.get("problem").and_then(Value::as_str),
+            Some("A folder with that name already exists."),
+            "{result}"
+        );
+        assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "precious");
     }
 }

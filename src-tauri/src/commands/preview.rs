@@ -14,11 +14,7 @@ use crate::preview::{
 use crate::state::{AppState, CompareFrameSpec, PreviewBounds};
 
 /// Starts `astro dev` for the currently open site and attaches the isolated child preview webview.
-#[tauri::command]
-pub async fn cauldron_start_preview(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<Value, String> {
+pub(crate) async fn start_preview_internal(app: &AppHandle, state: &AppState) -> Value {
     let (site_root, existing_url, bounds) = {
         let guard = state.inner.lock().await;
         (
@@ -29,15 +25,17 @@ pub async fn cauldron_start_preview(
     };
 
     if let Some(url) = existing_url {
-        let _ = show_or_navigate_preview(&app, &state, &url, bounds);
-        return Ok(json!({ "url": url }));
+        if let Err(err) = show_or_navigate_preview(app, state, &url, bounds) {
+            eprintln!("[preview] Could not re-attach preview webview: {err}");
+        }
+        return json!({ "url": url });
     }
 
     let Some(root) = site_root else {
-        return Ok(json!({
+        return json!({
             "problem": "No site is currently open.",
             "detail": "Open or create an Astro site first.",
-        }));
+        });
     };
 
     let registry = state.server_registry_path();
@@ -52,25 +50,30 @@ pub async fn cauldron_start_preview(
     {
         Ok(h) => h,
         Err(err) => {
-            return Ok(json!({
+            eprintln!("[preview] Could not start Astro dev server: {err}");
+            return json!({
                 "problem": "Could not start Astro dev server.",
                 "detail": err.to_string(),
-            }));
+            });
         }
     };
 
     let url = handle.url.clone();
-    {
+    let fresh_bounds = {
         let mut guard = state.inner.lock().await;
         guard.server = Some(handle);
         guard.preview_url = Some(url.clone());
-    }
+        guard.preview_bounds
+    };
 
-    if let Err(err) = show_or_navigate_preview(&app, &state, &url, bounds) {
-        return Ok(json!({
+    if let Err(err) = show_or_navigate_preview(app, state, &url, fresh_bounds) {
+        eprintln!(
+            "[preview] Astro dev server started, but preview webview failed to attach: {err}"
+        );
+        return json!({
             "problem": "Astro dev server started, but the preview webview failed to attach.",
             "detail": err,
-        }));
+        });
     }
 
     let _ = app.emit_to(
@@ -78,7 +81,16 @@ pub async fn cauldron_start_preview(
         "cauldron:preview",
         json!({ "running": true, "url": url }),
     );
-    Ok(json!({ "url": url }))
+    json!({ "url": url })
+}
+
+/// Starts `astro dev` for the currently open site and attaches the isolated child preview webview.
+#[tauri::command]
+pub async fn cauldron_start_preview(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    Ok(start_preview_internal(&app, &state).await)
 }
 
 /// Stops the active Astro dev server and closes all child preview webviews.
@@ -158,6 +170,11 @@ pub async fn cauldron_preview_open_page(
         }
     }
     state.inner.lock().await.preview_url = Some(parsed.to_string());
+    let _ = app.emit_to(
+        "main",
+        "cauldron:preview",
+        json!({ "running": true, "url": parsed.as_str() }),
+    );
     Ok(json!({ "ok": true, "url": parsed.as_str() }))
 }
 
@@ -170,7 +187,7 @@ pub async fn cauldron_preview_bounds(
 ) -> Result<bool, String> {
     state.inner.lock().await.preview_bounds = bounds;
     if let Some(view) = app.get_webview(PREVIEW_LABEL) {
-        apply_webview_bounds(&view, bounds);
+        apply_webview_bounds(&app, &view, bounds);
     }
     Ok(true)
 }
@@ -187,6 +204,9 @@ pub async fn cauldron_pick_mode(
         guard.pick_mode = on;
         guard.compare_labels.clone()
     };
+    state
+        .pick_mode_flag
+        .store(on, std::sync::atomic::Ordering::Relaxed);
     let script = format!(
         "window.__cauldronPickMode = {};",
         if on { "true" } else { "false" }
