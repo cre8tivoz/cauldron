@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::state::{
     ActiveSelection, AppState, CompareFrameSpec, HistoryFlags, PreviewBounds, SelectionAttribute,
+    read_responsive_selection_meta,
 };
 
 /// Label of the primary live-preview child webview.
@@ -177,6 +178,16 @@ async fn handle_preview_intent(app: &AppHandle, state: &AppState, envelope: Prev
                 return;
             };
 
+            let attributes: Vec<SelectionAttribute> = snap
+                .attributes
+                .into_iter()
+                .map(|a| SelectionAttribute {
+                    name: a.name,
+                    value: a.value,
+                })
+                .collect();
+            let (responsive_id, responsive_styles) =
+                read_responsive_selection_meta(&root, &attributes);
             let selection = ActiveSelection {
                 id: Uuid::new_v4().to_string(),
                 base_hash: file_snap.hash,
@@ -187,15 +198,10 @@ async fn handle_preview_intent(app: &AppHandle, state: &AppState, envelope: Prev
                 text: snap.text,
                 text_editable: snap.text_editable,
                 text_edit_reason: snap.text_edit_reason,
-                attributes: snap
-                    .attributes
-                    .into_iter()
-                    .map(|a| SelectionAttribute {
-                        name: a.name,
-                        value: a.value,
-                    })
-                    .collect(),
+                attributes,
                 style: snap.style,
+                responsive_id,
+                responsive_styles: Some(responsive_styles),
                 page_url: pick.url,
                 dom_path: pick.path,
                 history: history_flags,

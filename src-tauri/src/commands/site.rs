@@ -417,8 +417,84 @@ pub fn cauldron_detect_dependencies(root: String) -> Value {
 }
 
 /// Prepares (installs) dependencies for `root` using the detected package manager.
+#[derive(Debug)]
+enum CancellableOutput {
+    Completed {
+        status: std::process::ExitStatus,
+        stderr: Vec<u8>,
+    },
+    Cancelled,
+}
+
+async fn run_cancellable_command(
+    cmd: &str,
+    args: &[String],
+    cwd: &Path,
+    mut cancel_rx: tokio::sync::oneshot::Receiver<()>,
+) -> Result<CancellableOutput, std::io::Error> {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt as _;
+
+    let mut command = tokio::process::Command::new(cmd);
+    command
+        .args(args)
+        .current_dir(cwd)
+        .env("PATH", cauldron_quality::child_path_for_tools())
+        .env("FORCE_COLOR", "0")
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = command.spawn()?;
+
+    let stdout_handle = child.stdout.take().map(|mut stdout| {
+        tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let _ = stdout.read_to_end(&mut buf).await;
+            buf
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        tokio::spawn(async move {
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf).await;
+            buf
+        })
+    });
+
+    let wait_res = tokio::select! {
+        status = child.wait() => Ok(status?),
+        _ = &mut cancel_rx => Err(()),
+    };
+
+    if let Ok(status) = wait_res {
+        if let Some(h) = stdout_handle {
+            let _ = h.await;
+        }
+        let stderr = match stderr_handle {
+            Some(h) => h.await.unwrap_or_default(),
+            None => Vec::new(),
+        };
+        Ok(CancellableOutput::Completed { status, stderr })
+    } else {
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        if let Some(h) = stdout_handle {
+            h.abort();
+        }
+        if let Some(h) = stderr_handle {
+            h.abort();
+        }
+        Ok(CancellableOutput::Cancelled)
+    }
+}
+
 #[tauri::command]
-pub async fn cauldron_prepare_dependencies(app: AppHandle, root: String) -> Result<Value, String> {
+pub async fn cauldron_prepare_dependencies(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+) -> Result<Value, String> {
     let root_path = Path::new(&root);
     let plan = plan_prepare_dependencies(root_path, None);
     if !plan.ok {
@@ -443,17 +519,23 @@ pub async fn cauldron_prepare_dependencies(app: AppHandle, root: String) -> Resu
         json!({ "root": root, "type": "progress", "text": format!("Running {cmd} {}...", plan.args.join(" ")) }),
     );
 
-    let output = tokio::process::Command::new(&cmd)
-        .args(&plan.args)
-        .current_dir(root_path)
-        .env("PATH", cauldron_quality::child_path_for_tools())
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .output()
-        .await;
+    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+    {
+        let mut guard = state.inner.lock().await;
+        if let Some(prev) = guard.prepare_cancel.replace(cancel_tx) {
+            let _ = prev.send(());
+        }
+    }
+
+    let output = run_cancellable_command(&cmd, &plan.args, root_path, cancel_rx).await;
+
+    {
+        let mut guard = state.inner.lock().await;
+        guard.prepare_cancel = None;
+    }
 
     Ok(match output {
-        Ok(out) if out.status.success() => {
+        Ok(CancellableOutput::Completed { status, .. }) if status.success() => {
             let _ = app.emit_to(
                 "main",
                 "cauldron:prepare-progress",
@@ -461,8 +543,17 @@ pub async fn cauldron_prepare_dependencies(app: AppHandle, root: String) -> Resu
             );
             json!({ "ok": true })
         }
-        Ok(out) => {
-            let err_text = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Ok(CancellableOutput::Cancelled) => {
+            let problem = "Dependency installation was cancelled.".to_string();
+            let _ = app.emit_to(
+                "main",
+                "cauldron:prepare-progress",
+                json!({ "root": root, "type": "done", "ok": false, "problem": problem, "detail": "" }),
+            );
+            json!({ "ok": false, "cancelled": true, "problem": problem })
+        }
+        Ok(CancellableOutput::Completed { stderr, .. }) => {
+            let err_text = String::from_utf8_lossy(&stderr).trim().to_string();
             let problem = if err_text.is_empty() {
                 "Dependency installation failed.".to_string()
             } else {
@@ -487,10 +578,16 @@ pub async fn cauldron_prepare_dependencies(app: AppHandle, root: String) -> Resu
     })
 }
 
-/// Cancels an active dependency preparation (no-op when idle).
+/// Cancels an active dependency preparation process if one is running.
 #[tauri::command]
-pub fn cauldron_prepare_cancel() -> bool {
-    true
+pub async fn cauldron_prepare_cancel(state: State<'_, AppState>) -> Result<bool, String> {
+    let tx = state.inner.lock().await.prepare_cancel.take();
+    if let Some(cancel) = tx {
+        let _ = cancel.send(());
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 /// Installs missing npm packages detected in the currently open site.
@@ -513,17 +610,23 @@ pub async fn cauldron_install_missing_packages(
         return Ok(json!({ "ok": false, "problem": plan.problem }));
     };
 
-    let output = tokio::process::Command::new(&cmd)
-        .args(&plan.args)
-        .current_dir(&root)
-        .env("PATH", cauldron_quality::child_path_for_tools())
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .output()
-        .await;
+    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+    {
+        let mut guard = state.inner.lock().await;
+        if let Some(prev) = guard.install_packages_cancel.replace(cancel_tx) {
+            let _ = prev.send(());
+        }
+    }
+
+    let output = run_cancellable_command(&cmd, &plan.args, &root, cancel_rx).await;
+
+    {
+        let mut guard = state.inner.lock().await;
+        guard.install_packages_cancel = None;
+    }
 
     Ok(match output {
-        Ok(out) if out.status.success() => {
+        Ok(CancellableOutput::Completed { status, .. }) if status.success() => {
             let refreshed = detect_site(&root).ok().map(|s| {
                 let missing = find_missing_packages(Path::new(&s.root));
                 site_to_json(&s, &missing)
@@ -534,10 +637,15 @@ pub async fn cauldron_install_missing_packages(
                 "site": refreshed,
             })
         }
-        Ok(out) => json!({
+        Ok(CancellableOutput::Cancelled) => json!({
+            "ok": false,
+            "cancelled": true,
+            "problem": "Package installation was cancelled.",
+        }),
+        Ok(CancellableOutput::Completed { stderr, .. }) => json!({
             "ok": false,
             "problem": "Package installation failed.",
-            "log": String::from_utf8_lossy(&out.stderr).to_string(),
+            "log": String::from_utf8_lossy(&stderr).to_string(),
         }),
         Err(err) => json!({
             "ok": false,
@@ -546,10 +654,16 @@ pub async fn cauldron_install_missing_packages(
     })
 }
 
-/// Cancels an active missing-package install (no-op when idle).
+/// Cancels an active missing-package install process if one is running.
 #[tauri::command]
-pub fn cauldron_install_packages_cancel() -> bool {
-    true
+pub async fn cauldron_install_packages_cancel(state: State<'_, AppState>) -> Result<bool, String> {
+    let tx = state.inner.lock().await.install_packages_cancel.take();
+    if let Some(cancel) = tx {
+        let _ = cancel.send(());
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 /// Payload for creating a new Astro page under `src/pages/`.
@@ -785,5 +899,23 @@ mod tests {
             "{result}"
         );
         assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "precious");
+    }
+
+    #[tokio::test]
+    async fn cancels_running_child_command() {
+        let tmp = TempDirGuard::new("cancel-cmd");
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let dir = tmp.path().to_path_buf();
+        let handle = tokio::spawn(async move {
+            run_cancellable_command("sleep", &["30".to_string()], &dir, rx).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        assert!(tx.send(()).is_ok());
+        let res = tokio::time::timeout(std::time::Duration::from_secs(5), handle)
+            .await
+            .expect("cancel must terminate promptly")
+            .expect("join")
+            .expect("command result");
+        assert!(matches!(res, CancellableOutput::Cancelled));
     }
 }

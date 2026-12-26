@@ -1,16 +1,17 @@
 //! Shared application state managed by the Tauri v2 desktop shell.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cauldron_agent::{AgentHandle, AgentTool, ChatMessage, KeyStore, clear_hermes_connection};
 use cauldron_core::{History, Runs, Site};
+use cauldron_edit::parse_responsive_css;
 use cauldron_mcp::McpServerHandle;
 use cauldron_quality::{DevServerHandle, StaticDistServer};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, oneshot};
 
 const MAX_STATUS_LINES: usize = 80;
 
@@ -59,6 +60,15 @@ fn default_zoom() -> f64 {
     1.0
 }
 
+/// Managed responsive overrides for a single selected element (`tablet` and `phone`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResponsiveStylesMap {
+    /// Tablet (`<= 768px`) CSS declarations.
+    pub tablet: BTreeMap<String, String>,
+    /// Phone (`<= 375px`) CSS declarations.
+    pub phone: BTreeMap<String, String>,
+}
+
 /// Active element selection mirrored to the inspector panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,13 +95,45 @@ pub struct ActiveSelection {
     /// Element attributes.
     pub attributes: Vec<SelectionAttribute>,
     /// Inline styles.
-    pub style: std::collections::BTreeMap<String, String>,
+    pub style: BTreeMap<String, String>,
+    /// Responsive override identifier (`data-cauldron-r`), when assigned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub responsive_id: Option<String>,
+    /// Responsive CSS overrides read from `cauldron/responsive.css`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub responsive_styles: Option<ResponsiveStylesMap>,
     /// Page URL where selection originated.
     pub page_url: String,
     /// CSS DOM path inside the preview.
     pub dom_path: String,
     /// Current undo/redo flags.
     pub history: HistoryFlags,
+}
+
+/// Reads `data-cauldron-r` and its matching breakpoint overrides from `cauldron/responsive.css`.
+pub fn read_responsive_selection_meta(
+    site_root: &Path,
+    attributes: &[SelectionAttribute],
+) -> (Option<String>, ResponsiveStylesMap) {
+    let responsive_id = attributes
+        .iter()
+        .find(|attr| attr.name == "data-cauldron-r")
+        .map(|attr| attr.value.trim().to_string())
+        .filter(|id| !id.is_empty());
+    let mut styles = ResponsiveStylesMap::default();
+    if let Some(ref id) = responsive_id {
+        let css_path = site_root.join("cauldron/responsive.css");
+        if let Ok(source) = std::fs::read_to_string(css_path) {
+            let parsed = parse_responsive_css(&source);
+            if let Some(tablet) = parsed.rules.tablet.get(id) {
+                styles.tablet = tablet.clone();
+            }
+            if let Some(phone) = parsed.rules.phone.get(id) {
+                styles.phone = phone.clone();
+            }
+        }
+    }
+    (responsive_id, styles)
 }
 
 /// Single HTML attribute on an [`ActiveSelection`].
@@ -173,6 +215,10 @@ pub struct InnerState {
     pub preview_bounds: PreviewBounds,
     /// Active compare frame labels currently attached to the main window.
     pub compare_labels: Vec<String>,
+    /// Cancellation sender for an active dependency preparation process.
+    pub prepare_cancel: Option<oneshot::Sender<()>>,
+    /// Cancellation sender for an active missing-package installation process.
+    pub install_packages_cancel: Option<oneshot::Sender<()>>,
 }
 
 impl Default for InnerState {
@@ -197,6 +243,8 @@ impl Default for InnerState {
             pick_mode: true,
             preview_bounds: PreviewBounds::default(),
             compare_labels: Vec::new(),
+            prepare_cancel: None,
+            install_packages_cancel: None,
         }
     }
 }
@@ -272,9 +320,9 @@ impl AppState {
         let _ = app.emit_to("main", "cauldron:history", flags);
     }
 
-    /// Stops any running dev server, MCP server, active agent, Hermes env, and static dist server cleanly.
+    /// Stops any running dev server, MCP server, active agent, installers, Hermes env, and static dist server cleanly.
     pub async fn shutdown(&self) {
-        let (server, dist, mcp, active_agent) = {
+        let (server, dist, mcp, active_agent, prepare_cancel, install_cancel) = {
             let mut guard = self.inner.lock().await;
             guard.preview_url = None;
             guard.mcp_root = None;
@@ -284,8 +332,16 @@ impl AppState {
                 guard.dist_server.take(),
                 guard.mcp.take(),
                 guard.active_agent.take(),
+                guard.prepare_cancel.take(),
+                guard.install_packages_cancel.take(),
             )
         };
+        if let Some(tx) = prepare_cancel {
+            let _ = tx.send(());
+        }
+        if let Some(tx) = install_cancel {
+            let _ = tx.send(());
+        }
         if let Some(agent) = active_agent {
             agent.cancel(true);
         }

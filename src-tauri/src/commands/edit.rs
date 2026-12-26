@@ -1,23 +1,28 @@
 //! Visual element editing, undo/redo history, drafts, sections, content collections, and SEO commands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use cauldron_core::{
-    Draft, NewChange, clear_drafts, hash_of, is_inside, load_drafts, read_file, resolve_page_file,
-    save_drafts, write_file_atomic,
+    Draft, History, NewChange, clear_drafts, hash_of, is_inside, load_drafts, read_file,
+    resolve_page_file, save_drafts, write_file_atomic,
 };
 use cauldron_edit::{
-    EditOperation, EditResult, Location, PageSection, SeoValues, apply_edit, compute_schema_hash,
-    delete_section_in_text, duplicate_section_in_text, find_section_blocks, insert_section_in_text,
-    list_collections, list_seo_pages, read_entry, reorder_sections_in_text, save_entry_fields,
-    set_section_anchor_in_text, snapshot_element, write_page_head_seo,
+    EditOperation, EditResult, Location, PageSection, ResponsiveBreakpoint, SeoValues, apply_edit,
+    compute_schema_hash, delete_section_in_text, duplicate_section_in_text, find_section_blocks,
+    find_tag, insert_section_in_text, is_safe_responsive_value, is_valid_css_property,
+    is_valid_responsive_id, list_collections, list_seo_pages, offset_to_line_col,
+    parse_responsive_css, read_entry, reorder_sections_in_text, save_entry_fields,
+    serialize_responsive_css, set_section_anchor_in_text, snapshot_element, wire_responsive_import,
+    write_page_head_seo,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::state::{ActiveSelection, AppState, HistoryFlags, SelectionAttribute};
+use crate::state::{
+    ActiveSelection, AppState, HistoryFlags, SelectionAttribute, read_responsive_selection_meta,
+};
 
 /// Re-reads the currently selected element from disk and returns its updated snapshot.
 #[tauri::command]
@@ -38,21 +43,29 @@ pub async fn cauldron_refresh_selection(state: State<'_, AppState>) -> Result<Va
     let Some(snap) = snapshot_element(&file_snap.text, &loc) else {
         return Ok(Value::Null);
     };
+    let Some(site_root) = guard.site.as_ref().map(|s| PathBuf::from(&s.root)) else {
+        return Ok(Value::Null);
+    };
     let h = guard.history.state();
+    let attributes: Vec<SelectionAttribute> = snap
+        .attributes
+        .into_iter()
+        .map(|a| SelectionAttribute {
+            name: a.name,
+            value: a.value,
+        })
+        .collect();
+    let (responsive_id, responsive_styles) =
+        read_responsive_selection_meta(&site_root, &attributes);
     let updated = ActiveSelection {
         base_hash: file_snap.hash,
         text: snap.text,
         text_editable: snap.text_editable,
         text_edit_reason: snap.text_edit_reason,
-        attributes: snap
-            .attributes
-            .into_iter()
-            .map(|a| SelectionAttribute {
-                name: a.name,
-                value: a.value,
-            })
-            .collect(),
+        attributes,
         style: snap.style,
+        responsive_id,
+        responsive_styles: Some(responsive_styles),
         history: HistoryFlags {
             can_undo: h.can_undo,
             can_redo: h.can_redo,
@@ -141,20 +154,25 @@ async fn apply_selected_edit(
         rollback: None,
     });
     let h = guard.history.state();
+    let attributes: Vec<SelectionAttribute> = snap
+        .attributes
+        .into_iter()
+        .map(|a| SelectionAttribute {
+            name: a.name,
+            value: a.value,
+        })
+        .collect();
+    let (responsive_id, responsive_styles) =
+        read_responsive_selection_meta(&site_root, &attributes);
     let updated_sel = ActiveSelection {
         base_hash: after_hash,
         text: snap.text,
         text_editable: snap.text_editable,
         text_edit_reason: snap.text_edit_reason,
-        attributes: snap
-            .attributes
-            .into_iter()
-            .map(|a| SelectionAttribute {
-                name: a.name,
-                value: a.value,
-            })
-            .collect(),
+        attributes,
         style: snap.style,
+        responsive_id,
+        responsive_styles: Some(responsive_styles),
         history: HistoryFlags {
             can_undo: h.can_undo,
             can_redo: h.can_redo,
@@ -200,21 +218,437 @@ pub async fn cauldron_apply_attribute(
     .await)
 }
 
-/// Applies inline style properties to the currently selected element.
+fn responsive_rel_import(from_file: &Path, target_file: &Path) -> String {
+    let from_dir = from_file.parent().unwrap_or(from_file);
+    let from_parts: Vec<_> = from_dir.components().collect();
+    let to_parts: Vec<_> = target_file.components().collect();
+    let mut common = 0;
+    while common < from_parts.len()
+        && common < to_parts.len()
+        && from_parts[common] == to_parts[common]
+    {
+        common += 1;
+    }
+    let mut rel = Vec::new();
+    for _ in common..from_parts.len() {
+        rel.push("..".to_string());
+    }
+    for part in &to_parts[common..] {
+        rel.push(part.as_os_str().to_string_lossy().to_string());
+    }
+    let joined = rel.join("/");
+    if joined.starts_with('.') {
+        joined
+    } else {
+        format!("./{joined}")
+    }
+}
+
+fn allocate_responsive_id(
+    site_root: &Path,
+    source_text: &str,
+    rel_file: &str,
+    line: usize,
+    column: usize,
+    name: &str,
+) -> String {
+    let mut used = HashSet::new();
+    let mut cursor = 0;
+    while let Some(pos) = source_text[cursor..].find("data-cauldron-r=") {
+        let rest = &source_text[cursor + pos + "data-cauldron-r=".len()..];
+        let trimmed = rest.trim_start();
+        if let Some(q) = trimmed.chars().next().filter(|&c| c == '"' || c == '\'') {
+            let after_q = &trimmed[1..];
+            if let Some(end) = after_q.find(q) {
+                used.insert(after_q[..end].to_string());
+            }
+        }
+        cursor += pos + "data-cauldron-r=".len();
+    }
+    let css_path = site_root.join("cauldron/responsive.css");
+    if let Ok(css) = std::fs::read_to_string(css_path) {
+        let parsed = parse_responsive_css(&css);
+        for id in parsed.rules.tablet.keys().chain(parsed.rules.phone.keys()) {
+            used.insert(id.clone());
+        }
+    }
+    let base_hash = hash_of(&format!("{rel_file}:{line}:{column}:{name}"));
+    let base = format!("r-{}", &base_hash[..8]);
+    if !used.contains(&base) {
+        return base;
+    }
+    for idx in 2..=1000_u32 {
+        let candidate = format!("{base}-{idx}");
+        if !used.contains(&candidate) {
+            return candidate;
+        }
+    }
+    format!("r-{}", &uuid::Uuid::new_v4().simple().to_string()[..8])
+}
+
+fn find_responsive_import_target(site_root: &Path, element_file: &Path) -> PathBuf {
+    let layouts_dir = site_root.join("src/layouts");
+    if let Ok(entries) = std::fs::read_dir(&layouts_dir) {
+        let mut layouts: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "astro") && p.is_file())
+            .collect();
+        layouts.sort();
+        if let Some(with_tokens) = layouts.iter().find(|p| {
+            std::fs::read_to_string(p).is_ok_and(|src| src.contains("cauldron/tokens.css"))
+        }) {
+            return with_tokens.clone();
+        }
+        if layouts.len() == 1 {
+            return layouts[0].clone();
+        }
+    }
+    element_file.to_path_buf()
+}
+
+#[allow(clippy::too_many_lines)]
+fn apply_responsive_style_to_disk(
+    site_root: &Path,
+    history: &mut History,
+    sel: &ActiveSelection,
+    breakpoint: ResponsiveBreakpoint,
+    properties: &BTreeMap<String, String>,
+    force: bool,
+) -> Result<(ActiveSelection, Option<Value>), String> {
+    for (prop, val) in properties {
+        let norm_prop = prop.trim().to_ascii_lowercase();
+        if !is_valid_css_property(&norm_prop) {
+            return Err(format!("Unsupported CSS property: {prop}"));
+        }
+        let trimmed_val = val.trim();
+        if !trimmed_val.is_empty() && !is_safe_responsive_value(trimmed_val) {
+            return Err(format!("Unsafe CSS value for {prop}."));
+        }
+    }
+
+    let file_path = PathBuf::from(&sel.file);
+    if !is_inside(site_root, &file_path) {
+        return Err("Selected file is outside the site folder.".to_string());
+    }
+    let before_snap =
+        read_file(&file_path).map_err(|_| "Could not read selected file.".to_string())?;
+    if !force && before_snap.hash != sel.base_hash {
+        let conflict = json!({
+            "file": sel.file,
+            "diskText": before_snap.text,
+            "reason": "File hash mismatch.",
+        });
+        return Ok((sel.clone(), Some(conflict)));
+    }
+
+    let existing_id = sel
+        .attributes
+        .iter()
+        .find(|a| a.name == "data-cauldron-r")
+        .map(|a| a.value.trim().to_string())
+        .filter(|id| is_valid_responsive_id(id));
+    let needs_tag = existing_id.is_none();
+    let rel_file = relative_to_root(site_root, &sel.file);
+    let responsive_id = existing_id.unwrap_or_else(|| {
+        allocate_responsive_id(
+            site_root,
+            &before_snap.text,
+            &rel_file,
+            sel.line,
+            sel.column,
+            &sel.name,
+        )
+    });
+
+    // Update cauldron/responsive.css
+    let css_path = site_root.join("cauldron/responsive.css");
+    let css_existed = css_path.exists();
+    let css_before = std::fs::read_to_string(&css_path).unwrap_or_default();
+    let css_before_hash = hash_of(&css_before);
+    let mut parsed = parse_responsive_css(&css_before);
+    let target_map = match breakpoint {
+        ResponsiveBreakpoint::Tablet => &mut parsed.rules.tablet,
+        ResponsiveBreakpoint::Phone => &mut parsed.rules.phone,
+    };
+    let entry = target_map.entry(responsive_id.clone()).or_default();
+    for (prop, val) in properties {
+        let norm_prop = prop.trim().to_ascii_lowercase();
+        let trimmed_val = val.trim();
+        if trimmed_val.is_empty() {
+            entry.remove(&norm_prop);
+        } else {
+            entry.insert(norm_prop, trimmed_val.to_string());
+        }
+    }
+    if entry.is_empty() {
+        target_map.remove(&responsive_id);
+    }
+    let css_after = serialize_responsive_css(&parsed.rules, &parsed.preserved);
+    let css_after_hash = hash_of(&css_after);
+
+    // Wire import in layout (or element file itself if standalone).
+    let import_target = find_responsive_import_target(site_root, &file_path);
+    let import_is_self = import_target == file_path;
+    let import_spec = responsive_rel_import(&import_target, &css_path);
+
+    let mut pending_writes: Vec<(PathBuf, String, String, String, String, bool)> = Vec::new();
+    let mut current_text = before_snap.text.clone();
+    let mut current_line = sel.line;
+
+    if import_is_self {
+        let wired = wire_responsive_import(&current_text, &import_spec);
+        if wired != current_text {
+            let added = wired
+                .lines()
+                .count()
+                .saturating_sub(current_text.lines().count());
+            let removed = current_text
+                .lines()
+                .count()
+                .saturating_sub(wired.lines().count());
+            current_line = current_line
+                .saturating_add(added)
+                .saturating_sub(removed)
+                .max(1);
+            current_text = wired;
+        }
+    } else if let Ok(layout_snap) = read_file(&import_target) {
+        let wired = wire_responsive_import(&layout_snap.text, &import_spec);
+        if wired != layout_snap.text {
+            let after_h = hash_of(&wired);
+            pending_writes.push((
+                import_target,
+                layout_snap.text,
+                wired,
+                layout_snap.hash,
+                after_h,
+                false,
+            ));
+        }
+    }
+
+    if needs_tag {
+        let loc = Location {
+            file: sel.file.clone(),
+            line: current_line,
+            column: sel.column,
+            name: sel.name.clone(),
+        };
+        let op = EditOperation::Attribute {
+            name: "data-cauldron-r".to_string(),
+            value: Some(responsive_id.clone()),
+        };
+        match apply_edit(&current_text, &loc, &op) {
+            EditResult::Ok { text, .. } => {
+                current_text = text;
+            }
+            EditResult::Err { reason } => return Err(reason),
+        }
+    }
+
+    let final_el_hash = hash_of(&current_text);
+    if current_text != before_snap.text {
+        pending_writes.push((
+            file_path.clone(),
+            before_snap.text.clone(),
+            current_text.clone(),
+            before_snap.hash.clone(),
+            final_el_hash.clone(),
+            false,
+        ));
+    }
+    if css_after != css_before || !css_existed {
+        pending_writes.push((
+            css_path.clone(),
+            css_before,
+            css_after,
+            css_before_hash,
+            css_after_hash,
+            !css_existed,
+        ));
+    }
+
+    // Write atomically with rollback if any later write fails.
+    let mut written: Vec<(PathBuf, Option<String>, bool)> = Vec::new();
+    for (path, before, after, _, _, created) in &pending_writes {
+        if let Some(parent) = path.parent()
+            && let Err(err) = std::fs::create_dir_all(parent)
+        {
+            for (wp, wb, wc) in written.into_iter().rev() {
+                if wc {
+                    let _ = std::fs::remove_file(wp);
+                } else if let Some(b) = wb {
+                    let _ = write_file_atomic(&wp, &b);
+                }
+            }
+            return Err(err.to_string());
+        }
+        if let Err(err) = write_file_atomic(path, after) {
+            for (wp, wb, wc) in written.into_iter().rev() {
+                if wc {
+                    let _ = std::fs::remove_file(wp);
+                } else if let Some(b) = wb {
+                    let _ = write_file_atomic(&wp, &b);
+                }
+            }
+            return Err(err.to_string());
+        }
+        written.push((path.clone(), Some(before.clone()), *created));
+    }
+
+    let label = match breakpoint {
+        ResponsiveBreakpoint::Tablet => "Edit tablet style",
+        ResponsiveBreakpoint::Phone => "Edit phone style",
+    };
+    let root_str = site_root.to_string_lossy().to_string();
+    let changes: Vec<NewChange> = pending_writes
+        .into_iter()
+        .map(
+            |(path, before, after, before_hash, after_hash, created)| NewChange {
+                file: path.to_string_lossy().to_string(),
+                before,
+                after,
+                before_hash,
+                after_hash,
+                label: label.to_string(),
+                run_id: None,
+                created,
+                root: Some(root_str.clone()),
+                rollback: None,
+            },
+        )
+        .collect();
+    if changes.len() > 1 {
+        history.record_group(changes);
+    } else if let Some(single) = changes.into_iter().next() {
+        history.record(single);
+    }
+
+    let loc = Location {
+        file: sel.file.clone(),
+        line: current_line,
+        column: sel.column,
+        name: sel.name.clone(),
+    };
+    let snap = snapshot_element(&current_text, &loc);
+    let h = history.state();
+    let attributes: Vec<SelectionAttribute> = snap.as_ref().map_or_else(
+        || sel.attributes.clone(),
+        |s| {
+            s.attributes
+                .iter()
+                .map(|a| SelectionAttribute {
+                    name: a.name.clone(),
+                    value: a.value.clone(),
+                })
+                .collect()
+        },
+    );
+    let (resp_id, resp_styles) = read_responsive_selection_meta(site_root, &attributes);
+    let updated_sel = ActiveSelection {
+        base_hash: final_el_hash,
+        line: current_line,
+        text: snap
+            .as_ref()
+            .map_or_else(|| sel.text.clone(), |s| s.text.clone()),
+        text_editable: snap.as_ref().map_or(sel.text_editable, |s| s.text_editable),
+        text_edit_reason: snap
+            .as_ref()
+            .and_then(|s| s.text_edit_reason.clone())
+            .or_else(|| sel.text_edit_reason.clone()),
+        attributes,
+        style: snap
+            .as_ref()
+            .map_or_else(|| sel.style.clone(), |s| s.style.clone()),
+        responsive_id: resp_id.or(Some(responsive_id)),
+        responsive_styles: Some(resp_styles),
+        history: HistoryFlags {
+            can_undo: h.can_undo,
+            can_redo: h.can_redo,
+        },
+        ..sel.clone()
+    };
+    Ok((updated_sel, None))
+}
+
+async fn apply_responsive_style_edit(
+    app: &AppHandle,
+    state: &AppState,
+    breakpoint: ResponsiveBreakpoint,
+    properties: BTreeMap<String, String>,
+    force: bool,
+) -> Value {
+    let mut guard = state.inner.lock().await;
+    let Some(site_root_str) = guard.site.as_ref().map(|s| s.root.clone()) else {
+        return json!({ "ok": false, "problem": "No site is currently open." });
+    };
+    let Some(sel) = guard.selection.clone() else {
+        return json!({ "ok": false, "problem": "No element is currently selected." });
+    };
+    let site_root = PathBuf::from(&site_root_str);
+    let res = apply_responsive_style_to_disk(
+        &site_root,
+        &mut guard.history,
+        &sel,
+        breakpoint,
+        &properties,
+        force,
+    );
+    match res {
+        Ok((_, Some(conflict))) => json!({
+            "ok": false,
+            "problem": "This file changed on disk since the element was selected.",
+            "conflict": conflict,
+        }),
+        Ok((updated_sel, None)) => {
+            guard.selection = Some(updated_sel.clone());
+            drop(guard);
+            state.emit_history(app).await;
+            let _ = app.emit_to("main", "cauldron:selection", &updated_sel);
+            json!({ "ok": true, "selection": updated_sel })
+        }
+        Err(problem) => json!({ "ok": false, "problem": problem }),
+    }
+}
+
+/// Applies inline style properties (for `base`) or responsive media-query overrides
+/// (for `tablet` / `phone`) to the currently selected element.
 #[tauri::command]
 pub async fn cauldron_apply_style(
     app: AppHandle,
     state: State<'_, AppState>,
     properties: BTreeMap<String, String>,
-    _layer: Option<String>,
+    layer: Option<String>,
 ) -> Result<Value, String> {
-    Ok(apply_selected_edit(
-        &app,
-        &state,
-        EditOperation::Style { properties },
-        "Edit style",
-    )
-    .await)
+    match layer.as_deref() {
+        None | Some("base") => Ok(apply_selected_edit(
+            &app,
+            &state,
+            EditOperation::Style { properties },
+            "Edit style",
+        )
+        .await),
+        Some("tablet") => Ok(apply_responsive_style_edit(
+            &app,
+            &state,
+            ResponsiveBreakpoint::Tablet,
+            properties,
+            false,
+        )
+        .await),
+        Some("phone") => Ok(apply_responsive_style_edit(
+            &app,
+            &state,
+            ResponsiveBreakpoint::Phone,
+            properties,
+            false,
+        )
+        .await),
+        Some(other) => {
+            Ok(json!({ "ok": false, "problem": format!("Unknown editing layer: {other}") }))
+        }
+    }
 }
 
 /// Force-writes an edit after refreshing the selection's base hash on user confirmation.
@@ -224,6 +658,31 @@ pub async fn cauldron_force_write(
     state: State<'_, AppState>,
     operation: Value,
 ) -> Result<Value, String> {
+    if operation.get("kind").and_then(Value::as_str) == Some("style") {
+        let layer = operation.get("layer").and_then(Value::as_str);
+        let bp = match layer {
+            Some("tablet") => Some(ResponsiveBreakpoint::Tablet),
+            Some("phone") => Some(ResponsiveBreakpoint::Phone),
+            _ => None,
+        };
+        if let Some(breakpoint) = bp {
+            let Ok(properties) = operation
+                .get("properties")
+                .cloned()
+                .ok_or(())
+                .and_then(|v| {
+                    serde_json::from_value::<BTreeMap<String, String>>(v).map_err(|_| ())
+                })
+            else {
+                return Ok(
+                    json!({ "ok": false, "problem": "Invalid responsive style properties." }),
+                );
+            };
+            return Ok(
+                apply_responsive_style_edit(&app, &state, breakpoint, properties, true).await,
+            );
+        }
+    }
     {
         let mut guard = state.inner.lock().await;
         if let Some(ref mut sel) = guard.selection
@@ -355,29 +814,360 @@ pub async fn cauldron_discard_drafts(state: State<'_, AppState>) -> Result<bool,
     Ok(clear_drafts(&state.user_data_dir, &active).is_ok())
 }
 
-/// Records a single content-collection draft.
-#[tauri::command]
-pub fn cauldron_content_draft(_payload: Value) -> bool {
-    true
+/// Payload for saving or clearing a single content-collection recovery draft.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentDraftPayload {
+    /// Site-relative entry file path.
+    pub file: String,
+    /// Content field name (`"text"` or frontmatter field).
+    pub field: String,
+    /// Unsaved value, or `None` to clear the draft.
+    pub value: Option<String>,
+    /// File hash when editing began.
+    pub base_hash: String,
+    /// Collection schema hash.
+    pub schema_hash: String,
 }
 
-/// Restores one crash-recovery draft.
+/// Records or clears a single content-collection recovery draft.
 #[tauri::command]
-pub fn cauldron_restore_draft(_draft: Draft) -> Value {
-    json!({ "ok": true })
-}
-
-/// Restores all crash-recovery drafts.
-#[tauri::command]
-pub async fn cauldron_restore_all_drafts(state: State<'_, AppState>) -> Result<Value, String> {
+pub async fn cauldron_content_draft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: ContentDraftPayload,
+) -> Result<bool, String> {
     let active_root = {
         let guard = state.inner.lock().await;
         guard.site.as_ref().map(|s| s.root.clone())
     };
-    if let Some(active) = active_root {
-        let _ = clear_drafts(&state.user_data_dir, &active);
+    let Some(active) = active_root else {
+        return Ok(false);
+    };
+    let key = format!("content:{}:{}", payload.file, payload.field);
+    let mut existing = load_drafts(&state.user_data_dir, &active).drafts;
+    existing.retain(|d| d.key != key);
+    if let Some(value) = payload.value {
+        existing.push(Draft {
+            key,
+            file: payload.file,
+            line: 1,
+            column: 1,
+            name: "content".to_string(),
+            field: format!("content:{}", payload.field),
+            value,
+            base_hash: Some(payload.base_hash),
+            schema_hash: Some(payload.schema_hash),
+            saved_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or_else(|_| "0".to_string(), |d| d.as_millis().to_string()),
+        });
     }
-    Ok(json!({ "ok": true, "restored": 0, "failed": 0 }))
+    let ok = if existing.is_empty() {
+        clear_drafts(&state.user_data_dir, &active).is_ok()
+    } else {
+        save_drafts(&state.user_data_dir, &active, &existing).is_ok()
+    };
+    if ok {
+        let _ = app.emit_to("main", "cauldron:drafts", json!({ "drafts": existing }));
+    }
+    Ok(ok)
+}
+
+fn resolve_draft_path(site_root: &Path, draft_file: &str) -> Option<PathBuf> {
+    let raw = Path::new(draft_file);
+    let candidate = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        site_root.join(raw)
+    };
+    is_inside(site_root, &candidate).then_some(candidate)
+}
+
+fn parse_draft_operation(field: &str, value: &str) -> Option<EditOperation> {
+    if field == "text" {
+        return Some(EditOperation::Text {
+            value: value.to_string(),
+        });
+    }
+    if let Some(name) = field.strip_prefix("attribute:")
+        && !name.is_empty()
+    {
+        return Some(EditOperation::Attribute {
+            name: name.to_string(),
+            value: Some(value.to_string()),
+        });
+    }
+    if let Some(prop) = field.strip_prefix("style:")
+        && !prop.is_empty()
+    {
+        let mut properties = BTreeMap::new();
+        properties.insert(prop.to_string(), value.to_string());
+        return Some(EditOperation::Style { properties });
+    }
+    None
+}
+
+type DraftGroupKey = (PathBuf, String);
+type DraftGroupItem = (usize, usize, Draft);
+
+fn plan_batch_draft_restores(site_root: &Path, queued: &[Draft]) -> Vec<Draft> {
+    let mut cache: HashMap<PathBuf, Option<(String, String)>> = HashMap::new();
+    let mut groups: HashMap<DraftGroupKey, Vec<DraftGroupItem>> = HashMap::new();
+    let mut passthrough: Vec<(usize, Draft)> = Vec::new();
+
+    for (idx, draft) in queued.iter().enumerate() {
+        let (Some(base_hash), Some(path)) = (
+            draft.base_hash.as_deref().filter(|s| !s.is_empty()),
+            resolve_draft_path(site_root, &draft.file),
+        ) else {
+            passthrough.push((idx, draft.clone()));
+            continue;
+        };
+        if draft.name == "content" {
+            passthrough.push((idx, draft.clone()));
+            continue;
+        }
+        let snap = cache
+            .entry(path.clone())
+            .or_insert_with(|| read_file(&path).ok().map(|s| (s.text, s.hash)));
+        let Some((text, hash)) = snap.as_ref() else {
+            passthrough.push((idx, draft.clone()));
+            continue;
+        };
+        if hash != base_hash {
+            passthrough.push((idx, draft.clone()));
+            continue;
+        }
+        let loc = Location {
+            file: path.to_string_lossy().to_string(),
+            line: draft.line as usize,
+            column: draft.column as usize,
+            name: draft.name.clone(),
+        };
+        let Some(tag) = find_tag(text, &loc) else {
+            passthrough.push((idx, draft.clone()));
+            continue;
+        };
+        let (line, col) = offset_to_line_col(text, tag.start);
+        let mut anchored = draft.clone();
+        anchored.line = u32::try_from(line).unwrap_or(draft.line);
+        anchored.column = u32::try_from(col).unwrap_or(draft.column);
+        groups
+            .entry((path, base_hash.to_string()))
+            .or_default()
+            .push((idx, tag.start, anchored));
+    }
+
+    let mut ordered: Vec<(usize, usize, Draft)> = passthrough
+        .into_iter()
+        .map(|(idx, d)| (idx, 0, d))
+        .collect();
+    for (_, mut items) in groups {
+        let first_idx = items.iter().map(|(i, _, _)| *i).min().unwrap_or(0);
+        items.sort_by_key(|a| std::cmp::Reverse(a.1));
+        for (pos, (_, _, draft)) in items.into_iter().enumerate() {
+            ordered.push((first_idx, pos, draft));
+        }
+    }
+    ordered.sort_by_key(|(base, pos, _)| (*base, *pos));
+    ordered.into_iter().map(|(_, _, d)| d).collect()
+}
+
+fn apply_single_draft(
+    site_root: &Path,
+    history: &mut History,
+    draft: &Draft,
+    carried_hash: Option<&str>,
+) -> Result<String, String> {
+    let Some(file_path) = resolve_draft_path(site_root, &draft.file) else {
+        return Err("That draft is not from this site.".to_string());
+    };
+    let disk = read_file(&file_path).map_err(|err| format!("Could not read draft file: {err}"))?;
+    let expected_hash = carried_hash.or(draft.base_hash.as_deref());
+    let Some(expected) = expected_hash.filter(|h| !h.is_empty()) else {
+        return Err(
+            "The draft is kept, but its original file version no longer matches. Nothing was overwritten."
+                .to_string(),
+        );
+    };
+    if disk.hash != expected {
+        return Err(
+            "The draft is kept, but its original file version no longer matches. Nothing was overwritten."
+                .to_string(),
+        );
+    }
+
+    if draft.name == "content" {
+        let rel = relative_to_root(site_root, &file_path.to_string_lossy());
+        let field_name = if draft.field == "content:text" || draft.field == "text" {
+            "text".to_string()
+        } else {
+            draft
+                .field
+                .strip_prefix("content:")
+                .unwrap_or(&draft.field)
+                .to_string()
+        };
+        let schema = draft
+            .schema_hash
+            .clone()
+            .unwrap_or_else(|| compute_schema_hash(site_root));
+        let mut change = BTreeMap::new();
+        change.insert(field_name, draft.value.clone());
+        return save_entry_fields(site_root, &rel, &disk.hash, &schema, &change)
+            .map_err(|err| err.to_string());
+    }
+
+    let Some(op) = parse_draft_operation(&draft.field, &draft.value) else {
+        return Err(
+            "That draft cannot be restored in this version of Cauldron. The draft is kept."
+                .to_string(),
+        );
+    };
+    let loc = Location {
+        file: file_path.to_string_lossy().to_string(),
+        line: draft.line as usize,
+        column: draft.column as usize,
+        name: draft.name.clone(),
+    };
+    let (after_text, after_hash) = match apply_edit(&disk.text, &loc, &op) {
+        EditResult::Ok { text, hash, .. } => (text, hash),
+        EditResult::Err { reason } => return Err(reason),
+    };
+    write_file_atomic(&file_path, &after_text)
+        .map_err(|err| format!("Could not write restored draft: {err}"))?;
+    history.record(NewChange {
+        file: file_path.to_string_lossy().to_string(),
+        before: disk.text,
+        after: after_text,
+        before_hash: disk.hash,
+        after_hash: after_hash.clone(),
+        label: "Restore draft".to_string(),
+        run_id: None,
+        created: false,
+        root: Some(site_root.to_string_lossy().to_string()),
+        rollback: None,
+    });
+    Ok(after_hash)
+}
+
+/// Restores one crash-recovery draft and removes it only after the edit succeeds.
+#[tauri::command]
+pub async fn cauldron_restore_draft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    draft: Draft,
+) -> Result<Value, String> {
+    let apply_res = {
+        let mut guard = state.inner.lock().await;
+        let Some(site_root_str) = guard.site.as_ref().map(|s| s.root.clone()) else {
+            return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+        };
+        let site_root = PathBuf::from(&site_root_str);
+        apply_single_draft(&site_root, &mut guard.history, &draft, None).map(|_| site_root_str)
+    };
+    match apply_res {
+        Ok(active) => {
+            let mut remaining = load_drafts(&state.user_data_dir, &active).drafts;
+            remaining.retain(|item| item.key != draft.key);
+            if remaining.is_empty() {
+                let _ = clear_drafts(&state.user_data_dir, &active);
+            } else {
+                let _ = save_drafts(&state.user_data_dir, &active, &remaining);
+            }
+            let _ = app.emit_to("main", "cauldron:drafts", json!({ "drafts": remaining }));
+            state.emit_history(&app).await;
+            Ok(json!({ "ok": true }))
+        }
+        Err(problem) => Ok(json!({ "ok": false, "problem": problem })),
+    }
+}
+
+/// Restores all crash-recovery drafts through checked write paths, preserving any that fail.
+#[tauri::command]
+pub async fn cauldron_restore_all_drafts(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
+    let (active, queued, restored_keys, restored, failed, first_problem) = {
+        let mut guard = state.inner.lock().await;
+        let Some(site_root_str) = guard.site.as_ref().map(|s| s.root.clone()) else {
+            return Ok(json!({
+                "ok": false,
+                "restored": 0,
+                "failed": 0,
+                "problem": "No site is currently open.",
+            }));
+        };
+        let queued = load_drafts(&state.user_data_dir, &site_root_str).drafts;
+        if queued.is_empty() {
+            return Ok(json!({ "ok": true, "restored": 0, "failed": 0 }));
+        }
+        let site_root = PathBuf::from(&site_root_str);
+        let planned = plan_batch_draft_restores(&site_root, &queued);
+        let mut carried_hashes: HashMap<(PathBuf, String), String> = HashMap::new();
+        let mut restored_keys: HashSet<String> = HashSet::new();
+        let mut restored = 0_usize;
+        let mut failed = 0_usize;
+        let mut first_problem: Option<String> = None;
+
+        for draft in &planned {
+            let key_opt = resolve_draft_path(&site_root, &draft.file)
+                .and_then(|p| draft.base_hash.as_ref().map(|h| (p, h.clone())));
+            let carried = key_opt
+                .as_ref()
+                .and_then(|k| carried_hashes.get(k).map(String::as_str));
+            match apply_single_draft(&site_root, &mut guard.history, draft, carried) {
+                Ok(new_hash) => {
+                    restored += 1;
+                    restored_keys.insert(draft.key.clone());
+                    if let Some(k) = key_opt {
+                        carried_hashes.insert(k, new_hash);
+                    }
+                }
+                Err(err) => {
+                    failed += 1;
+                    if first_problem.is_none() {
+                        first_problem = Some(err);
+                    }
+                }
+            }
+        }
+        (
+            site_root_str,
+            queued,
+            restored_keys,
+            restored,
+            failed,
+            first_problem,
+        )
+    };
+
+    if restored > 0 {
+        let remaining: Vec<Draft> = queued
+            .into_iter()
+            .filter(|d| !restored_keys.contains(&d.key))
+            .collect();
+        if remaining.is_empty() {
+            let _ = clear_drafts(&state.user_data_dir, &active);
+        } else {
+            let _ = save_drafts(&state.user_data_dir, &active, &remaining);
+        }
+        let _ = app.emit_to("main", "cauldron:drafts", json!({ "drafts": remaining }));
+        state.emit_history(&app).await;
+    }
+
+    if failed == 0 {
+        Ok(json!({ "ok": true, "restored": restored, "failed": 0 }))
+    } else {
+        Ok(json!({
+            "ok": false,
+            "restored": restored,
+            "failed": failed,
+            "problem": first_problem.unwrap_or_else(|| "Some drafts could not be restored.".to_string()),
+        }))
+    }
 }
 
 /// Lists top-level sections on an Astro page.
@@ -804,4 +1594,189 @@ fn relative_to_root(root: &Path, file: &str) -> String {
         return rel.to_string_lossy().replace('\\', "/");
     }
     file.trim_start_matches('/').to_string()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    struct TempDirGuard(PathBuf);
+
+    impl TempDirGuard {
+        fn new(label: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "cauldron-edit-test-{label}-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+            std::fs::create_dir_all(&path).expect("create tempdir");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn restore_draft_applies_edit_and_refuses_stale_hash() {
+        let tmp = TempDirGuard::new("draft");
+        let page = tmp.path().join("src/pages/index.astro");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let initial = "<main>\n  <h1>Old Heading</h1>\n  <p>Old Body</p>\n</main>\n";
+        std::fs::write(&page, initial).unwrap();
+        let base_hash = hash_of(initial);
+        let mut history = History::new();
+
+        // Stale draft must fail without modifying the file.
+        let stale = Draft {
+            key: "stale".to_string(),
+            file: "src/pages/index.astro".to_string(),
+            line: 2,
+            column: 3,
+            name: "h1".to_string(),
+            field: "text".to_string(),
+            value: "Should Not Write".to_string(),
+            base_hash: Some("wronghash".to_string()),
+            schema_hash: None,
+            saved_at: "2026-12-26T00:00:00Z".to_string(),
+        };
+        assert!(apply_single_draft(tmp.path(), &mut history, &stale, None).is_err());
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), initial);
+
+        // Multi-draft batch on the same snapshot applies bottom-to-top cleanly.
+        let d_h1 = Draft {
+            key: "h1".to_string(),
+            file: "src/pages/index.astro".to_string(),
+            line: 2,
+            column: 3,
+            name: "h1".to_string(),
+            field: "text".to_string(),
+            value: "New Heading".to_string(),
+            base_hash: Some(base_hash.clone()),
+            schema_hash: None,
+            saved_at: "2026-12-26T00:00:00Z".to_string(),
+        };
+        let d_p = Draft {
+            key: "p".to_string(),
+            file: "src/pages/index.astro".to_string(),
+            line: 3,
+            column: 3,
+            name: "p".to_string(),
+            field: "text".to_string(),
+            value: "New Body".to_string(),
+            base_hash: Some(base_hash),
+            schema_hash: None,
+            saved_at: "2026-12-26T00:00:00Z".to_string(),
+        };
+        let planned = plan_batch_draft_restores(tmp.path(), &[d_h1, d_p]);
+        let mut carried: Option<String> = None;
+        for d in &planned {
+            carried = Some(
+                apply_single_draft(tmp.path(), &mut history, d, carried.as_deref())
+                    .expect("draft applies"),
+            );
+        }
+        let after = std::fs::read_to_string(&page).unwrap();
+        assert!(after.contains("<h1>New Heading</h1>"));
+        assert!(after.contains("<p>New Body</p>"));
+    }
+
+    #[test]
+    fn responsive_style_writes_media_query_and_layout_import_and_removes_property() {
+        let tmp = TempDirGuard::new("responsive");
+        let layouts = tmp.path().join("src/layouts");
+        let pages = tmp.path().join("src/pages");
+        std::fs::create_dir_all(&layouts).unwrap();
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(tmp.path().join("cauldron")).unwrap();
+        std::fs::write(tmp.path().join("cauldron/tokens.css"), ":root {}").unwrap();
+        std::fs::write(
+            layouts.join("Base.astro"),
+            "---\nimport '../../cauldron/tokens.css';\n---\n<html><body><slot /></body></html>\n",
+        )
+        .unwrap();
+        let page_path = pages.join("index.astro");
+        let page_src = "---\nimport Base from '../layouts/Base.astro';\n---\n<Base>\n  <h1>Hello</h1>\n</Base>\n";
+        std::fs::write(&page_path, page_src).unwrap();
+
+        let sel = ActiveSelection {
+            id: "sel-1".to_string(),
+            base_hash: hash_of(page_src),
+            file: page_path.to_string_lossy().to_string(),
+            line: 5,
+            column: 3,
+            name: "h1".to_string(),
+            text: "Hello".to_string(),
+            text_editable: true,
+            text_edit_reason: None,
+            attributes: Vec::new(),
+            style: BTreeMap::new(),
+            responsive_id: None,
+            responsive_styles: None,
+            page_url: "http://127.0.0.1:4321/".to_string(),
+            dom_path: "h1".to_string(),
+            history: HistoryFlags::default(),
+        };
+        let mut history = History::new();
+        let mut props = BTreeMap::new();
+        props.insert("font-size".to_string(), "24px".to_string());
+
+        let (updated, conflict) = apply_responsive_style_to_disk(
+            tmp.path(),
+            &mut history,
+            &sel,
+            ResponsiveBreakpoint::Phone,
+            &props,
+            false,
+        )
+        .expect("phone edit");
+        assert!(conflict.is_none());
+        let rid = updated.responsive_id.clone().expect("responsive_id set");
+        assert_eq!(
+            updated
+                .responsive_styles
+                .as_ref()
+                .and_then(|m| m.phone.get("font-size"))
+                .map(String::as_str),
+            Some("24px")
+        );
+
+        let css = std::fs::read_to_string(tmp.path().join("cauldron/responsive.css")).unwrap();
+        assert!(css.contains("@media (max-width: 375px)"));
+        assert!(css.contains(&format!("[data-cauldron-r=\"{rid}\"]")));
+        assert!(css.contains("font-size: 24px !important;"));
+
+        let layout = std::fs::read_to_string(layouts.join("Base.astro")).unwrap();
+        assert!(layout.contains("cauldron/responsive.css"));
+
+        let page_after = std::fs::read_to_string(&page_path).unwrap();
+        assert!(page_after.contains(&format!("data-cauldron-r=\"{rid}\"")));
+        assert!(!page_after.contains("style="));
+
+        // Removing the property clears it from responsive.css cleanly.
+        let mut clear = BTreeMap::new();
+        clear.insert("font-size".to_string(), String::new());
+        let (cleared, _) = apply_responsive_style_to_disk(
+            tmp.path(),
+            &mut history,
+            &updated,
+            ResponsiveBreakpoint::Phone,
+            &clear,
+            false,
+        )
+        .expect("clear phone edit");
+        assert!(
+            cleared
+                .responsive_styles
+                .as_ref()
+                .is_none_or(|m| m.phone.is_empty())
+        );
+    }
 }
