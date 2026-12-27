@@ -1,94 +1,73 @@
 # Quality checks on a generated site
 
-This is what Cauldron measures when you run Quality on a site. The code lives in `src/main/quality.ts` (page and site findings), `src/main/taste-check.ts` (the taste pass), `src/main/contrast.ts` (contrast maths) and `src/main/seo.ts` (SEO findings). Findings are `pass`, `fail`, `unknown` (a check could not run) or `info` (an opinion).
+This is what Cauldron checks when you run Quality on a site. The code lives in `crates/cauldron-quality/src/lib.rs` (static quality audit orchestration), `crates/cauldron-quality/src/build.rs` (Astro build), `crates/cauldron-quality/src/tastes.rs` (taste rules and evaluators), `crates/cauldron-quality/src/taste_change.rs` (static CSS taste checks), `crates/cauldron-catalogue/src/contrast.rs` (contrast maths), and `crates/cauldron-edit/src/seo.rs` (SEO constants).
 
-Each page is checked at 375, 768 and 1280px. Per-width findings carry the width in the id; structure and SEO checks use the 1280px pass. Findings about an agent run's own output are labelled "Agent changes:" and use `taste-change-*` ids, so they cannot collide with the whole-site rows.
-
-Thresholds below are the ones in the source. Where the code records a number but does not set a pass bar, this page says so.
+Findings carry a status — `pass`, `fail`, `unknown` (could not run / not executed), or `info` (an opinion) — and a kind (`measured`, `failure`, or `opinion`).
 
 ## The contrast bars
 
-`src/main/contrast.ts` exports four constants. A large text node is one with `fontSize >= 24`, or `fontWeight >= 700` and `fontSize >= 18.66`.
+`crates/cauldron-catalogue/src/contrast.rs` defines four constants. A large text node is one with `fontSize >= 24`, or `fontWeight >= 700` and `fontSize >= 18.66`.
 
 | Constant              | Value | Applies to                                        |
 | --------------------- | ----- | ------------------------------------------------- |
 | `TEXT_CONTRAST`       | 4.5:1 | Body text                                         |
-| `LARGE_TEXT_CONTRAST` | 3:1   | Large text                                        |
+| `LARGE_TEXT_CONTRAST` | 3.0:1 | Large text                                        |
 | `BUTTON_CONTRAST`     | 4.5:1 | Button labels                                     |
-| `FOCUS_CONTRAST`      | 3:1   | Keyboard focus indicator against its surroundings |
+| `FOCUS_CONTRAST`      | 3.0:1 | Keyboard focus indicator against its surroundings |
 
-Ratios are computed from parsed hex, `rgb()/rgba()`, `hsl()/hsla()` or the small set of named colours. Translucent colours are painted over the colour behind them first. If a colour cannot be parsed, the ratio is 0.
+These thresholds are used when computing direction contrast tables in `cauldron/DESIGN.md` and in Rust contrast/focus evaluators (`summarise_text_contrast`, `summarise_button_contrast`, `judge_focus`).
 
-## Page and site findings
+## What `run_static_quality_audit` runs today
 
-Pass conditions in this table are exact: the code compares counts to zero unless it says otherwise.
+`cauldron_quality_run` (and the MCP `run_quality` tool) call `run_static_quality_audit(root, direction)`. It performs a static build-output scan without launching a headless browser:
 
-| Check                              | What it measures                                         | Pass condition                                                                                                          | Why it matters                                                            |
-| ---------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The site builds                    | The Astro build result                                   | Build succeeds; otherwise the finding fails with the log tail                                                           | There is nothing to review if the build is broken                         |
-| The page loads                     | A probe response at each width                           | Probe returns data                                                                                                      | Without it, every other check on that width is skipped                    |
-| No horizontal overflow             | `scrollWidth` against `clientWidth`                      | Fails when scroll width exceeds client width by more than 2px                                                           | Sideways scroll on a phone is a real layout fault                         |
-| Fonts were ready before measuring  | `document.fonts.status` on the 1280px pass               | `loaded`; otherwise `unknown`, not a pass                                                                               | Text size, spacing and contrast may have been measured on a fallback font |
-| Text has enough contrast           | Sampled text nodes from `h1`–`h6`, `p`, `button` and `a` | Every sample meets its 4.5:1 or 3:1 threshold; detail reports the lowest ratio                                          | Small pale text is the most common measured failure                       |
-| Button text has enough contrast    | Sampled button nodes                                     | Every button label reaches 4.5:1; "No buttons" is a pass                                                                | A tinted fill can still fail against its label                            |
-| Automated accessibility (axe)      | axe rules against WCAG 2.1 A and AA                      | Zero violations; `unknown` if axe cannot run                                                                            | Catches a broad class of markup and ARIA faults                           |
-| Images have alternative text       | Images with no `alt` attribute                           | Count is zero                                                                                                           | Missing alt is a concrete, fixable fault                                  |
-| Form fields are labelled           | Fields with no label                                     | Count is zero                                                                                                           | Unlabelled fields are unusable with a screen reader                       |
-| Headings are in order              | `h1` count and heading levels in DOM order               | Exactly one `h1`, and no level jumps by more than one                                                                   | A skipped level breaks the document outline                               |
-| The page says what language it is  | `lang` on `<html>` and a `<main>` landmark               | Both present                                                                                                            | Assistive tech and landmarks need both                                    |
-| Buttons and links say what they do | Controls with no accessible name                         | Count is zero                                                                                                           | A nameless control cannot be announced                                    |
-| The hierarchy is clear             | Visible computed heading sizes by level versus body size | Only when a direction is supplied: sizes step down strictly by level, and the smallest heading is larger than body text | Size ordering is the visible half of hierarchy                            |
-| Internal links work                | Each distinct same-origin link, first 60                 | Every fetch returns under HTTP 400                                                                                      | Broken internal links are easy to miss by eye                             |
-| Every page has a title             | Non-empty `<title>` from the built page                  | No page has an empty title                                                                                              | Basic SEO and tab identity                                                |
-| Every page has a description       | Meta description length                                  | Non-empty and at most 160 characters (`SEO_DESCRIPTION_MAX`)                                                            | Search snippets need a bounded description                                |
-| Share images have alternative text | `og:image:alt` where `og:image` is set                   | Every page with a share image has alt text                                                                              | Shared cards need the same alt discipline as page images                  |
+| Finding / Metric             | What it measures                                                             | Pass condition or status                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `build`                      | Production build via `build_site()` (`<pm> run build`, 300s timeout)         | Build exits `0` and outputs `dist/`; otherwise `fail` with log tail                                          |
+| HTML size (`<route>`)        | Built file size of each `.html` file in `dist/` (KB)                         | Recorded metric (no pass/fail threshold)                                                                     |
+| `lang-<route>`               | Presence of `<html ... lang=...>` and `<main` in each built HTML file        | Both present                                                                                                 |
+| `seo-title`                  | Non-empty `<title>` across built pages                                       | Every built page has a non-empty title                                                                       |
+| `seo-description`            | `<meta name="description">` length (`SEO_DESCRIPTION_MAX = 160`)             | Every built page has a description of 1–160 characters                                                       |
+| `seo-share-image-alt`        | `og:image:alt` when `og:image` is set                                        | Every page with a share image includes alt text                                                              |
+| `taste-side-stripes-<route>` | Inline `<style>` solid left/right/inline-start/inline-end borders of 2px+    | Zero violations (runs when a direction is active)                                                            |
+| `taste-accents-<route>`      | Generic SaaS accents (`#2563eb`, `#3b82f6`, `#7c3aed`, `#6366f1`, `#4f46e5`) | Zero when not in the direction palette (runs when a direction is active)                                     |
+| `taste-spacing-<route>`      | Off-scale `margin`, `padding`, or `gap` declarations vs `direction.spacing`  | Matches direction scale (runs when a direction is active)                                                    |
+| `taste-type-<route>`         | Off-scale `font-size` declarations vs `direction.type_scale`                 | Matches direction scale (runs when a direction is active)                                                    |
+| `taste-radius-<route>`       | Off-scale `border-*-radius` values below 900px vs `direction.radii`          | Matches direction scale (runs when a direction is active)                                                    |
+| `taste-tokens-<route>`       | Hard-coded tokenizable declarations vs `var(--cauldron-*)`                   | At most 5% hard-coded (runs when a direction is active)                                                      |
+| `browser-checks-unverified`  | Live browser checks at 375px, 768px, and 1280px                              | Always `unknown` (`kind: "failure"`): horizontal overflow, rendered contrast, and keyboard focus are not run |
+| `opinion-ai-look`            | Reminder that overall visual taste is a person's call                        | Always `info` (`kind: "opinion"`)                                                                            |
 
-Load time, script count and HTML size are also recorded as measured values per page and width. The code records no pass threshold for them, so they are not findings.
+## The 15 `TASTE_RULES`
 
-## Taste findings
+`crates/cauldron-quality/src/tastes.rs` defines the 15 named taste rules carried into agent prompts and backed by static CSS checks and Rust evaluator helpers:
 
-`measureTaste` runs on the rendered page when a design direction is chosen. Most findings pass when the violation count is zero.
-
-| Check                                        | What it measures                                                                  | Pass condition or threshold                                                                                    | Why it matters                                                                         |
-| -------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| No unchosen default fonts                    | First computed font family of `h1`–`h6`, `p`, `button`, `a`                       | Must be the direction's display or body family; Inter, Roboto, Arial and system-ui are flagged when not chosen | Default fonts undo the chosen direction                                                |
-| No pure black                                | Pure black text or a large black fill                                             | None, unless the direction names pure black (then the failure is waived and an opinion is added)               | Harsh contrast on large areas                                                          |
-| No cards inside cards                        | Rounded, bordered or shadowed boxes nested inside another such box                | Zero                                                                                                           | Nested cards read as generated UI                                                      |
-| No side stripes                              | Solid one-sided left/right bars of 2px or more, or the inset-shadow equivalent    | Zero                                                                                                           | The even border or tinted box is preferred; hairlines and dashed rules are not stripes |
-| No tired blue-purple gradients               | Gradient stops in the blue-purple hue range 210–290                               | Zero, unless the direction names two or more blue-purple colours                                               | The default SaaS look                                                                  |
-| No unchosen generic SaaS accents             | Five known blue/purple accent colours                                             | Zero when the colour is not in the direction's palette                                                         | Stops an off-palette highlight slipping in                                             |
-| First fonts match the direction              | Computed first font family                                                        | Matches display or body family                                                                                 | Pairs with the default-font check                                                      |
-| Colours follow the direction                 | Computed `color` and `background-color`                                           | Value is in the direction palette, or a `color-mix()` that references a `--cauldron-*` token                   | Keeps the site on its own tokens                                                       |
-| Spacing, type and radii follow the direction | Computed margins, padding, gaps, font sizes and corner radii                      | Each value within 0.6px of a scale token                                                                       | Small drift is tolerated; larger drift fails                                           |
-| Tokens rather than hard-coded values         | Declarations of colour, border colour, margin, padding or gap on matched elements | At most 5% of those declarations may be hard-coded (`hardcoded / declarations > 0.05` fails)                   | Hard-coded values stop the direction from applying                                     |
-| No emoji used as interface icons             | Emoji in `button`, `nav` and `li` text                                            | Zero; Unicode arrows U+2190–U+21FF are excluded                                                                | Typographic arrows are punctuation, not icons                                          |
-| Labels are not truncated                     | `text-overflow: ellipsis` or overflowing scroll width on `button` and `nav a`     | Zero                                                                                                           | A cut-off label hides the action                                                       |
-| Interactive parts can be reached by keyboard | Real Tab presses over focusable controls                                          | Every audited control is reached                                                                               | Unreachable controls are a keyboard failure                                            |
-| Focus is visible on controls                 | Focus indicator after Tab                                                         | Every reached control has one; alpha below 0.5 counts as missing                                               | A ring that is absent fails here                                                       |
-| Focus indicator is visible at 3:1 or better  | Same sample, judged against the page behind it (or the parent when offset)        | 3:1; weaker rings fail with the measured ratio                                                                 | Presence alone was the old false pass                                                  |
-| Controls have a visible hover state          | Computed style signature before and after forced `:hover`                         | Signature must change                                                                                          | Selected and pressed states do not excuse a missing hover                              |
-| Controls have a visible disabled state       | Same signature with `disabled` applied, where supported                           | Must differ from resting style when the control has a disabled state                                           | Disabled is not the same as resting                                                    |
-| Motion respects reduced-motion               | Animation and transition durations with reduced motion emulated                   | No duration above 0.01s                                                                                        | Respect the user's setting                                                             |
-
-The hover/disabled signature covers the control and up to its first 40 descendants, across `color`, `backgroundColor`, `borderColor`, `boxShadow`, `outline`, `textDecoration`, `textDecorationThickness`, `textUnderlineOffset`, `opacity`, `transform` and `filter`. The focus and hover probes use forced pseudo-states and synthetic Tab events; details name the controls that failed.
-
-`checkSite` passes `includeContrast: false` to the taste pass because it has already done its own text and button contrast pass. The taste pass does the rest. A pure-black or blue-purple direction gets an extra `info` opinion once per page, at the desktop width, saying the choice is deliberate but risky.
+1. `no-side-stripes` — No coloured side stripes on cards
+2. `no-busy-chips` — No busy chips or unnecessary button clutter
+3. `no-nested-cards` — No cards inside cards
+4. `use-direction-tokens` — Use design direction tokens
+5. `no-default-fonts` — No unchosen system/default fonts
+6. `no-pure-black` — No raw pure black unless named
+7. `no-saas-gradients` — No tired blue-purple gradients
+8. `no-generic-saas-accents` — No generic SaaS blue/indigo accents
+9. `contrast-text-and-buttons` — Readable text and button contrast
+10. `clear-heading-hierarchy` — Clear heading hierarchy
+11. `keyboard-and-focus` — Keyboard reachability and 3:1 focus rings
+12. `hover-and-disabled-states` — Distinct hover and disabled states
+13. `respect-reduced-motion` — Respect `prefers-reduced-motion`
+14. `no-emoji-icons` — No emoji as interface icons
+15. `no-truncated-labels` — No truncated navigation or button labels
 
 ## Reading a report
 
 - `info` rows are opinions, not failures. Read them; do not count them as defects.
-- `unknown` means the check could not run. It is not a pass.
-- Details name the page, often the width, and usually the element or control. Start there rather than at the status column.
-- A control that cannot be reached by Tab is counted by `keyboard`, not by `focus`. The code separates the two on purpose.
-- Direction exceptions are narrow: pure black is waived when the direction names it, and blue-purple gradients are waived when the direction names two or more blue-purple colours. Both get an `info` opinion. Nothing else in the taste table is waived.
+- `unknown` means the check did not run. It is **not** a pass.
+- `browser-checks-unverified` stays visible on every static audit so live browser checks are never falsely reported as passing. Use **Compare widths** in the Editor to inspect 375px, 768px, and 1280px layouts yourself.
 
-## What the checks cannot catch
+## What the static audit cannot catch
 
-- **Overall "AI look" is a person's call.** The code says so explicitly and reports it as `info`, not a measurement. Look at the built page yourself.
-- **axe is automated WCAG 2.1 A and AA.** It does not replace screen-reader or manual keyboard testing. The focus checks use forced pseudo-states and synthetic Tab presses, so assistive-technology behaviour is outside their scope.
-- **Contrast sampling is limited.** The dedicated contrast pass samples text in headings, paragraphs, buttons and links only. The background walk skips gradients. Focus rings with alpha below 0.5 are treated as missing rather than measured.
-- **Taste thresholds are deliberately loose in places.** Spacing, type and radius use a 0.6px tolerance; up to 5% of the scanned declarations can be hard-coded; a side stripe must be at least 2px on a box at least 16px tall; emoji and truncated-label checks look only at specific element types.
-- **SEO is three fields.** Title, description length and share-image alt. Nothing here checks canonical tags, keywords, structured data or schema.
-- **The link check fetches the first 60 distinct internal links** and judges HTTP status only. It does not check link text, external links or what the target page says.
-- **A check that cannot run is reported as `unknown`,** never silently as a pass. That includes fonts not finishing within five seconds, a failed probe, or axe throwing. Read the detail before calling a report clean.
-- **Measurements are of built output at three widths.** Source files, editor behaviour and anything outside those widths are not covered by these checks.
+- **No live browser or `axe-core` pass runs today.** Horizontal overflow, rendered glyph contrast, font-load readiness, automated `axe` WCAG rules, DOM Tab order, forced `:hover`/`disabled` states, and `prefers-reduced-motion` runtime durations are not measured automatically in `run_static_quality_audit()`.
+- **No internal link HTTP check runs in the static audit.**
+- **External stylesheets and JS-rendered markup** outside inline `<style>` tags in built HTML are not scanned by `check_taste_of_css()`.
+- **SEO checks cover three fields only:** `<title>`, meta description length, and `og:image:alt`. Canonical tags, structured data, and schema are not checked.
+- **Overall "AI look" is a person's call.** Inspect the built pages directly.

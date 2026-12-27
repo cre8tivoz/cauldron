@@ -1,21 +1,23 @@
 /**
- * Side-by-side preview geometry (WDL-244, first step).
+ * Side-by-side preview geometry.
  *
- * The preview itself is a native `WebContentsView` laid over the stage, so a
- * "compare" layout is not CSS: each column is a real child view, positioned in
- * window coordinates and scaled with the page zoom factor. Keeping the page's
- * CSS width at the breakpoint is the whole point — media queries have to fire
- * at their real width — so the view is scaled *down* to fit the column rather
+ * The preview itself is a native Tauri child webview laid over the stage, so a
+ * "compare" layout is not CSS: each column is a real child webview
+ * (`compare-phone`, `compare-tablet`, `compare-desktop`), positioned in window
+ * coordinates and scaled with the webview zoom factor. Keeping the page's CSS
+ * width at the breakpoint is the whole point — media queries have to fire at
+ * their real width — so the webview is scaled *down* to fit the column rather
  * than being squeezed.
  *
- * Pure so the arithmetic can be tested without Electron.
+ * Pure so the arithmetic can be tested without the desktop shell.
  */
 
 /**
- * Chromium refuses to scale a page below a quarter of its size, so a column
- * narrower than this fraction of its breakpoint cannot show the true width. The
- * columns are sized in proportion to their breakpoints (see `.stage-compare`
- * in the stylesheet), which keeps every frame at the same zoom.
+ * Compare zoom stops at a quarter of full size (enforced in
+ * `src-tauri/src/preview.rs`), so a column narrower than this fraction of its
+ * breakpoint cannot show the true width. The columns are sized in proportion to
+ * their breakpoints (see `.stage-compare` in the stylesheet), which keeps every
+ * frame at the same zoom.
  */
 export const MIN_ZOOM = 0.25;
 
@@ -32,11 +34,11 @@ export const COMPARE_GAP = 12;
 /**
  * The narrowest stage that can show all three widths truthfully.
  *
- * Chromium will not scale a page below `MIN_ZOOM`, so this is a hard floor, not
- * a target: below it the native views would be wider than their columns and
- * would spill over the editor panels, because CSS cannot clip a child
- * `WebContentsView`. The stage says there is not enough room instead of drawing
- * a comparison that isn't one.
+ * Because compare zoom will not go below `MIN_ZOOM`, this is a hard floor, not
+ * a target: below it the native child webviews would be wider than their
+ * columns and would spill over the editor panels, because CSS cannot clip a
+ * native child webview. The stage says there is not enough room instead of
+ * drawing a comparison that isn't one.
  */
 export function minimumStageWidth(): number {
   return (

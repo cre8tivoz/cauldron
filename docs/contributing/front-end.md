@@ -6,7 +6,7 @@ If you can write CSS, you can work here. Keep it small, keep it token-based, and
 
 ## The window and the layout contract
 
-The main window opens at 1440 x 900 and cannot go below 1280 x 800 (`src/main/index.ts`). The `.app` shell in `src/index.css` also sets `min-width: 1280px` and hides overflow. Do not design a flow that needs a narrower window.
+The main window opens at 1440 x 900 and cannot go below 1280 x 800 (`src-tauri/tauri.conf.json`). The `.app` shell in `src/index.css` also sets `min-width: 1280px` and hides overflow. Do not design a flow that needs a narrower window.
 
 | Region          | Size                                           | Source       |
 | --------------- | ---------------------------------------------- | ------------ |
@@ -25,9 +25,10 @@ Within `.panes`, the build view is three columns: agent on the left (default 400
 | `src/components/TopBar.tsx`       | Toolbar, panel toggles, history, Select and Publish                               |
 | `src/components/PreviewStage.tsx` | Preview toolbar, page creation, compare slots                                     |
 | `src/components/Inspector.tsx`    | Element, Outline and Photos tabs                                                  |
-| `src/preview/preload.ts`          | Isolated observation of the previewed page                                        |
+| `src/tauri-bridge.ts`             | Typed `window.cauldron` wrapper over Tauri `invoke` and `listen`                  |
+| `src-tauri/src/preview.rs`        | Isolated native child preview webviews and loopback intent receiver               |
 
-The preview is **not** a DOM element in the middle column. It is a separate, sandboxed native view laid over a rectangle the React stage reports through `setPreviewBounds`. Compare mode lays three views over three empty slots (375, 768 and 1280px wide, in the same proportion in CSS) using `setCompareFrames`. When a modal dialog is open, or Compare is on, App sends a zero-sized preview rectangle: a native child view would otherwise sit above the dialog. `src/preview/preload.ts` is isolated and has no editor or filesystem power; the main process validates and writes every change.
+The preview is **not** a DOM element in the middle column. It is a separate native Tauri child webview (`preview`) laid over a rectangle the React stage reports through `setPreviewBounds`, with zero Tauri IPC capabilities (`src-tauri/capabilities/main.json`). Compare mode lays three child webviews (`compare-phone`, `compare-tablet`, `compare-desktop`) over three empty slots (375, 768 and 1280px wide, in the same proportion in CSS) using `setCompareFrames`. When a modal dialog or overlay is open, or Compare is on, App sends a zero-sized preview rectangle (`webview.hide()`): a native child webview would otherwise sit above the dialog. The preview init script in `src-tauri/src/preview.rs` has no editor or filesystem power; it posts only trusted intents (`pick`, `height`, `exit-preview`) to a token-authenticated loopback HTTP receiver validated against the active Astro dev-server origin.
 
 If the stage is too narrow for three real widths, `PreviewStage` shows "Not enough room to compare" and clears the frames rather than letting them overlap the panels.
 
@@ -92,23 +93,23 @@ Use the pairs as they are used in the source: `--text`/`--muted` for text on `--
 
 **Every `var()` name must be defined in both themes.** An undefined custom property makes the declaration invalid at computed-value time, so the browser's initial or inherited value wins. That is how a light-mode panel quietly loses its surface or text colour. Site tokens (`--cauldron-*`) and direction-card tokens (`--dm-*`) are a separate namespace and are exempt from the app-chrome guard.
 
-## Hard rules, and the tests that guard them
+## Hard rules, and how they are guarded
 
-These came out of real defects. `scripts/test-core.mjs` checks the source text, so a regression fails `npm test` without needing a Mac.
+These came out of real defects. Keep them intact when adding or updating surfaces:
 
-| Rule                                               | Do this instead                                                                                                                                                                                       | Guard in `scripts/test-core.mjs`                                                                                           |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| No coloured side stripes on cards, notices or rows | Even border, tinted background, or a full-width rule. Stripes are solid left/right borders of 2px+ (0.125rem/em+) or inset shadow bars; 1px hairlines and dashed tear lines are fine.                 | The side-stripe tests: one for the app's own surfaces, one for the shape a generated site can produce.                     |
-| No undefined tokens                                | Define the name in both theme blocks before using it.                                                                                                                                                 | The "every token is defined, so light mode never falls back to dark" test.                                                 |
-| Contrast for every text and button pair            | 4.5:1 for body text, 3:1 for large text (24px, or 700 weight at 18.66px+). Direction ink, muted and primary-text must hold 4.5:1 on both page and card surfaces in both themes.                       | The contrast and focus tests, the direction text-colour test, and the rail test that covers `--muted` on the site caption. |
-| Modal flows use Radix `Dialog`                     | `Dialog` from `src/components/ui/dialog` (`useTrackOverlayOpen` hides Electron's native preview view automatically while open). OS folder pickers stay in the main process (`dialog.showOpenDialog`). | `scripts/test-preview-overlay.mjs` and `scripts/test-project-navigation.mjs`.                                              |
+| Rule                                               | Do this instead                                                                                                                                                                                 | Where it is checked                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| No coloured side stripes on cards, notices or rows | Even border, tinted background, or a full-width rule. Stripes are solid left/right borders of 2px+ (0.125rem/em+) or inset shadow bars; 1px hairlines and dashed tear lines are fine.           | Rust tests in `crates/cauldron-catalogue/src/lib.rs` (all pieces/starters) and `crates/cauldron-quality/src/{tastes,taste_change}.rs`. |
+| No undefined tokens                                | Define every custom property in both theme blocks before using it.                                                                                                                              | Code review (the old `scripts/test-core.mjs` regex guard was removed with the Electron shell).                                         |
+| Contrast for every text and button pair            | 4.5:1 for body text, 3:1 for large text (24px, or 700 weight at 18.66px+). Direction ink, muted and primary-text must hold 4.5:1 on both page and card surfaces in both themes.                 | Rust tests in `crates/cauldron-catalogue/src/contrast.rs` and `crates/cauldron-quality/src/{tastes,fonts}.rs`, plus UI review.         |
+| Modal flows use Radix `Dialog`                     | `Dialog` from `src/components/ui/dialog` (`useTrackOverlayOpen` hides Tauri's native child preview webviews automatically while open). OS folder pickers run in Rust via `tauri-plugin-dialog`. | Shared overlay lifecycle in `src/components/ui/preview-overlay.tsx` and `src/preview-overlay-state.ts`, plus manual Mac checks.        |
 
-`Dialog` in `src/components/ui/dialog.tsx` tracks its controlled or uncontrolled open state through `PreviewOverlayProvider`, so opening a modal hides Electron's native preview automatically without calling `showModal()` or `close()` manually inside effects.
+`Dialog`, `Select`, `Popover`, `DropdownMenu`, and `Tooltip` in `src/components/ui/` track their open state through `PreviewOverlayProvider` (`src/components/ui/preview-overlay.tsx`), so opening an overlay hides Tauri's native child preview webviews automatically without calling `showModal()` or `close()` manually inside effects.
 
 ## Library pieces
 
-New pieces go in `src/main/library-pieces.ts` as portable Astro markup plus their own scoped CSS (and optional self-contained vanilla `<script>` for interactive effects and controls), built from `--cauldron-*` site tokens. Keep `:focus-visible` states and `prefers-reduced-motion: reduce` support, and keep core content readable without JavaScript.
+New pieces go in `catalogue/pieces/<category-slug>/<id>.astro` (registered in `catalogue/pieces/index.json` and embedded by `crates/cauldron-catalogue/src/pieces.rs`) as portable Astro markup plus scoped CSS (and optional self-contained vanilla `<script>` for interactive effects and controls), built from `--cauldron-*` site tokens. Keep `:focus-visible` states and `prefers-reduced-motion: reduce` support, and keep core content readable without JavaScript.
 
 ## Checks to run
 
-`npm run check` runs types, lint, format and the unit suites, including the guards above. `npm run verify:mac` adds a packaged-app smoke launch. `npm run test:app:shell` and `npm run test:library:ui` drive the real app over CDP if you change a rail, menu or inspector flow. Say plainly which of these you actually ran.
+`npm run check` runs TypeScript type checking, `oxlint`, `oxfmt --check`, `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo test --workspace`. On a Mac, `npm run verify:mac` adds `npm run smoke` (hidden startup check). For rail, menu, preview-overlay, or inspector changes, verify the flow directly in `npm start` on a Mac and say plainly which checks you actually ran.

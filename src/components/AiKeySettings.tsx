@@ -30,8 +30,8 @@ const PROVIDERS: Array<{
 ];
 
 /**
- * Settings for the "Your AI key" agent (WDL-243). The key is handed to the main
- * process once and never comes back: this panel only learns whether one is saved.
+ * Settings for the "Your AI key" agent. The key is handed to the Rust backend
+ * (OS keychain) once and never comes back: this panel only learns whether one is saved.
  */
 export function AiKeySettings({ disabled }: { disabled: boolean }) {
   const [status, setStatus] = useState<CauldronAiStatus | null>(null);

@@ -8,10 +8,10 @@ Only the **latest release** is supported. If you're on an older build, update fi
 
 ## What's in scope
 
-- **The app** — the Electron shell, the editor, and the actions it can run.
+- **The app** — the Rust + Tauri v2 desktop shell, the editor, and the actions it can run.
 - **The sites it generates** — the plain Astro files Cauldron creates or edits in your own folder.
 - **The local preview server** — the sandboxed preview that renders a site on your Mac.
-- **Agent key storage** — the API keys you add under Your AI key, encrypted with the macOS keychain.
+- **Agent key storage** — the API keys you add under Your AI key, stored in the macOS keychain.
 
 Your own machine, the AI provider you choose and any host you deploy to are outside this project — take those up with their owners.
 

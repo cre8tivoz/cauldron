@@ -15,14 +15,20 @@ rather than a palette.
 - `src/components/DirectionMiniSite.tsx` — the preview. Content, shape language
   (control radius, hero type, caps, alignment) and the fictional businesses are
   data in this file, keyed by the app's direction ids.
-- `src/assets/directions/` — one generated photograph per direction, matched to
-  the business each direction was designed for.
-- `src/main/fonts.ts` — the stylesheet the cards need, derived from `DIRECTIONS`
-  so a family the catalogue names cannot be left off the page.
+- `catalogue/assets/directions/` — one generated photograph per direction,
+  matched to the business each direction was designed for (embedded by
+  `crates/cauldron-catalogue`).
+- `catalogue/directions/*.json` and `crates/cauldron-catalogue/src/directions.rs`
+  — the ten direction definitions and token tables.
+- `crates/cauldron-quality/src/fonts.rs` — `direction_font_uses()`,
+  `direction_fonts_href()`, and `missing_direction_families()`, ensuring every
+  family named by the catalogue is requested.
 
-## Measured, from the packaged app
+## Historical measurements (pre-Rust Electron build)
 
-Read out of the running app over CDP (`out/Cauldron-darwin-arm64`), not by eye:
+The table and screenshots below are **historical audit captures** from the
+22 November 2026 pre-Rust Electron build (`cauldron#40`), read over CDP rather
+than by eye:
 
 | Check                                   | Result                                                       |
 | --------------------------------------- | ------------------------------------------------------------ |
@@ -35,13 +41,12 @@ Read out of the running app over CDP (`out/Cauldron-darwin-arm64`), not by eye:
 
 `document.fonts.check()` is not usable as proof here: it returns true for a
 family that was never requested, because the browser silently falls back. The
-faces are enumerated from `document.fonts` instead, and the stylesheet itself is
-guarded by a test.
+faces are enumerated from `document.fonts` instead.
 
-Guards for the type, button-label and caption cases live in
-`scripts/test-core.mjs`: every direction's fonts are requested, a card button
-label is always readable on its fill, and the card's font caption meets text
-contrast in both themes.
+Active Rust tests guarding directions, contrast math, and font coverage live in
+`crates/cauldron-catalogue/src/lib.rs`, `crates/cauldron-catalogue/src/contrast.rs`,
+and `crates/cauldron-quality/src/fonts.rs` (run via `npm test` /
+`cargo test --workspace`).
 
 ## Files
 
@@ -49,10 +54,9 @@ contrast in both themes.
 | ------------------------------------------------------ | ----------------------------------------------------------------------- |
 | `shot-1440.png`                                        | the full board, five cards across                                       |
 | `card-0.png`, `card-2.png`, `card-4.png`, `card-9.png` | single cards: side-photo and overlay heroes, caps and loud display type |
-| `app-design-screen.png`                                | the packaged app's Design directions screen with a site open            |
+| `app-design-screen.png`                                | historical Design directions screen from the pre-Rust Electron build    |
 
 Captured on 22 November 2026 from the revision that merged as `cauldron#40`,
-using the packaged app and the board page rendered in headless Chromium in the
-E2B sandbox. The photographs were generated with the FAL API rather than the
-sanctioned `image_generate` tool; Billy kept them, and image work goes through
-`image_generate` from here.
+using that build's packaged app and headless Chromium. The photographs were
+generated with the FAL API; image work goes through the approved image tool from
+here.

@@ -65,7 +65,7 @@ export function PreviewStage({
   onOpen,
 }: Props) {
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
-  // Three true widths need about 630px of stage because Chromium will not scale
+  // Three true widths need about 630px of stage because compare zoom stops
   // below a quarter. Under that the native frames would be wider than their
   // columns and could not be clipped by CSS, so the stage asks for room instead.
   const [tooNarrow, setTooNarrow] = useState(false);

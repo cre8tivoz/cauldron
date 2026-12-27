@@ -1,6 +1,6 @@
 # Roadmap
 
-Cauldron is a free, unsigned Mac app, currently at version 0.153.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here.
+Cauldron is a free, unsigned Mac app (native Rust + Tauri v2), currently at version 0.154.0. This is a short account of where work is going, not a schedule. There are no dates, percentages or promises here.
 
 ## Now
 
@@ -8,7 +8,7 @@ Cauldron is a free, unsigned Mac app, currently at version 0.153.0. This is a sh
 
 This is the biggest area by a mile, and the one where help lands deepest. A person can already add plain-Astro pieces to a page, see them in a live preview at desktop and phone widths, search them, and undo the change. Most pieces were custom-built and there is plenty left to build.
 
-The browser in `src/components/LibraryPanel.tsx` offers nine pills: **Featured**, **All**, and seven real categories. The counts below come from the pieces returned to that panel from `src/main/library.ts` and `src/main/library-pieces.ts`:
+The browser in `src/components/LibraryPanel.tsx` offers nine pills: **Featured**, **All**, and seven real categories. The counts below come from `catalogue/pieces/index.json` (embedded by `crates/cauldron-catalogue/src/pieces.rs`):
 
 | Category     | Pieces |
 | ------------ | ------ |
@@ -40,7 +40,7 @@ The SEO panel edits titles, descriptions, share images and noindex in the site's
 
 ### Design taste
 
-The checks in `src/main/taste-check.ts` and `src/main/contrast.ts` are the measuring side. Work here means finding the rule that is giving a wrong answer and fixing the rule, not loosening a threshold to make a report green. `AGENTS.md` is explicit about that.
+The checks in `crates/cauldron-quality/src/{tastes,taste_change}.rs` and `crates/cauldron-catalogue/src/contrast.rs` are the measuring side. Work here means finding the rule that is giving a wrong answer and fixing the rule, not loosening a threshold to make a report green. `AGENTS.md` is explicit about that.
 
 ## How this list is kept
 
@@ -64,11 +64,11 @@ There is no Apple Developer certificate, so the build is neither signed nor nota
 
 ### A cloud-hosted version
 
-Sites, recents, run history and preview thumbnails stay on the person's Mac, and the app has no telemetry. Hosting the editor would mean holding people's site folders and credentials and would change that promise. It isn't on the list.
+Sites, recents, and run history stay on the person's Mac, and the app has no telemetry. Hosting the editor would mean holding people's site folders and credentials and would change that promise. It isn't on the list.
 
 ### Third-party apps driving Cauldron
 
-There is no plan to turn Cauldron into a platform that other apps build on, with a public API or an SDK. The app does have a local MCP connection, described in `src/main/mcp.ts`, that lets an outside agent on the same Mac call the same checked actions with a per-site code. It listens on this computer only and is not exposed to the network. Extending that into a network service or a third-party integration programme is not planned.
+There is no plan to turn Cauldron into a platform that other apps build on, with a public API or an SDK. The app does have a local MCP server (`crates/cauldron-mcp/src/server.rs`) that lets an outside agent on the same Mac call the same checked actions with a per-session code. It listens on `127.0.0.1` only and is not exposed to the network. Extending that into a network service or a third-party integration programme is not planned.
 
 ## How to help
 

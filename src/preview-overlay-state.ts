@@ -1,6 +1,6 @@
 /**
- * Pure state helpers for tracking open Radix overlay portals above Electron's
- * native WebContentsView previews. Kept framework-free so unit tests can verify
+ * Pure state helpers for tracking open Radix overlay portals above Tauri's
+ * native child preview webviews. Kept framework-free so unit tests can verify
  * open/close/nested/unmount lifecycles directly.
  */
 
