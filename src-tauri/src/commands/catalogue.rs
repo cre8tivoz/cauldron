@@ -62,12 +62,12 @@ pub async fn cauldron_set_direction(
     Ok(json!({ "ok": true }))
 }
 
-/// Reference-URL direction extraction placeholder (requires external fetch; wired in M4).
+/// Reference-URL direction extraction is unavailable in this build.
 #[tauri::command]
 pub fn cauldron_reference_direction(_url: String) -> Value {
     json!({
         "ok": false,
-        "problem": "Reference URL direction extraction will be wired in Milestone 4 alongside the agent tools.",
+        "problem": "Reference URL measurement is not available in this build. Choose one of the ten design directions below instead.",
     })
 }
 

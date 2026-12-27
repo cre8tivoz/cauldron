@@ -52,7 +52,7 @@ mod tests {
         let root_for_run = root.clone();
         let callbacks = McpCallbacks {
             site_name: "Test Site".to_string(),
-            app_version: "0.154.0-alpha.1".to_string(),
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
             user_data_dir: None,
             run_action: Arc::new(move |req| run_action(&root_for_run, &req)),
             read_selection: Arc::new(|| Value::Null),

@@ -1189,22 +1189,6 @@
     color: var(--muted);
   }
 
-  .reference-measure-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    background: var(--panel);
-    border: 1px solid var(--hairline);
-    border-radius: 8px;
-  }
-
-  .reference-label {
-    font-size: 12.5px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
   /* 3-Column Visual Hero Specimen Grid */
   .directions-hero-grid {
     display: grid;

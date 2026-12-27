@@ -10,17 +10,22 @@ use cauldron_agent::{
     PromptContext, build_prompt, key_history_key, run_cli_agent, run_openrouter_agent, test_model,
     trim_history,
 };
-use cauldron_core::{FileStatus, FinishOptions, Run, RunStatus, Runs, read_direction};
+use cauldron_core::{
+    CssRuleChange, FileOwnership, FileStatus, FinishOptions, HighlightedPart, OtherChangedPage,
+    Run, RunStatus, Runs, read_direction,
+};
 use cauldron_edit::{ActionRequest, ActionResult, run_action};
 use cauldron_mcp::{
-    McpCallbacks, action_catalogue, other_changed_pages, start_mcp_server, to_action_request,
-    tools_for,
+    McpCallbacks, PageElement, action_catalogue, compare_css_rules, compare_snapshots,
+    highlights_for, other_changed_pages, start_mcp_server, to_action_request, tools_for,
 };
 use cauldron_quality::run_static_quality_audit;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::preview::PREVIEW_LABEL;
+use crate::preview::{
+    PREVIEW_LABEL, build_highlight_script, collect_preview_locs, reload_preview_and_wait,
+};
 use crate::state::{ActiveAgent, AppState, read_direction_summary};
 
 fn parse_tool(raw: &str) -> AgentTool {
@@ -48,6 +53,67 @@ fn current_preview_page(preview_url: Option<&str>) -> String {
         return "/".to_string();
     };
     url::Url::parse(raw).map_or_else(|_| "/".to_string(), |u| u.path().to_string())
+}
+
+fn is_style_diff_file(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            e.eq_ignore_ascii_case("css")
+                || e.eq_ignore_ascii_case("pcss")
+                || e.eq_ignore_ascii_case("scss")
+                || e.eq_ignore_ascii_case("astro")
+        })
+}
+
+fn compute_run_comparison(
+    runs: &Runs,
+    run: &Run,
+    before_locs: Option<&[PageElement]>,
+    after_locs: Option<&[PageElement]>,
+    current_preview_url: &str,
+) -> (
+    Vec<HighlightedPart>,
+    Vec<CssRuleChange>,
+    Vec<OtherChangedPage>,
+) {
+    let owned_files: Vec<String> = run
+        .files
+        .iter()
+        .filter(|f| f.ownership != FileOwnership::Outside)
+        .map(|f| f.file.clone())
+        .collect();
+    let highlighted = match (before_locs, after_locs) {
+        (Some(before), Some(after)) => {
+            highlights_for(&compare_snapshots(before, after, &owned_files))
+        }
+        _ => Vec::new(),
+    };
+
+    let mut css_changes = Vec::new();
+    for rf in &run.files {
+        if rf.ownership == FileOwnership::Outside || !is_style_diff_file(&rf.file) {
+            continue;
+        }
+        let (before_txt, after_txt) = runs.read_change_text(rf);
+        if before_txt.is_some() || after_txt.is_some() {
+            css_changes.extend(compare_css_rules(
+                &rf.file,
+                before_txt.as_deref().unwrap_or(""),
+                after_txt.as_deref().unwrap_or(""),
+            ));
+        }
+    }
+
+    let all_changed: Vec<(String, bool)> = run
+        .files
+        .iter()
+        .map(|f| (f.file.clone(), f.status == FileStatus::Removed))
+        .collect();
+    let other_pages = other_changed_pages(&all_changed, current_preview_url);
+
+    (highlighted, css_changes, other_pages)
 }
 
 fn run_to_ui_json(run: &Run, can_undo: bool, current_page: &str) -> Value {
@@ -83,8 +149,8 @@ fn run_to_ui_json(run: &Run, can_undo: bool, current_page: &str) -> Value {
         "directEdits": run.direct_edits,
         "problems": run.problems,
         "undoAvailable": can_undo,
-        "highlighted": [],
-        "cssChanges": [],
+        "highlighted": run.highlighted,
+        "cssChanges": run.css_changes,
         "otherPages": other_pages,
     })
 }
@@ -158,13 +224,13 @@ async fn ensure_mcp_server(state: &AppState) -> Result<McpConnection, String> {
         read_design: Arc::new(move || {
             read_direction_summary(&root_for_design).unwrap_or(Value::Null)
         }),
-        quality_run: Arc::new(move |_pages| {
+        quality_run: Arc::new(move |pages| {
             let st = state_for_quality.clone();
             let rp = root_for_quality.clone();
             Box::pin(async move {
                 let _gate = st.quality_gate.lock().await;
                 let dir = read_direction(&rp).direction;
-                let report = run_static_quality_audit(&rp, dir.as_ref()).await;
+                let report = run_static_quality_audit(&rp, dir.as_ref(), pages.as_deref()).await;
                 serde_json::to_value(&report).map_err(|e| e.to_string())
             })
         }),
@@ -213,6 +279,52 @@ fn emit_agent_event_to_ui(app: &AppHandle, event: &AgentEvent) {
     let _ = app.emit_to("main", "cauldron:agent-event", payload);
 }
 
+async fn attach_run_comparison(
+    app: &AppHandle,
+    state: &AppState,
+    run: Run,
+    before_locs: Option<Vec<PageElement>>,
+    reload_labels: &[String],
+    current_page: &str,
+) -> Run {
+    if run.files.is_empty() {
+        return run;
+    }
+    reload_preview_and_wait(app, state, reload_labels).await;
+    let after_locs = match collect_preview_locs(app, state).await {
+        Ok(locs) => Some(locs),
+        Err(err) => {
+            eprintln!(
+                "[agents] Could not snapshot preview DOM after run {}: {err}",
+                run.id
+            );
+            None
+        }
+    };
+
+    let mut guard = state.inner.lock().await;
+    let Some(runs) = guard.runs.as_mut() else {
+        return run;
+    };
+    let (highlighted, css_changes, other_pages) = compute_run_comparison(
+        runs,
+        &run,
+        before_locs.as_deref(),
+        after_locs.as_deref(),
+        current_page,
+    );
+    match runs.set_comparison(&run.id, highlighted, css_changes, other_pages) {
+        Ok(updated) => updated,
+        Err(err) => {
+            eprintln!(
+                "[agents] Could not persist comparison for run {}: {err}",
+                run.id
+            );
+            run
+        }
+    }
+}
+
 async fn finalize_run_and_notify(
     app: &AppHandle,
     state: &AppState,
@@ -220,13 +332,22 @@ async fn finalize_run_and_notify(
     failed: bool,
     note: String,
 ) {
-    let (finished, reload_labels) = {
+    let (finished, before_locs, reload_labels, current_page) = {
         let mut guard = state.inner.lock().await;
         if guard.active_run_id.as_deref() == Some(run_id) {
             guard.active_run_id = None;
             guard.active_agent = None;
         }
         let checked = std::mem::take(&mut guard.active_checked_files);
+        let before_locs = guard.before_locs.remove(run_id);
+        let started_at = guard
+            .runs
+            .as_ref()
+            .and_then(|runs| runs.get(run_id))
+            .map(|r| r.started_at);
+        let outside_writes = started_at
+            .map(|ts| guard.history.written_since(ts))
+            .unwrap_or_default();
         let opts = FinishOptions {
             status: Some(if failed {
                 RunStatus::Failed
@@ -244,6 +365,7 @@ async fn finalize_run_and_notify(
             } else {
                 Some(checked)
             },
+            outside_writes,
             ..FinishOptions::default()
         };
         let finished = guard
@@ -251,20 +373,14 @@ async fn finalize_run_and_notify(
             .as_mut()
             .and_then(|runs| runs.finish(run_id, opts).ok());
         let labels = guard.compare_labels.clone();
-        (finished, labels)
+        let current_page = current_preview_page(guard.preview_url.as_deref());
+        (finished, before_locs, labels, current_page)
     };
 
     if let Some(run) = finished {
-        if !run.files.is_empty() {
-            if let Some(view) = app.get_webview(PREVIEW_LABEL) {
-                let _ = view.eval("window.location.reload()");
-            }
-            for label in reload_labels {
-                if let Some(view) = app.get_webview(&label) {
-                    let _ = view.eval("window.location.reload()");
-                }
-            }
-        }
+        let run =
+            attach_run_comparison(app, state, run, before_locs, &reload_labels, &current_page)
+                .await;
         let _ = app.emit_to(
             "main",
             "cauldron:agent-done",
@@ -298,6 +414,7 @@ pub async fn cauldron_runs(state: State<'_, AppState>) -> Result<Value, String> 
 /// Starts a tracked agent run manually.
 #[tauri::command]
 pub async fn cauldron_run_start(
+    app: AppHandle,
     state: State<'_, AppState>,
     payload: Value,
 ) -> Result<Value, String> {
@@ -306,6 +423,7 @@ pub async fn cauldron_run_start(
         .and_then(Value::as_str)
         .unwrap_or("antigravity");
     let prompt = payload.get("prompt").and_then(Value::as_str).unwrap_or("");
+    let before_locs = collect_preview_locs(&app, &state).await.ok();
     let mut guard = state.inner.lock().await;
     let current_page = current_preview_page(guard.preview_url.as_deref());
     let Some(site_root) = guard.site.as_ref().map(|s| PathBuf::from(&s.root)) else {
@@ -321,6 +439,9 @@ pub async fn cauldron_run_start(
     };
     match runs.start(tool, prompt) {
         Ok(run) => {
+            if let Some(locs) = before_locs {
+                guard.before_locs.insert(run.id.clone(), locs);
+            }
             let ui = run_to_ui_json(&run, false, &current_page);
             Ok(json!({ "ok": true, "run": ui }))
         }
@@ -330,19 +451,50 @@ pub async fn cauldron_run_start(
 
 /// Finishes an active tracked agent run.
 #[tauri::command]
-pub async fn cauldron_run_finish(state: State<'_, AppState>, id: String) -> Result<Value, String> {
-    let mut guard = state.inner.lock().await;
-    let current_page = current_preview_page(guard.preview_url.as_deref());
-    let Some(runs) = guard.runs.as_mut() else {
-        return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
-    };
-    match runs.finish(&id, FinishOptions::default()) {
-        Ok(run) => {
-            let can_undo = runs.can_undo(&run.id);
-            Ok(json!({ "ok": true, "run": run_to_ui_json(&run, can_undo, &current_page) }))
+pub async fn cauldron_run_finish(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Value, String> {
+    let (run, before_locs, reload_labels, current_page) = {
+        let mut guard = state.inner.lock().await;
+        let current_page = current_preview_page(guard.preview_url.as_deref());
+        let before_locs = guard.before_locs.remove(&id);
+        let started_at = guard
+            .runs
+            .as_ref()
+            .and_then(|runs| runs.get(&id))
+            .map(|r| r.started_at);
+        let outside_writes = started_at
+            .map(|ts| guard.history.written_since(ts))
+            .unwrap_or_default();
+        let Some(runs) = guard.runs.as_mut() else {
+            return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
+        };
+        let opts = FinishOptions {
+            outside_writes,
+            ..FinishOptions::default()
+        };
+        match runs.finish(&id, opts) {
+            Ok(run) => (run, before_locs, guard.compare_labels.clone(), current_page),
+            Err(err) => return Ok(json!({ "ok": false, "problem": err.to_string() })),
         }
-        Err(err) => Ok(json!({ "ok": false, "problem": err.to_string() })),
-    }
+    };
+
+    let run = attach_run_comparison(
+        &app,
+        &state,
+        run,
+        before_locs,
+        &reload_labels,
+        &current_page,
+    )
+    .await;
+    let can_undo = {
+        let guard = state.inner.lock().await;
+        guard.runs.as_ref().is_some_and(|r| r.can_undo(&run.id))
+    };
+    Ok(json!({ "ok": true, "run": run_to_ui_json(&run, can_undo, &current_page) }))
 }
 
 /// Undoes an entire agent run atomically if no file has diverged on disk.
@@ -380,11 +532,36 @@ pub async fn cauldron_run_undo(
 
 /// Toggles run diff highlighting in the live preview webview.
 #[tauri::command]
-pub async fn cauldron_highlight(app: AppHandle, _id: String, on: bool) -> Result<bool, String> {
-    if !on && let Some(view) = app.get_webview(PREVIEW_LABEL) {
-        let _ = view.eval(
-            "document.querySelectorAll('[data-cauldron-highlight]').forEach(el => el.removeAttribute('data-cauldron-highlight'))",
-        );
+pub async fn cauldron_highlight(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    on: bool,
+) -> Result<bool, String> {
+    if !on {
+        if let Some(view) = app.get_webview(PREVIEW_LABEL)
+            && let Err(err) = view.eval(build_highlight_script(&[], false))
+        {
+            eprintln!("[agents] Could not clear highlights for run {id}: {err}");
+            return Err(format!("Could not clear preview highlights: {err}"));
+        }
+        return Ok(true);
+    }
+
+    let highlighted = {
+        let guard = state.inner.lock().await;
+        let Some(run) = guard.runs.as_ref().and_then(|runs| runs.get(&id)) else {
+            return Ok(false);
+        };
+        run.highlighted.clone()
+    };
+
+    let Some(view) = app.get_webview(PREVIEW_LABEL) else {
+        return Err("Start the preview first to highlight changes.".to_string());
+    };
+    if let Err(err) = view.eval(build_highlight_script(&highlighted, true)) {
+        eprintln!("[agents] Could not apply highlights for run {id}: {err}");
+        return Err(format!("Could not highlight changed elements: {err}"));
     }
     Ok(true)
 }
@@ -491,6 +668,8 @@ pub async fn cauldron_agent_send(
         None
     };
 
+    let before_locs = collect_preview_locs(&app, &state).await.ok();
+
     let (site_root_str, site_name, selection_desc, session_id, run_id) = {
         let mut guard = state.inner.lock().await;
         if guard.active_agent.is_some() {
@@ -516,6 +695,9 @@ pub async fn cauldron_agent_send(
             Ok(r) => r,
             Err(err) => return Ok(json!({ "ok": false, "problem": err.to_string() })),
         };
+        if let Some(locs) = before_locs {
+            guard.before_locs.insert(run.id.clone(), locs);
+        }
 
         let sel_desc = guard.selection.as_ref().map(|s| {
             format!(
@@ -662,9 +844,16 @@ fn build_openrouter_tool_executor(
                     Ok(val.to_string())
                 }
                 "run_quality" => {
+                    let pages = args.get("pages").and_then(Value::as_array).map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                    });
                     let _gate = st.quality_gate.lock().await;
                     let dir = read_direction(&rp).direction;
-                    let report = run_static_quality_audit(&rp, dir.as_ref()).await;
+                    let report =
+                        run_static_quality_audit(&rp, dir.as_ref(), pages.as_deref()).await;
                     Ok(serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string()))
                 }
                 _ => match to_action_request(&name, &args) {
@@ -898,4 +1087,111 @@ pub async fn cauldron_ai_test(state: State<'_, AppState>) -> Result<Value, Strin
         "ok": result.ok,
         "problem": result.problem,
     }))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use cauldron_core::{CssChangeStatus, write_file_atomic};
+
+    #[test]
+    fn compute_run_comparison_tracks_dom_css_and_astro_and_excludes_outside() {
+        let site = std::env::temp_dir().join(format!(
+            "cauldron-agents-cmp-site-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let ud = std::env::temp_dir().join(format!(
+            "cauldron-agents-cmp-ud-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(site.join("src/pages")).unwrap();
+        std::fs::create_dir_all(site.join("src/styles")).unwrap();
+
+        let page_path = site.join("src/pages/index.astro");
+        let css_path = site.join("src/styles/site.css");
+        let outside_path = site.join("src/styles/manual.css");
+
+        write_file_atomic(
+            &page_path,
+            "---\n---\n<h1>Old</h1>\n<style>.title { color: red; }</style>\n",
+        )
+        .unwrap();
+        write_file_atomic(&css_path, ".hero { padding: 8px; }\n").unwrap();
+        write_file_atomic(&outside_path, ".manual { color: black; }\n").unwrap();
+
+        let mut runs = Runs::new(site.clone(), Some(&ud));
+        let active = runs.start("codex", "Update hero").unwrap();
+
+        write_file_atomic(
+            &page_path,
+            "---\n---\n<h1>New</h1>\n<style>.title { color: blue; }</style>\n",
+        )
+        .unwrap();
+        write_file_atomic(&css_path, ".hero { padding: 16px; }\n").unwrap();
+        let outside_before = cauldron_core::hash_of(".manual { color: black; }\n");
+        let outside_after_text = ".manual { color: green; }\n";
+        write_file_atomic(&outside_path, outside_after_text).unwrap();
+        let outside_after = cauldron_core::hash_of(outside_after_text);
+
+        let finished = runs
+            .finish(
+                &active.id,
+                FinishOptions {
+                    outside_writes: vec![cauldron_core::WrittenEntry {
+                        file: outside_path.to_string_lossy().to_string(),
+                        before_hash: Some(outside_before),
+                        after_hash: Some(outside_after),
+                    }],
+                    ..FinishOptions::default()
+                },
+            )
+            .unwrap();
+
+        let before_locs = vec![PageElement {
+            file: page_path.to_string_lossy().to_string(),
+            loc: "3:1".to_string(),
+            tag: "h1".to_string(),
+            text: "Old".to_string(),
+            attributes: String::new(),
+            class: String::new(),
+            style: String::new(),
+        }];
+        let after_locs = vec![PageElement {
+            file: page_path.to_string_lossy().to_string(),
+            loc: "3:1".to_string(),
+            tag: "h1".to_string(),
+            text: "New".to_string(),
+            attributes: String::new(),
+            class: String::new(),
+            style: String::new(),
+        }];
+
+        let (highlighted, css_changes, other_pages) =
+            compute_run_comparison(&runs, &finished, Some(&before_locs), Some(&after_locs), "/");
+        assert_eq!(highlighted.len(), 1);
+        assert_eq!(highlighted[0].text, "New");
+        assert!(css_changes.iter().any(|c| {
+            c.file == "src/styles/site.css"
+                && c.selector == ".hero"
+                && c.status == CssChangeStatus::Changed
+        }));
+        assert!(css_changes.iter().any(|c| {
+            c.file == "src/pages/index.astro"
+                && c.selector == ".title"
+                && c.status == CssChangeStatus::Changed
+        }));
+        assert!(!css_changes.iter().any(|c| c.file.contains("manual.css")));
+        assert_eq!(other_pages, Vec::new());
+
+        let updated = runs
+            .set_comparison(&finished.id, highlighted, css_changes, other_pages)
+            .unwrap();
+        let ui = run_to_ui_json(&updated, true, "/");
+        assert_eq!(ui["highlighted"].as_array().map(Vec::len), Some(1));
+        assert_eq!(ui["cssChanges"].as_array().map(Vec::len), Some(2));
+
+        let _ = std::fs::remove_dir_all(&site);
+        let _ = std::fs::remove_dir_all(&ud);
+    }
 }

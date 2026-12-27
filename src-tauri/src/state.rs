@@ -7,11 +7,11 @@ use std::sync::Arc;
 use cauldron_agent::{AgentHandle, AgentTool, ChatMessage, KeyStore, clear_hermes_connection};
 use cauldron_core::{History, Runs, Site};
 use cauldron_edit::parse_responsive_css;
-use cauldron_mcp::McpServerHandle;
+use cauldron_mcp::{McpServerHandle, PageElement};
 use cauldron_quality::{DevServerHandle, StaticDistServer};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
-use tokio::sync::{Mutex, oneshot};
+use tokio::sync::{Mutex, oneshot, watch};
 
 const MAX_STATUS_LINES: usize = 80;
 
@@ -187,6 +187,8 @@ pub struct InnerState {
     pub mcp_root: Option<String>,
     /// Persistent run history and backup store for the open site.
     pub runs: Option<Runs>,
+    /// Captured DOM snapshots keyed by active run ID (for post-run highlight diffing).
+    pub before_locs: HashMap<String, Vec<PageElement>>,
     /// Active agent subprocess / key-agent handle (used for cancellation & exit cleanup).
     pub active_agent: Option<ActiveAgent>,
     /// Active run ID currently executing, if any.
@@ -229,6 +231,7 @@ impl Default for InnerState {
             mcp: None,
             mcp_root: None,
             runs: None,
+            before_locs: HashMap::new(),
             active_agent: None,
             active_run_id: None,
             active_checked_files: HashSet::new(),
@@ -268,6 +271,10 @@ pub struct AppState {
     pub pick_mode_flag: Arc<std::sync::atomic::AtomicBool>,
     /// Latest zoom factor per compare child webview label for `on_page_load` callbacks.
     pub compare_zooms: Arc<std::sync::Mutex<HashMap<String, f64>>>,
+    /// Monotonic counter incremented when the primary preview finishes loading a page.
+    pub preview_load_tx: Arc<watch::Sender<u64>>,
+    /// Pending DOM snapshot waiters keyed by `requestId`.
+    pub dom_snapshot_waiters: Arc<Mutex<HashMap<String, oneshot::Sender<Vec<PageElement>>>>>,
 }
 
 impl AppState {
@@ -278,6 +285,7 @@ impl AppState {
         preview_intent_token: String,
     ) -> Self {
         let key_store = Arc::new(KeyStore::with_os_keychain(user_data_dir.join("ai")));
+        let (preview_load_tx, _preview_load_rx) = watch::channel(0_u64);
         Self {
             inner: Arc::new(Mutex::new(InnerState::default())),
             quality_gate: Arc::new(Mutex::new(())),
@@ -287,6 +295,8 @@ impl AppState {
             preview_intent_token,
             pick_mode_flag: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             compare_zooms: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            preview_load_tx: Arc::new(preview_load_tx),
+            dom_snapshot_waiters: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -322,11 +332,13 @@ impl AppState {
 
     /// Stops any running dev server, MCP server, active agent, installers, Hermes env, and static dist server cleanly.
     pub async fn shutdown(&self) {
+        self.dom_snapshot_waiters.lock().await.clear();
         let (server, dist, mcp, active_agent, prepare_cancel, install_cancel) = {
             let mut guard = self.inner.lock().await;
             guard.preview_url = None;
             guard.mcp_root = None;
             guard.active_run_id = None;
+            guard.before_locs.clear();
             (
                 guard.server.take(),
                 guard.dist_server.take(),

@@ -22,7 +22,7 @@ pub enum AgentTool {
 }
 
 impl AgentTool {
-    /// Canonical picker order locked in `docs/blueprint/RUSTY_CAULDRON_PLAN.md`.
+    /// Canonical picker order for Cauldron's agent dropdown.
     pub const PICKER_ORDER: [Self; 5] = [
         Self::Antigravity,
         Self::Codex,

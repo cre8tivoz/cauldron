@@ -205,6 +205,10 @@ function StarterThumbnail({ tpl }: { tpl: CauldronStarterTemplate }) {
   );
 }
 
+function borderTint(color: string, alphaHex: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? `${color}${alphaHex}` : color;
+}
+
 /** Snapshot image or site-palette fallback preview for a recent project card (WDL-174). */
 function ProjectCardThumbnail({
   recent,
@@ -235,7 +239,7 @@ function ProjectCardThumbnail({
         className="project-card-wire-nav"
         style={
           palette && !recent.missing
-            ? { borderBottomColor: `${palette.line}55` }
+            ? { borderBottomColor: borderTint(palette.line, '55') }
             : undefined
         }
       >
@@ -279,7 +283,7 @@ function ProjectCardThumbnail({
               palette && !recent.missing
                 ? {
                     background: palette.surface,
-                    borderColor: `${palette.line}66`,
+                    borderColor: borderTint(palette.line, '66'),
                   }
                 : undefined
             }
@@ -289,7 +293,7 @@ function ProjectCardThumbnail({
               palette && !recent.missing
                 ? {
                     background: palette.surface,
-                    borderColor: `${palette.line}66`,
+                    borderColor: borderTint(palette.line, '66'),
                   }
                 : undefined
             }
@@ -297,7 +301,11 @@ function ProjectCardThumbnail({
         </div>
       </div>
       <span className="project-card-thumb-caption">
-        {recent.missing ? 'Folder missing' : 'Snapshot updates on open'}
+        {recent.missing
+          ? 'Folder missing'
+          : palette
+            ? 'Saved palette'
+            : 'No direction saved'}
       </span>
     </div>
   );

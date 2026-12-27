@@ -7,7 +7,6 @@ import {
 import { DirectionMiniSite } from './DirectionMiniSite';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
 
 export { SPECIMEN_GOOGLE_FONTS_URL };
 
@@ -30,8 +29,6 @@ export function DesignPanel({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
-  const [url, setUrl] = useState('');
-  const [measuring, setMeasuring] = useState(false);
 
   useEffect(() => {
     void window.cauldron.directions().then(setDirections);
@@ -77,47 +74,6 @@ export function DesignPanel({
       </div>
 
       {!site ? <p className="hint">Open a site first.</p> : null}
-
-      {/* Reference URL form */}
-      <form
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setMeasuring(true);
-          setNotice(null);
-          try {
-            const result = await window.cauldron.referenceDirection(url);
-            if (result.ok && result.direction) {
-              setNotice({
-                ok: true,
-                text: `${result.direction.name} is now this site's design direction.`,
-              });
-              onChosen(result.direction);
-            } else {
-              setNotice({
-                ok: false,
-                text: result.problem ?? 'The reference could not be measured.',
-              });
-            }
-          } finally {
-            setMeasuring(false);
-          }
-        }}
-        className="reference-measure-bar"
-      >
-        <span className="reference-label">Measure a site you like:</span>
-        <Input
-          aria-label="Reference URL"
-          type="url"
-          value={url}
-          required
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder="https://reference.example"
-          className="flex-1"
-        />
-        <Button type="submit" disabled={!site || measuring}>
-          {measuring ? 'Measuring…' : 'Use a reference URL'}
-        </Button>
-      </form>
 
       <div
         className={notice?.ok ? 'notice good' : undefined}

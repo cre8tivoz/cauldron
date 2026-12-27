@@ -199,9 +199,7 @@ export function Inspector({
                           className="resize-y text-[13px]"
                         />
                         <div className="field-caption">
-                          <span className="hint">
-                            ⌘Enter to save · or double-click on the canvas
-                          </span>
+                          <span className="hint">⌘Enter to save</span>
                         </div>
                       </div>
                     ) : (

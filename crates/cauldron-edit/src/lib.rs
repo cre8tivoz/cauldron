@@ -37,7 +37,8 @@ pub use sections::{
     set_section_anchor_in_text,
 };
 pub use seo::{
-    SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SeoEntrySummary, SeoStorage, SeoValues,
-    evaluate_seo_issues, is_safe_image_ref, list_seo_pages, sanitize_single_line,
-    write_page_head_seo, write_page_seo,
+    SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, SeoBooleanFieldState, SeoChanges, SeoEntryDetail,
+    SeoEntrySummary, SeoFieldsDetail, SeoStorage, SeoStringFieldState, SeoValues,
+    evaluate_seo_issues, is_safe_image_ref, list_public_images, list_seo_pages, read_page_seo,
+    sanitize_single_line, write_page_head_seo, write_page_seo, write_page_seo_changes,
 };
