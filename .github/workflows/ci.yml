@@ -3,8 +3,9 @@ name: CI
 # Rusty Cauldron CI guardrails:
 # - Never runs automatically on branch pushes (only pull_request for Linux checks,
 #   and explicit manual workflow_dispatch for macOS smoke checks).
-# - macOS smoke job has a hard 12-minute job kill switch, a 3-minute launch step
-#   timeout, and ZERO Actions artifact uploads so GitHub Pro minutes are protected.
+# - macOS smoke job has a hard 12-minute job kill switch, an 8-minute build+smoke step
+#   timeout (reusing `npm run smoke` with a 60s launch timeout), and ZERO Actions artifact
+#   uploads so GitHub Pro minutes are protected.
 on:
   pull_request:
   workflow_dispatch:
@@ -46,6 +47,17 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           rustup component add clippy rustfmt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: linux-tauri-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            linux-tauri-cargo-
       - name: Verify Rust formatting, clippy, and unit tests
         timeout-minutes: 8
         run: |
@@ -66,9 +78,6 @@ jobs:
       - name: Install frontend dependencies
         timeout-minutes: 2
         run: npm ci
-      - name: Build Tauri frontend bundle
-        timeout-minutes: 1
-        run: npx vite build --config vite.tauri.config.mts
       - name: Ensure current stable Rust toolchain (Edition 2024)
         timeout-minutes: 2
         run: |
@@ -87,25 +96,6 @@ jobs:
           key: macos-tauri-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             macos-tauri-cargo-
-      - name: Compile Apple Silicon Tauri v2 desktop binary
+      - name: Build and run hidden macOS WKWebView smoke test
         timeout-minutes: 8
-        run: |
-          cargo build -p cauldron-desktop
-          ls -lh target/debug/cauldron-desktop
-      - name: Hidden macOS WKWebView smoke launch
-        timeout-minutes: 3
-        shell: python3 {0}
-        run: |
-          import os, subprocess, sys
-          res = subprocess.run(
-              ['./target/debug/cauldron-desktop'],
-              env={**os.environ, 'CAULDRON_SMOKE': '1'},
-              capture_output=True,
-              text=True,
-              timeout=60,
-          )
-          sys.stdout.write(res.stdout)
-          sys.stderr.write(res.stderr)
-          if res.returncode != 0 or 'CAULDRON_SMOKE_OK' not in res.stdout:
-              raise SystemExit(f'macOS smoke launch failed (exit={res.returncode})')
-          print('Verified Apple Silicon Tauri v2 hidden launch cleanly.')
+        run: npm run smoke
