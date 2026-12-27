@@ -798,12 +798,121 @@ fn contains_standalone_ident(haystack: &str, ident: &str) -> bool {
     false
 }
 
+fn skip_ascii_ws(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+fn consume_member_dot(bytes: &[u8], i: usize) -> Option<usize> {
+    if bytes.get(i) == Some(&b'.') {
+        Some(i + 1)
+    } else if bytes.get(i) == Some(&b'?') && bytes.get(i + 1) == Some(&b'.') {
+        Some(i + 2)
+    } else {
+        None
+    }
+}
+
+fn matches_direct_astro_prop_at(expr: &str, astro_start: usize, prop: &str) -> bool {
+    let bytes = expr.as_bytes();
+    if astro_start > 0 && is_js_ident_byte(bytes[astro_start - 1]) {
+        return false;
+    }
+    let mut prev_non_ws = astro_start;
+    while prev_non_ws > 0 && bytes[prev_non_ws - 1].is_ascii_whitespace() {
+        prev_non_ws -= 1;
+    }
+    if prev_non_ws > 0 && bytes[prev_non_ws - 1] == b'.' {
+        return false;
+    }
+
+    let after_astro = astro_start + "Astro".len();
+    if after_astro < bytes.len() && is_js_ident_byte(bytes[after_astro]) {
+        return false;
+    }
+    let Some(mut i) = consume_member_dot(bytes, skip_ascii_ws(bytes, after_astro)) else {
+        return false;
+    };
+    i = skip_ascii_ws(bytes, i);
+    if !expr.get(i..).is_some_and(|s| s.starts_with("props")) {
+        return false;
+    }
+    i += "props".len();
+    if i < bytes.len() && is_js_ident_byte(bytes[i]) {
+        return false;
+    }
+    let after_props = skip_ascii_ws(bytes, i);
+
+    if let Some(after_dot) = consume_member_dot(bytes, after_props) {
+        let member_start = skip_ascii_ws(bytes, after_dot);
+        if expr
+            .get(member_start..)
+            .is_some_and(|s| s.starts_with(prop))
+        {
+            let member_end = member_start + prop.len();
+            if member_end == bytes.len() || !is_js_ident_byte(bytes[member_end]) {
+                return true;
+            }
+        }
+    }
+
+    let bracket_start =
+        if bytes.get(after_props) == Some(&b'?') && bytes.get(after_props + 1) == Some(&b'.') {
+            skip_ascii_ws(bytes, after_props + 2)
+        } else {
+            after_props
+        };
+    if bytes.get(bracket_start) != Some(&b'[') {
+        return false;
+    }
+    let quote_pos = skip_ascii_ws(bytes, bracket_start + 1);
+    let Some(&quote) = bytes.get(quote_pos) else {
+        return false;
+    };
+    if quote != b'\'' && quote != b'"' {
+        return false;
+    }
+    let key_start = quote_pos + 1;
+    if !expr.get(key_start..).is_some_and(|s| s.starts_with(prop)) {
+        return false;
+    }
+    let close_quote_pos = key_start + prop.len();
+    if bytes.get(close_quote_pos) != Some(&quote) {
+        return false;
+    }
+    let close_bracket = skip_ascii_ws(bytes, close_quote_pos + 1);
+    bytes.get(close_bracket) == Some(&b']')
+}
+
+fn contains_direct_astro_prop_access(expr: &str, prop: &str) -> bool {
+    if prop.is_empty() {
+        return false;
+    }
+    let mut cursor = 0;
+    while let Some(rel) = expr.get(cursor..).and_then(|s| s.find("Astro")) {
+        let start = cursor + rel;
+        if matches_direct_astro_prop_at(expr, start, prop) {
+            return true;
+        }
+        cursor = start + "Astro".len();
+    }
+    false
+}
+
 fn layout_tag_consumes_prop(
     layout_text: &str,
     head_tag: &HeadTagMatch,
     prop_names: &[&str],
 ) -> bool {
     let expr = head_tag.expr_text.as_deref().unwrap_or(&head_tag.value);
+    if prop_names
+        .iter()
+        .any(|prop| contains_direct_astro_prop_access(expr, prop))
+    {
+        return true;
+    }
     let fm_end = frontmatter_end(layout_text);
     if fm_end == 0 {
         return false;
@@ -2538,5 +2647,89 @@ import Base from '../layouts/Base.astro';
         let summaries = list_seo_pages(dir.path());
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].values.title, "Unicode Safe");
+    }
+
+    #[test]
+    fn recognizes_direct_astro_props_access_in_shared_layout() {
+        let dir = tempdir().unwrap();
+        let layout = dir.path().join("src/layouts/Base.astro");
+        let page = dir.path().join("src/pages/direct.astro");
+        std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+
+        let layout_src = r#"<!doctype html>
+<html>
+<head>
+  <title>{Astro.props.title}</title>
+  <meta name="description" content={Astro.props?.description} />
+  <meta property="og:image" content={site.ogImage} />
+  {Astro.props['noindex'] && <meta name="robots" content="noindex, nofollow" />}
+</head>
+<body><slot /></body>
+</html>
+"#;
+        let page_src = r#"---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Old Title" description="Old Desc">
+  <main><h1>Direct Props</h1></main>
+</Base>
+"#;
+        write_file_atomic(&layout, layout_src).unwrap();
+        write_file_atomic(&page, page_src).unwrap();
+
+        let detail = read_page_seo(dir.path(), "src/pages/direct.astro").unwrap();
+        assert_eq!(detail.storage, SeoStorage::LayoutProps);
+        assert_eq!(
+            detail.layout_file.as_deref(),
+            Some("src/layouts/Base.astro")
+        );
+        assert!(
+            detail.fields.title.locked.is_none(),
+            "{:?}",
+            detail.fields.title
+        );
+        assert!(
+            detail.fields.description.locked.is_none(),
+            "{:?}",
+            detail.fields.description
+        );
+        assert!(
+            detail.fields.noindex.locked.is_none(),
+            "{:?}",
+            detail.fields.noindex
+        );
+        assert!(
+            detail.fields.image.locked.is_some(),
+            "{:?}",
+            detail.fields.image
+        );
+
+        write_page_seo_changes(
+            dir.path(),
+            "src/pages/direct.astro",
+            &detail.hash,
+            &SeoChanges {
+                title: Some("New Title".to_string()),
+                description: Some("New Desc".to_string()),
+                ..SeoChanges::default()
+            },
+        )
+        .unwrap();
+        let after = std::fs::read_to_string(&page).unwrap();
+        assert!(after.contains("title=\"New Title\""), "{after}");
+        assert!(after.contains("description=\"New Desc\""), "{after}");
+
+        let after_detail = read_page_seo(dir.path(), "src/pages/direct.astro").unwrap();
+        let image_err = write_page_seo_changes(
+            dir.path(),
+            "src/pages/direct.astro",
+            &after_detail.hash,
+            &SeoChanges {
+                image: Some("/images/new.webp".to_string()),
+                ..SeoChanges::default()
+            },
+        );
+        assert!(matches!(image_err, Err(EditError::Rejected(_))));
     }
 }
