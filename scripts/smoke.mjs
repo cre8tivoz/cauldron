@@ -7,8 +7,9 @@ execSync('npx vite build --config vite.tauri.config.mts', {
 });
 execSync('cargo build -p cauldron-desktop', { stdio: 'inherit' });
 
+const targetDir = process.env.CARGO_TARGET_DIR || 'target';
 const exe = path.join(
-  'target',
+  targetDir,
   'debug',
   process.platform === 'win32' ? 'cauldron-desktop.exe' : 'cauldron-desktop',
 );
@@ -19,7 +20,13 @@ const res = spawnSync(exe, [], {
 });
 process.stdout.write(res.stdout ?? '');
 process.stderr.write(res.stderr ?? '');
-if (res.status !== 0 || !(res.stdout ?? '').includes('CAULDRON_SMOKE_OK')) {
-  console.error(`Smoke test failed (exit ${res.status}).`);
+if (
+  res.error ||
+  res.status !== 0 ||
+  !(res.stdout ?? '').includes('CAULDRON_SMOKE_OK')
+) {
+  const detail = res.error ? res.error.message : `exit ${res.status}`;
+  console.error(`Smoke test failed (${detail}).`);
   process.exit(1);
 }
+console.log('Smoke test passed: hidden launch printed CAULDRON_SMOKE_OK.');

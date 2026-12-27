@@ -178,8 +178,9 @@ pub fn merge_region(base: &str, wanted: &str, disk: &str) -> Option<String> {
         return None;
     }
 
+    let first_char_len = needle.chars().next()?.len_utf8();
     let first_pos = disk.find(&needle)?;
-    if disk[first_pos + 1..].contains(&needle) {
+    if disk[first_pos + first_char_len..].contains(&needle) {
         return None;
     }
 
@@ -745,5 +746,65 @@ mod tests {
         assert!(!res.ok);
         assert_eq!(fs::read_to_string(&f1).unwrap(), "a-after");
         assert!(history.state().can_undo);
+    }
+
+    #[test]
+    fn merge_region_handles_multibyte_utf8_needle_start_and_duplicates() {
+        let filler = "filler ".repeat(20);
+        for ch in ['—', '“', 'é', '✨'] {
+            let base = format!("{ch}Heading Old\n<p>{filler}</p>\n<footer>Old</footer>\n");
+            let wanted = format!("{ch}Heading New\n<p>{filler}</p>\n<footer>Old</footer>\n");
+            let disk = format!("{ch}Heading Old\n<p>{filler}</p>\n<footer>New</footer>\n");
+            let expected = format!("{ch}Heading New\n<p>{filler}</p>\n<footer>New</footer>\n");
+
+            assert_eq!(merge_region(&base, &wanted, &disk), Some(expected));
+        }
+
+        // Non-overlapping duplicate multi-byte needle must return None without panicking.
+        let dup_base = "— Café “Studio” A\n";
+        let dup_wanted = "— Café “Studio” B\n";
+        let dup_disk = format!("{dup_base}{dup_base}");
+        assert_eq!(merge_region(dup_base, dup_wanted, &dup_disk), None);
+
+        // Overlapping duplicate multi-byte needles must also return None without panicking.
+        assert_eq!(merge_region("———", "——x", "————"), None);
+        assert_eq!(merge_region("“““", "““x", "““““"), None);
+    }
+
+    #[test]
+    fn undo_and_redo_region_merge_with_leading_multibyte_utf8() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("cafe.astro");
+        let filler = "filler ".repeat(20);
+        let v1 = format!("— Café “Studio” Old\n<p>{filler}</p>\n<footer>Old</footer>\n");
+        let v2 = format!("— Café “Studio” New\n<p>{filler}</p>\n<footer>Old</footer>\n");
+        let v2_with_unrelated =
+            format!("— Café “Studio” New\n<p>{filler}</p>\n<footer>New</footer>\n");
+        let expected_undone =
+            format!("— Café “Studio” Old\n<p>{filler}</p>\n<footer>New</footer>\n");
+
+        write_file_atomic(&file, &v2_with_unrelated).unwrap();
+
+        let mut history = History::new();
+        history.record(NewChange {
+            file: file.to_string_lossy().into_owned(),
+            before: v1.clone(),
+            after: v2.clone(),
+            before_hash: hash_of(&v1),
+            after_hash: hash_of(&v2),
+            label: "Edit UTF-8 heading".to_string(),
+            run_id: None,
+            created: false,
+            root: Some(dir.path().to_string_lossy().into_owned()),
+            rollback: None,
+        });
+
+        let undone = history.undo();
+        assert!(undone.ok, "{:?}", undone.problem);
+        assert_eq!(fs::read_to_string(&file).unwrap(), expected_undone);
+
+        let redone = history.redo();
+        assert!(redone.ok, "{:?}", redone.problem);
+        assert_eq!(fs::read_to_string(&file).unwrap(), v2_with_unrelated);
     }
 }
