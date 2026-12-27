@@ -512,6 +512,8 @@ export interface CauldronApi {
     ok: boolean;
     distPath?: string;
     previewUrl?: string;
+    opened?: boolean;
+    openProblem?: string | null;
     problem?: string;
     log?: string;
   }>;

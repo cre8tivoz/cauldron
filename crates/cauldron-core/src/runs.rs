@@ -92,6 +92,56 @@ pub struct RunFile {
     pub after_hash: Option<String>,
 }
 
+/// Highlight overlay entry displayed on the live preview and Run card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HighlightedPart {
+    /// Source file path.
+    pub file: String,
+    /// `line:column`.
+    pub loc: String,
+    /// Text snippet (empty for removals).
+    pub text: String,
+    /// Human-readable label.
+    pub label: String,
+    /// True when the element was removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+}
+
+/// Diff status for a CSS rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CssChangeStatus {
+    /// Rule selector did not exist before.
+    Added,
+    /// Rule selector existed before with different declarations.
+    Changed,
+    /// Rule selector was removed.
+    Removed,
+}
+
+/// Single CSS rule diff entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CssRuleChange {
+    /// Short source file label (e.g. `"src/styles/site.css"`).
+    pub file: String,
+    /// Normalized selector path.
+    pub selector: String,
+    /// Added, changed, or removed.
+    pub status: CssChangeStatus,
+    /// Human-readable label (`"Added rule: ... in ..."`).
+    pub label: String,
+}
+
+/// A non-deleted changed page route other than the currently previewed route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherChangedPage {
+    /// Relative source file path.
+    pub file: String,
+    /// Canonical route (e.g. `"/about"`).
+    pub page: String,
+}
+
 /// Persisted and UI-visible record of one agent run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,6 +172,15 @@ pub struct Run {
     /// Files that could not be read during snapshot.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unreadable: Vec<String>,
+    /// DOM element highlights produced by comparing before/after preview snapshots.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub highlighted: Vec<HighlightedPart>,
+    /// CSS rule diffs extracted from changed stylesheet and `.astro` files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub css_changes: Vec<CssRuleChange>,
+    /// Changed page routes other than the currently previewed route.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_pages: Vec<OtherChangedPage>,
 }
 
 /// Snapshot of all tracked site files and their streaming SHA-256 hashes.
@@ -328,6 +387,9 @@ impl Runs {
             note: String::new(),
             direct_edits: Vec::new(),
             unreadable: before.problems.clone(),
+            highlighted: Vec::new(),
+            css_changes: Vec::new(),
+            other_pages: Vec::new(),
         };
 
         self.active_snapshots.insert(id, before);
@@ -454,6 +516,49 @@ impl Runs {
     /// Finds a run by ID.
     pub fn get(&self, run_id: &str) -> Option<&Run> {
         self.records.iter().find(|r| r.id == run_id)
+    }
+
+    /// Persists DOM highlights, CSS rule diffs, and changed sibling pages for a run.
+    ///
+    /// # Errors
+    /// Returns [`CoreError::Invalid`] if `run_id` is unknown, or I/O/JSON errors if persisting fails.
+    pub fn set_comparison(
+        &mut self,
+        run_id: &str,
+        highlighted: Vec<HighlightedPart>,
+        css_changes: Vec<CssRuleChange>,
+        other_pages: Vec<OtherChangedPage>,
+    ) -> Result<Run, CoreError> {
+        let Some(run) = self.records.iter_mut().find(|r| r.id == run_id) else {
+            return Err(CoreError::Invalid(format!("No run `{run_id}`.")));
+        };
+        run.highlighted = highlighted;
+        run.css_changes = css_changes;
+        run.other_pages = other_pages;
+        let updated = run.clone();
+        self.persist_run(&updated)?;
+        Ok(updated)
+    }
+
+    /// Reads the pre-run backup text and hash-verified post-run disk text for a [`RunFile`].
+    pub fn read_change_text(&self, rf: &RunFile) -> (Option<String>, Option<String>) {
+        let before = rf.before_hash.as_deref().and_then(|digest| {
+            let bytes = self.read_blob(digest)?;
+            (hash_bytes(&bytes) == digest)
+                .then(|| String::from_utf8(bytes).ok())
+                .flatten()
+        });
+        let after = rf.after_hash.as_deref().and_then(|expected| {
+            let full = self.root.join(&rf.file);
+            if !is_inside(&self.root, &full) {
+                return None;
+            }
+            let bytes = fs::read(&full).ok()?;
+            (hash_bytes(&bytes) == expected)
+                .then(|| String::from_utf8(bytes).ok())
+                .flatten()
+        });
+        (before, after)
     }
 
     /// Returns `true` if every pre-run backup needed to undo `run_id` is available.
@@ -839,5 +944,131 @@ mod tests {
         assert!(undone.ok, "{:?}", undone.problem);
         assert_eq!(fs::read_to_string(&page).unwrap(), "<h1>Before</h1>");
         assert!(!extra.exists());
+    }
+
+    #[test]
+    fn set_comparison_persists_and_reloads_and_legacy_json_defaults() {
+        let site = tempdir().unwrap();
+        let ud = tempdir().unwrap();
+        let mut runs = Runs::new(site.path().to_path_buf(), Some(ud.path()));
+        let active = runs.start("codex", "Polish hero").unwrap();
+        runs.finish(&active.id, FinishOptions::default()).unwrap();
+
+        let highlighted = vec![HighlightedPart {
+            file: "src/pages/index.astro".to_string(),
+            loc: "4:2".to_string(),
+            text: "Hello".to_string(),
+            label: "Changed: h1 at src/pages/index.astro:4:2".to_string(),
+            removed: false,
+        }];
+        let css_changes = vec![CssRuleChange {
+            file: "src/styles/site.css".to_string(),
+            selector: ".hero".to_string(),
+            status: CssChangeStatus::Changed,
+            label: "Changed rule: .hero in src/styles/site.css".to_string(),
+        }];
+        let other_pages = vec![OtherChangedPage {
+            file: "src/pages/about.astro".to_string(),
+            page: "/about".to_string(),
+        }];
+
+        let updated = runs
+            .set_comparison(
+                &active.id,
+                highlighted.clone(),
+                css_changes.clone(),
+                other_pages.clone(),
+            )
+            .unwrap();
+        assert_eq!(updated.highlighted, highlighted);
+        assert_eq!(updated.css_changes, css_changes);
+        assert_eq!(updated.other_pages, other_pages);
+
+        let mut reloaded = Runs::new(site.path().to_path_buf(), Some(ud.path()));
+        assert_eq!(reloaded.load(), Vec::<String>::new());
+        let saved = reloaded.get(&active.id).unwrap();
+        assert_eq!(saved.highlighted, highlighted);
+        assert_eq!(saved.css_changes, css_changes);
+        assert_eq!(saved.other_pages, other_pages);
+
+        // Legacy JSON without comparison fields deserializes cleanly.
+        let legacy_json = r#"{
+            "id": "run-legacy-1",
+            "tool": "antigravity",
+            "prompt": "Old run",
+            "startedAt": 1,
+            "finishedAt": 2,
+            "status": "finished",
+            "files": [],
+            "outside": [],
+            "problems": [],
+            "note": "Done."
+        }"#;
+        let legacy: Run = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(legacy.highlighted, Vec::new());
+        assert_eq!(legacy.css_changes, Vec::new());
+        assert_eq!(legacy.other_pages, Vec::new());
+    }
+
+    #[test]
+    fn read_change_text_handles_added_changed_removed_and_rejects_escape_or_mismatch() {
+        let site = tempdir().unwrap();
+        let ud = tempdir().unwrap();
+        let css_path = site.path().join("src/styles/site.css");
+        let gone_path = site.path().join("src/styles/gone.css");
+        fs::create_dir_all(css_path.parent().unwrap()).unwrap();
+        write_file_atomic(&css_path, ".hero { color: red; }").unwrap();
+        write_file_atomic(&gone_path, ".old { display: block; }").unwrap();
+
+        let mut runs = Runs::new(site.path().to_path_buf(), Some(ud.path()));
+        let active = runs.start("codex", "Edit styles").unwrap();
+
+        write_file_atomic(&css_path, ".hero { color: blue; }").unwrap();
+        let added_path = site.path().join("src/styles/new.css");
+        write_file_atomic(&added_path, ".new { padding: 4px; }").unwrap();
+        fs::remove_file(&gone_path).unwrap();
+
+        let finished = runs.finish(&active.id, FinishOptions::default()).unwrap();
+        let find = |name: &str| finished.files.iter().find(|f| f.file == name).unwrap();
+
+        assert_eq!(
+            runs.read_change_text(find("src/styles/site.css")),
+            (
+                Some(".hero { color: red; }".to_string()),
+                Some(".hero { color: blue; }".to_string())
+            )
+        );
+        assert_eq!(
+            runs.read_change_text(find("src/styles/new.css")),
+            (None, Some(".new { padding: 4px; }".to_string()))
+        );
+        assert_eq!(
+            runs.read_change_text(find("src/styles/gone.css")),
+            (Some(".old { display: block; }".to_string()), None)
+        );
+
+        // Hash mismatch on disk returns None for `after`.
+        write_file_atomic(&css_path, ".hero { color: green; }").unwrap();
+        assert_eq!(
+            runs.read_change_text(find("src/styles/site.css")),
+            (Some(".hero { color: red; }".to_string()), None)
+        );
+
+        // Traversal path returns None for `after`.
+        let secret = tempdir().unwrap();
+        let secret_file = secret.path().join("secret.css");
+        let secret_body = "body { color: pink; }";
+        write_file_atomic(&secret_file, secret_body).unwrap();
+        let escape_rf = RunFile {
+            file: format!(
+                "../{}/secret.css",
+                secret.path().file_name().unwrap().to_string_lossy()
+            ),
+            status: FileStatus::Changed,
+            ownership: FileOwnership::Run,
+            before_hash: None,
+            after_hash: Some(hash_of(secret_body)),
+        };
+        assert_eq!(runs.read_change_text(&escape_rf), (None, None));
     }
 }

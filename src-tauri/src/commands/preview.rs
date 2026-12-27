@@ -232,6 +232,10 @@ pub async fn cauldron_pick_mode(
     Ok(true)
 }
 
+fn parse_compare_frames(frames: Value) -> Result<Vec<CompareFrameSpec>, String> {
+    serde_json::from_value(frames).map_err(|err| format!("Invalid compare frames payload: {err}"))
+}
+
 /// Creates, updates, hides, or removes multi-width compare child webviews (`phone`, `tablet`, `desktop`).
 #[tauri::command]
 pub async fn cauldron_preview_compare(
@@ -239,15 +243,47 @@ pub async fn cauldron_preview_compare(
     state: State<'_, AppState>,
     frames: Value,
 ) -> Result<bool, String> {
-    let parsed: Vec<CompareFrameSpec> = serde_json::from_value(frames).unwrap_or_default();
+    let parsed = parse_compare_frames(frames).map_err(|err| {
+        eprintln!("[preview] {err}");
+        err
+    })?;
     let mut guard = state.inner.lock().await;
     let url = guard.preview_url.clone();
-    Ok(sync_compare_frames(
+    sync_compare_frames(
         &app,
         &state,
         url.as_deref(),
         &parsed,
         &mut guard.compare_labels,
     )
-    .is_ok())
+    .map_err(|err| {
+        eprintln!("[preview] Failed to sync compare frames: {err}");
+        err
+    })?;
+    Ok(true)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_compare_frames_accepts_valid_array_and_rejects_invalid_payload() {
+        let valid = json!([{
+            "id": "phone",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 375.0,
+            "height": 640.0,
+            "zoom": 0.5,
+            "hidden": false
+        }]);
+        let frames = parse_compare_frames(valid).unwrap();
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].id, "phone");
+
+        let invalid = json!({ "not": "an array" });
+        assert!(parse_compare_frames(invalid).is_err());
+    }
 }

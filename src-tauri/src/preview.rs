@@ -9,16 +9,21 @@
 //!   receiver that validates the active dev-server origin before forwarding read-only selection
 //!   metadata to the main editor webview.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use cauldron_core::{is_inside, read_file};
+use cauldron_core::{HighlightedPart, is_inside, read_file};
 use cauldron_edit::{Location, snapshot_element};
+use cauldron_mcp::PageElement;
 use serde::Deserialize;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewBuilder, WebviewUrl,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
 use url::Url;
 use uuid::Uuid;
 
@@ -29,6 +34,11 @@ use crate::state::{
 
 /// Label of the primary live-preview child webview.
 pub const PREVIEW_LABEL: &str = "preview";
+
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SNAPSHOT_ELEMENTS: usize = 10_000;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +62,81 @@ struct PickPayload {
     url: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DomSnapshotPayload {
+    request_id: String,
+    #[serde(default)]
+    elements: Vec<PageElement>,
+}
+
+fn parse_content_length(headers: &str) -> Option<usize> {
+    for line in headers.lines().skip(1) {
+        if let Some((name, value)) = line.split_once(':')
+            && name.trim().eq_ignore_ascii_case("content-length")
+        {
+            return value.trim().parse::<usize>().ok();
+        }
+    }
+    None
+}
+
+async fn read_http_request(socket: &mut TcpStream) -> Result<(String, Vec<u8>), &'static str> {
+    tokio::time::timeout(REQUEST_TIMEOUT, async {
+        let mut buf = Vec::with_capacity(4096);
+        let mut chunk = [0_u8; 8192];
+        let header_end = loop {
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos;
+            }
+            if buf.len() > MAX_HEADER_BYTES {
+                return Err("431 Request Header Fields Too Large");
+            }
+            let read = socket
+                .read(&mut chunk)
+                .await
+                .map_err(|_| "400 Bad Request")?;
+            if read == 0 {
+                return Err("400 Bad Request");
+            }
+            buf.extend_from_slice(&chunk[..read]);
+            if buf.len() > MAX_HEADER_BYTES && !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                return Err("431 Request Header Fields Too Large");
+            }
+        };
+
+        let headers = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+        let request_line = headers.lines().next().unwrap_or("").to_string();
+        if request_line.starts_with("OPTIONS ") {
+            return Ok((request_line, Vec::new()));
+        }
+
+        let content_length = parse_content_length(&headers).unwrap_or(0);
+        if content_length > MAX_BODY_BYTES {
+            return Err("413 Payload Too Large");
+        }
+
+        let body_start = header_end + 4;
+        let mut body = buf.split_off(body_start);
+        while body.len() < content_length {
+            let remaining = content_length - body.len();
+            let to_read = remaining.min(chunk.len());
+            let read = socket
+                .read(&mut chunk[..to_read])
+                .await
+                .map_err(|_| "400 Bad Request")?;
+            if read == 0 {
+                return Err("400 Bad Request");
+            }
+            body.extend_from_slice(&chunk[..read]);
+        }
+        body.truncate(content_length);
+        Ok((request_line, body))
+    })
+    .await
+    .map_err(|_| "408 Request Timeout")?
+}
+
 /// Starts the loopback-only HTTP intent receiver (`127.0.0.1:0`) used by isolated preview
 /// webviews to report trusted user interactions without granting any Tauri IPC capabilities.
 ///
@@ -59,7 +144,7 @@ struct PickPayload {
 /// Returns an I/O error if binding a loopback port fails.
 pub async fn start_intent_receiver(
     app: AppHandle,
-    state_slot: std::sync::Arc<tokio::sync::OnceCell<AppState>>,
+    state_slot: Arc<tokio::sync::OnceCell<AppState>>,
 ) -> std::io::Result<(u16, String)> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let port = listener.local_addr()?.port();
@@ -72,27 +157,27 @@ pub async fn start_intent_receiver(
                 continue;
             };
             let app_handle = app.clone();
-            let slot = std::sync::Arc::clone(&state_slot);
+            let slot = Arc::clone(&state_slot);
             let tok = expected_token.clone();
 
             tokio::spawn(async move {
-                let mut buf = vec![0u8; 32 * 1024];
-                let Ok(n) = socket.read(&mut buf).await else {
-                    return;
+                let (request_line, body) = match read_http_request(&mut socket).await {
+                    Ok(req) => req,
+                    Err(status) => {
+                        let resp = format!(
+                            "HTTP/1.1 {status}\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        );
+                        let _ = socket.write_all(resp.as_bytes()).await;
+                        return;
+                    }
                 };
-                if n == 0 {
-                    return;
-                }
-                let raw = String::from_utf8_lossy(&buf[..n]);
-                let first_line = raw.lines().next().unwrap_or("");
-                if first_line.starts_with("OPTIONS ") {
+                if request_line.starts_with("OPTIONS ") {
                     let resp = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
                     let _ = socket.write_all(resp.as_bytes()).await;
                     return;
                 }
-                let body = raw.split("\r\n\r\n").nth(1).unwrap_or("");
                 let status =
-                    if let Ok(envelope) = serde_json::from_str::<PreviewIntentEnvelope>(body) {
+                    if let Ok(envelope) = serde_json::from_slice::<PreviewIntentEnvelope>(&body) {
                         if envelope.token == tok {
                             if let Some(state) = slot.get() {
                                 handle_preview_intent(&app_handle, state, envelope).await;
@@ -149,69 +234,93 @@ async fn handle_preview_intent(app: &AppHandle, state: &AppState, envelope: Prev
                 let _ = app.emit_to("main", "cauldron:preview-height", height);
             }
         }
+        "dom-snapshot" if !envelope.is_compare => {
+            let Ok(mut snap) = serde_json::from_value::<DomSnapshotPayload>(envelope.payload)
+            else {
+                return;
+            };
+            snap.elements.truncate(MAX_SNAPSHOT_ELEMENTS);
+            if let Some(tx) = state
+                .dom_snapshot_waiters
+                .lock()
+                .await
+                .remove(&snap.request_id)
+            {
+                let _ = tx.send(snap.elements);
+            }
+        }
         "pick" => {
-            if envelope.payload.is_null() {
-                state.inner.lock().await.selection = None;
-                let _ = app.emit_to("main", "cauldron:selection", serde_json::Value::Null);
-                return;
-            }
-            let Ok(pick) = serde_json::from_value::<PickPayload>(envelope.payload) else {
-                return;
-            };
-            let Some(root) = site_root else {
-                return;
-            };
-            let file_path = Path::new(&pick.file);
-            if !is_inside(&root, file_path) {
-                return;
-            }
-            let Ok(file_snap) = read_file(file_path) else {
-                return;
-            };
-            let loc = Location {
-                file: pick.file.clone(),
-                line: pick.line,
-                column: pick.column,
-                name: pick.name.clone(),
-            };
-            let Some(snap) = snapshot_element(&file_snap.text, &loc) else {
-                return;
-            };
-
-            let attributes: Vec<SelectionAttribute> = snap
-                .attributes
-                .into_iter()
-                .map(|a| SelectionAttribute {
-                    name: a.name,
-                    value: a.value,
-                })
-                .collect();
-            let (responsive_id, responsive_styles) =
-                read_responsive_selection_meta(&root, &attributes);
-            let selection = ActiveSelection {
-                id: Uuid::new_v4().to_string(),
-                base_hash: file_snap.hash,
-                file: pick.file,
-                line: pick.line,
-                column: pick.column,
-                name: pick.name,
-                text: snap.text,
-                text_editable: snap.text_editable,
-                text_edit_reason: snap.text_edit_reason,
-                attributes,
-                style: snap.style,
-                responsive_id,
-                responsive_styles: Some(responsive_styles),
-                page_url: pick.url,
-                dom_path: pick.path,
-                history: history_flags,
-            };
-
-            state.inner.lock().await.selection = Some(selection.clone());
-            let _ = app.emit_to("main", "cauldron:selection", selection);
+            handle_pick_intent(app, state, site_root, history_flags, envelope.payload).await;
         }
         _ => {}
     }
+}
+
+async fn handle_pick_intent(
+    app: &AppHandle,
+    state: &AppState,
+    site_root: Option<PathBuf>,
+    history_flags: HistoryFlags,
+    payload: serde_json::Value,
+) {
+    if payload.is_null() {
+        state.inner.lock().await.selection = None;
+        let _ = app.emit_to("main", "cauldron:selection", serde_json::Value::Null);
+        return;
+    }
+    let Ok(pick) = serde_json::from_value::<PickPayload>(payload) else {
+        return;
+    };
+    let Some(root) = site_root else {
+        return;
+    };
+    let file_path = Path::new(&pick.file);
+    if !is_inside(&root, file_path) {
+        return;
+    }
+    let Ok(file_snap) = read_file(file_path) else {
+        return;
+    };
+    let loc = Location {
+        file: pick.file.clone(),
+        line: pick.line,
+        column: pick.column,
+        name: pick.name.clone(),
+    };
+    let Some(snap) = snapshot_element(&file_snap.text, &loc) else {
+        return;
+    };
+
+    let attributes: Vec<SelectionAttribute> = snap
+        .attributes
+        .into_iter()
+        .map(|a| SelectionAttribute {
+            name: a.name,
+            value: a.value,
+        })
+        .collect();
+    let (responsive_id, responsive_styles) = read_responsive_selection_meta(&root, &attributes);
+    let selection = ActiveSelection {
+        id: Uuid::new_v4().to_string(),
+        base_hash: file_snap.hash,
+        file: pick.file,
+        line: pick.line,
+        column: pick.column,
+        name: pick.name,
+        text: snap.text,
+        text_editable: snap.text_editable,
+        text_edit_reason: snap.text_edit_reason,
+        attributes,
+        style: snap.style,
+        responsive_id,
+        responsive_styles: Some(responsive_styles),
+        page_url: pick.url,
+        dom_path: pick.path,
+        history: history_flags,
+    };
+
+    state.inner.lock().await.selection = Some(selection.clone());
+    let _ = app.emit_to("main", "cauldron:selection", selection);
 }
 
 /// Builds the isolated preview bridge script injected into child preview webviews.
@@ -364,6 +473,196 @@ pub fn build_preview_init_script(
     )
 }
 
+/// Builds the script that snapshots annotated DOM elements in the preview webview
+/// and POSTs them to the nonce-authenticated loopback `/intent` receiver.
+pub fn build_dom_snapshot_script(port: u16, token: &str, request_id: &str) -> String {
+    let token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
+    let req_json = serde_json::to_string(request_id).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        r#"(function() {{
+  try {{
+    const elements = [...document.querySelectorAll("[data-cauldron-source-loc], [data-astro-source-loc]")]
+      .map((el) => {{
+        const attributes = [...el.attributes]
+          .filter((attr) => !/^data-(cauldron|astro)-source-(file|loc)$/.test(attr.name) && !/^data-cauldron-(hover|selected|highlight)$/.test(attr.name))
+          .map((attr) => attr.name + "=" + attr.value)
+          .sort();
+        return {{
+          file: el.getAttribute("data-cauldron-source-file") || el.getAttribute("data-astro-source-file") || "",
+          loc: el.getAttribute("data-cauldron-source-loc") || el.getAttribute("data-astro-source-loc") || "",
+          tag: el.tagName.toLowerCase(),
+          text: [...el.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent || "").join("").trim().slice(0, 160),
+          attributes: attributes.join("|"),
+          class: el.getAttribute("class") || "",
+          style: el.getAttribute("style") || "",
+        }};
+      }})
+      .filter((item) => item.file !== "" && item.loc !== "");
+    fetch("http://127.0.0.1:{port}/intent", {{
+      method: "POST",
+      mode: "cors",
+      headers: {{ "Content-Type": "application/json" }},
+      body: JSON.stringify({{
+        token: {token_json},
+        origin: window.location.origin,
+        isCompare: false,
+        kind: "dom-snapshot",
+        payload: {{
+          requestId: {req_json},
+          elements,
+        }},
+      }}),
+    }}).catch(() => {{}});
+  }} catch (_err) {{}}
+}})();"#
+    )
+}
+
+/// Captures annotated DOM elements from the primary preview webview.
+///
+/// Must NOT be called while holding `state.inner`, because `handle_preview_intent`
+/// locks `state.inner` before completing the snapshot waiter.
+///
+/// # Errors
+/// Returns an error string if the preview webview is absent, script evaluation fails,
+/// or the snapshot times out.
+pub async fn collect_preview_locs(
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<Vec<PageElement>, String> {
+    let webview = app
+        .get_webview(PREVIEW_LABEL)
+        .ok_or_else(|| "Preview webview is not open.".to_string())?;
+    let request_id = Uuid::new_v4().to_string();
+    let (tx, rx) = oneshot::channel();
+    state
+        .dom_snapshot_waiters
+        .lock()
+        .await
+        .insert(request_id.clone(), tx);
+
+    let script = build_dom_snapshot_script(
+        state.preview_intent_port,
+        &state.preview_intent_token,
+        &request_id,
+    );
+    if let Err(err) = webview.eval(script) {
+        state.dom_snapshot_waiters.lock().await.remove(&request_id);
+        return Err(format!("Could not snapshot preview DOM: {err}"));
+    }
+
+    match tokio::time::timeout(Duration::from_secs(3), rx).await {
+        Ok(Ok(elements)) => Ok(elements),
+        Ok(Err(_)) => {
+            state.dom_snapshot_waiters.lock().await.remove(&request_id);
+            Err("Preview DOM snapshot waiter was cancelled.".to_string())
+        }
+        Err(_) => {
+            state.dom_snapshot_waiters.lock().await.remove(&request_id);
+            Err("Timed out waiting for preview DOM snapshot.".to_string())
+        }
+    }
+}
+
+/// Reloads the primary preview and compare webviews, waiting for the primary load to finish.
+pub async fn reload_preview_and_wait(app: &AppHandle, state: &AppState, compare_labels: &[String]) {
+    let mut rx = state.preview_load_tx.subscribe();
+    let _ = rx.borrow_and_update();
+
+    let mut reloaded_primary = false;
+    if let Some(view) = app.get_webview(PREVIEW_LABEL) {
+        reloaded_primary = view.eval("window.location.reload()").is_ok();
+    }
+    for label in compare_labels {
+        if let Some(view) = app.get_webview(label) {
+            let _ = view.eval("window.location.reload()");
+        }
+    }
+
+    if reloaded_primary {
+        let _ = tokio::time::timeout(Duration::from_secs(8), rx.changed()).await;
+    }
+}
+
+fn css_attr_quote(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\a "),
+            '\r' => out.push_str("\\d "),
+            '\0' => out.push_str("\\fffd "),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Builds the JS snippet that applies or clears `<style id="cauldron-highlight">`
+/// outlines for changed elements in the live preview webview.
+pub fn build_highlight_script(parts: &[HighlightedPart], on: bool) -> String {
+    let css = if on {
+        let mut seen = HashSet::new();
+        let mut selectors = Vec::new();
+        for part in parts {
+            if part.removed || part.loc.is_empty() {
+                continue;
+            }
+            let loc = css_attr_quote(&part.loc);
+            let pair = if part.file.is_empty() {
+                [
+                    format!("[data-cauldron-source-loc={loc}]"),
+                    format!("[data-astro-source-loc={loc}]"),
+                ]
+            } else {
+                let file = css_attr_quote(&part.file);
+                [
+                    format!("[data-cauldron-source-file={file}][data-cauldron-source-loc={loc}]"),
+                    format!("[data-astro-source-file={file}][data-astro-source-loc={loc}]"),
+                ]
+            };
+            for sel in pair {
+                if seen.insert(sel.clone()) {
+                    selectors.push(sel);
+                }
+            }
+        }
+        if selectors.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{}{{outline:2px solid #a58cf0 !important;outline-offset:2px !important}}",
+                selectors.join(",")
+            )
+        }
+    } else {
+        String::new()
+    };
+
+    let css_json = serde_json::to_string(&css).unwrap_or_else(|_| "\"\"".to_string());
+    let clear_attrs = if on {
+        ""
+    } else {
+        "document.querySelectorAll('[data-cauldron-highlight]').forEach((el) => el.removeAttribute('data-cauldron-highlight'));"
+    };
+    format!(
+        r#"(function() {{
+  let style = document.getElementById("cauldron-highlight");
+  if (!style) {{
+    style = document.createElement("style");
+    style.id = "cauldron-highlight";
+    (document.head || document.documentElement).appendChild(style);
+  }}
+  style.textContent = {css_json};
+  {clear_attrs}
+  return true;
+}})();"#
+    )
+}
+
 fn titlebar_inset_y(app: &AppHandle, viewport_height: Option<f64>) -> f64 {
     let Some(vh) = viewport_height.filter(|h| *h > 0.0) else {
         return 0.0;
@@ -411,7 +710,8 @@ pub fn show_or_navigate_preview(
     );
 
     let app_for_load = app.clone();
-    let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
+    let pick_flag = Arc::clone(&state.pick_mode_flag);
+    let load_tx = Arc::clone(&state.preview_load_tx);
     let y = bounds.y.max(0.0) + titlebar_inset_y(app, bounds.viewport_height);
     let width = bounds.width.max(1.0);
     let height = bounds.height.max(1.0);
@@ -430,6 +730,7 @@ pub fn show_or_navigate_preview(
                 let _ = webview.eval(format!(
                     "window.__cauldronPickMode = {flag}; try {{ sessionStorage.setItem('__cauldronPickMode', '{flag}'); }} catch (_err) {{}} {clear_hover}"
                 ));
+                load_tx.send_modify(|seq| *seq = seq.wrapping_add(1));
                 if payload.url().host_str() == Some("127.0.0.1") {
                     let _ = app_for_load.emit_to(
                         "main",
@@ -499,7 +800,10 @@ pub fn sync_compare_frames(
     };
     let parsed = Url::parse(url_str).map_err(|err| format!("Invalid compare URL: {err}"))?;
     let Some(window) = app.get_window("main") else {
-        return Ok(());
+        if frames.is_empty() {
+            return Ok(());
+        }
+        return Err("Main window is not available.".to_string());
     };
 
     for frame in frames {
@@ -530,8 +834,8 @@ pub fn sync_compare_frames(
                 true,
                 initial_pick,
             );
-            let pick_flag = std::sync::Arc::clone(&state.pick_mode_flag);
-            let zooms_for_load = std::sync::Arc::clone(&state.compare_zooms);
+            let pick_flag = Arc::clone(&state.pick_mode_flag);
+            let zooms_for_load = Arc::clone(&state.compare_zooms);
             let label_for_load = label.clone();
             let builder = WebviewBuilder::new(&label, WebviewUrl::External(parsed.clone()))
                 .initialization_script(&init_script)
@@ -584,5 +888,74 @@ pub fn close_all_previews(app: &AppHandle, compare_labels: &mut Vec<String>) {
         if let Some(view) = app.get_webview(&label) {
             let _ = view.close();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_content_length_case_insensitively() {
+        let headers = "POST /intent HTTP/1.1\r\nHost: 127.0.0.1\r\ncontent-length: 42\r\n";
+        assert_eq!(parse_content_length(headers), Some(42));
+        let missing = "POST /intent HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+        assert_eq!(parse_content_length(missing), None);
+    }
+
+    #[test]
+    fn builds_dom_snapshot_script_with_escaped_tokens() {
+        let script = build_dom_snapshot_script(4321, "tok\"en", "req-1");
+        assert!(script.contains("http://127.0.0.1:4321/intent"));
+        assert!(script.contains("\"tok\\\"en\""));
+        assert!(script.contains("\"req-1\""));
+        assert!(script.contains("kind: \"dom-snapshot\""));
+        assert!(script.contains("data-cauldron-(hover|selected|highlight)"));
+    }
+
+    #[test]
+    fn builds_highlight_script_escaping_deduplicating_and_clearing() {
+        let parts = vec![
+            HighlightedPart {
+                file: "src/pages/a\"b\\c\n.astro".to_string(),
+                loc: "10:2".to_string(),
+                text: "Hello".to_string(),
+                label: "Changed".to_string(),
+                removed: false,
+            },
+            HighlightedPart {
+                file: "src/pages/a\"b\\c\n.astro".to_string(),
+                loc: "10:2".to_string(),
+                text: "Hello".to_string(),
+                label: "Duplicate".to_string(),
+                removed: false,
+            },
+            HighlightedPart {
+                file: "src/pages/gone.astro".to_string(),
+                loc: "5:1".to_string(),
+                text: String::new(),
+                label: "Removed".to_string(),
+                removed: true,
+            },
+            HighlightedPart {
+                file: String::new(),
+                loc: "9:3".to_string(),
+                text: "Inline".to_string(),
+                label: "No file".to_string(),
+                removed: false,
+            },
+        ];
+
+        let on_script = build_highlight_script(&parts, true);
+        assert!(on_script.contains("outline:2px solid #a58cf0 !important"));
+        assert!(on_script.contains(r#"a\\\"b\\\\c\\a .astro"#));
+        assert!(!on_script.contains("gone.astro"));
+        assert!(on_script.contains("[data-cauldron-source-loc=\\\"9:3\\\"]"));
+        // Deduplicated: 10:2 appears twice total (cauldron + astro), not four times.
+        assert_eq!(on_script.matches("10:2").count(), 2);
+
+        let off_script = build_highlight_script(&parts, false);
+        assert!(off_script.contains("style.textContent = \"\""));
+        assert!(off_script.contains("removeAttribute('data-cauldron-highlight')"));
     }
 }

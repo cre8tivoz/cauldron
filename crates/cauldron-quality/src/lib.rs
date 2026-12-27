@@ -12,6 +12,7 @@ pub mod runtime;
 pub mod taste_change;
 pub mod tastes;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -65,53 +66,113 @@ pub use tastes::{
 /// Crate identifier for workspace smoke tests.
 pub const CRATE_NAME: &str = "cauldron-quality";
 
+/// Normalizes a route string so `/about`, `about`, `/about/`, and `/about/index.html` all match.
+pub fn normalize_quality_route(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let path_only = if let Some(after_scheme) = trimmed.split("://").nth(1) {
+        after_scheme
+            .find('/')
+            .map_or("/", |idx| &after_scheme[idx..])
+    } else {
+        trimmed
+    };
+    let no_query = path_only.split(['?', '#']).next().unwrap_or("/");
+    let without_index = no_query
+        .strip_suffix("/index.html")
+        .or_else(|| no_query.strip_suffix("index.html"))
+        .or_else(|| no_query.strip_suffix(".html"))
+        .unwrap_or(no_query);
+    let clean = without_index.trim_matches('/');
+    if clean.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{clean}")
+    }
+}
+
+fn build_page_filter(pages: Option<&[String]>) -> Option<BTreeSet<String>> {
+    pages.and_then(|items| {
+        let set: BTreeSet<String> = items
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(normalize_quality_route)
+            .collect();
+        (!set.is_empty()).then_some(set)
+    })
+}
+
+fn failed_build_report(
+    built_at: String,
+    kind: FindingKind,
+    detail: String,
+    build_log: String,
+) -> QualityReport {
+    QualityReport {
+        built: false,
+        built_at,
+        findings: vec![Finding {
+            id: "build".to_string(),
+            label: "Site build".to_string(),
+            status: FindingStatus::Fail,
+            kind,
+            detail,
+            page: None,
+            width: None,
+            scope: Some(FindingScope::Site),
+        }],
+        measured: Vec::new(),
+        build_log,
+    }
+}
+
+fn append_missing_page_findings(
+    requested: &BTreeSet<String>,
+    seen_routes: &BTreeSet<String>,
+    findings: &mut Vec<Finding>,
+) {
+    for missing_route in requested {
+        if !seen_routes.contains(missing_route) {
+            findings.push(Finding {
+                id: format!("missing-page-{missing_route}"),
+                label: "Requested page missing from build".to_string(),
+                status: FindingStatus::Fail,
+                kind: FindingKind::Failure,
+                detail: format!("Requested route {missing_route} was not produced in dist/."),
+                page: Some(missing_route.clone()),
+                width: None,
+                scope: Some(FindingScope::Site),
+            });
+        }
+    }
+}
+
 /// Runs a build + static HTML/SEO/CSS taste quality audit on an Astro site.
+/// When `pages` contains one or more non-empty routes, restricts HTML/SEO checks to those routes.
 pub async fn run_static_quality_audit(
     root: &Path,
     direction: Option<&DesignDirection>,
+    pages: Option<&[String]>,
 ) -> QualityReport {
     let built_at = Utc::now().to_rfc3339();
     let build = match build_site(root).await {
         Ok(res) => res,
         Err(err) => {
-            return QualityReport {
-                built: false,
-                built_at,
-                findings: vec![Finding {
-                    id: "build".to_string(),
-                    label: "Site build".to_string(),
-                    status: FindingStatus::Fail,
-                    kind: FindingKind::Failure,
-                    detail: err.to_string(),
-                    page: None,
-                    width: None,
-                    scope: Some(FindingScope::Site),
-                }],
-                measured: Vec::new(),
-                build_log: err.to_string(),
-            };
+            let msg = err.to_string();
+            return failed_build_report(built_at, FindingKind::Failure, msg.clone(), msg);
         }
     };
 
     if !build.ok {
-        return QualityReport {
-            built: false,
+        return failed_build_report(
             built_at,
-            findings: vec![Finding {
-                id: "build".to_string(),
-                label: "Site build".to_string(),
-                status: FindingStatus::Fail,
-                kind: FindingKind::Measured,
-                detail: "Astro build failed.".to_string(),
-                page: None,
-                width: None,
-                scope: Some(FindingScope::Site),
-            }],
-            measured: Vec::new(),
-            build_log: build.log,
-        };
+            FindingKind::Measured,
+            "Astro build failed.".to_string(),
+            build.log,
+        );
     }
 
+    let page_filter = build_page_filter(pages);
     let mut findings = vec![Finding {
         id: "build".to_string(),
         label: "Site build".to_string(),
@@ -124,22 +185,28 @@ pub async fn run_static_quality_audit(
     }];
     let mut measured = Vec::new();
     let mut seo_pages = Vec::new();
+    let mut seen_routes = BTreeSet::new();
 
     collect_built_html_checks(
         &build.dist,
         &build.dist,
         direction,
+        page_filter.as_ref(),
+        &mut seen_routes,
         &mut seo_pages,
         &mut findings,
         &mut measured,
     );
+
+    if let Some(ref requested) = page_filter {
+        append_missing_page_findings(requested, &seen_routes, &mut findings);
+    }
 
     if !seo_pages.is_empty() {
         findings.extend(summarise_seo_checks(&seo_pages));
     }
 
     findings.push(unverified_browser_checks_finding());
-
     findings.push(Finding {
         id: "opinion-ai-look".to_string(),
         label: "Visual taste review".to_string(),
@@ -160,10 +227,13 @@ pub async fn run_static_quality_audit(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_built_html_checks(
     dist_root: &Path,
     dir: &Path,
     direction: Option<&DesignDirection>,
+    page_filter: Option<&BTreeSet<String>>,
+    seen_routes: &mut BTreeSet<String>,
     seo_pages: &mut Vec<SeoMeasuredPage>,
     findings: &mut Vec<Finding>,
     measured: &mut Vec<MeasuredMetric>,
@@ -171,10 +241,24 @@ fn collect_built_html_checks(
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    for entry in entries.filter_map(std::result::Result::ok) {
-        let path = entry.path();
+    let mut paths: Vec<_> = entries
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort();
+
+    for path in paths {
         if path.is_dir() {
-            collect_built_html_checks(dist_root, &path, direction, seo_pages, findings, measured);
+            collect_built_html_checks(
+                dist_root,
+                &path,
+                direction,
+                page_filter,
+                seen_routes,
+                seo_pages,
+                findings,
+                measured,
+            );
         } else if path
             .extension()
             .and_then(|e| e.to_str())
@@ -182,6 +266,14 @@ fn collect_built_html_checks(
             && let Ok(html) = fs::read_to_string(&path)
         {
             let route = route_for_built_html(dist_root, &path);
+            let normalized = normalize_quality_route(&route);
+            if let Some(filter) = page_filter
+                && !filter.contains(&normalized)
+            {
+                continue;
+            }
+            seen_routes.insert(normalized);
+
             let kb = html.len() / 1024;
             measured.push(MeasuredMetric {
                 label: format!("HTML size ({route})"),
@@ -285,6 +377,7 @@ fn unverified_browser_checks_finding() -> Finding {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -300,5 +393,57 @@ mod tests {
         assert_eq!(finding.status, FindingStatus::Unknown);
         assert_eq!(finding.kind, FindingKind::Failure);
         assert_eq!(finding.id, "browser-checks-unverified");
+    }
+
+    #[test]
+    fn normalizes_quality_routes_consistently() {
+        assert_eq!(normalize_quality_route("/"), "/");
+        assert_eq!(normalize_quality_route("/index.html"), "/");
+        assert_eq!(normalize_quality_route("about"), "/about");
+        assert_eq!(normalize_quality_route("/about/"), "/about");
+        assert_eq!(normalize_quality_route("/about/index.html"), "/about");
+        assert_eq!(
+            normalize_quality_route("http://127.0.0.1:4321/contact?x=1#top"),
+            "/contact"
+        );
+    }
+
+    #[test]
+    fn collects_only_requested_routes_when_filter_is_set() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dist = tmp.path();
+        fs::create_dir_all(dist.join("about")).unwrap();
+        fs::write(
+            dist.join("index.html"),
+            "<html lang=\"en\"><body><main>Home</main></body></html>",
+        )
+        .unwrap();
+        fs::write(
+            dist.join("about/index.html"),
+            "<html lang=\"en\"><body><main>About</main></body></html>",
+        )
+        .unwrap();
+
+        let filter = BTreeSet::from([normalize_quality_route("/about")]);
+        let mut seen = BTreeSet::new();
+        let mut seo = Vec::new();
+        let mut findings = Vec::new();
+        let mut measured = Vec::new();
+        collect_built_html_checks(
+            dist,
+            dist,
+            None,
+            Some(&filter),
+            &mut seen,
+            &mut seo,
+            &mut findings,
+            &mut measured,
+        );
+
+        assert_eq!(seen, BTreeSet::from(["/about".to_string()]));
+        assert_eq!(seo.len(), 1);
+        assert_eq!(seo[0].page, "/about/");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(measured.len(), 1);
     }
 }

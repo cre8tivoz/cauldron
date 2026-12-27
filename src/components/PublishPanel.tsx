@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GitBranch } from 'lucide-react';
+import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
 
@@ -139,14 +140,31 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
     try {
       const res = await window.cauldron.exportStatic();
       if (res.ok) {
+        if (res.openProblem) {
+          console.error(
+            '[publishing] Static export preview warning:',
+            res.openProblem,
+          );
+        }
+        const distLabel = res.distPath ?? 'dist/';
+        let messageText: string;
+        if (res.previewUrl && res.opened) {
+          messageText = `Built static site to ${distLabel} and opened a local preview in your browser.`;
+        } else if (res.previewUrl && res.openProblem) {
+          messageText = `Built static site to ${distLabel}. ${res.openProblem}`;
+        } else if (res.previewUrl) {
+          messageText = `Built static site to ${distLabel}. Local preview is ready at the link below.`;
+        } else if (res.openProblem) {
+          messageText = `Built static site to ${distLabel}. ${res.openProblem}`;
+        } else {
+          messageText = `Static site built into ${distLabel}.`;
+        }
         setDeployResult({
           ok: true,
           url: res.previewUrl,
           distPath: res.distPath,
           isLocalBuild: true,
-          message: res.previewUrl
-            ? `Built static site to ${res.distPath ?? 'dist/'} and opened a local preview in your browser.`
-            : `Static site built into ${res.distPath ?? 'dist/'}.`,
+          message: messageText,
         });
       } else {
         setDeployResult({
@@ -354,39 +372,14 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
               </div>
             )}
           {!deployResult.ok && deployResult.isAuthError && (
-            <div
-              style={{
-                marginTop: 8,
-                paddingTop: 8,
-                borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              <span
-                style={{
-                  alignSelf: 'flex-start',
-                  fontSize: 9,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.5,
-                  padding: '1px 6px',
-                  borderRadius: 4,
-                  background: 'rgba(239, 68, 68, 0.2)',
-                  color: '#f87171',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                }}
+            <div className="mt-2 flex flex-col gap-1 border-t border-hairline pt-2">
+              <Badge
+                variant="destructive"
+                className="self-start text-[10px] font-semibold uppercase tracking-wider"
               >
                 Setup Required
-              </span>
-              <span
-                style={{
-                  fontSize: 10,
-                  color: 'var(--muted)',
-                  lineHeight: 1.35,
-                }}
-              >
+              </Badge>
+              <span className="text-[10px] leading-[1.35] text-muted-foreground">
                 {deployResult.host === 'vercel' ? (
                   <>
                     To deploy directly to Vercel, run{' '}

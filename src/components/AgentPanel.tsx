@@ -227,8 +227,19 @@ export function AgentPanel({
 
   const toggle = async (run: CauldronRun) => {
     const next = showing === run.id ? null : run.id;
-    await window.cauldron.highlight(run.id, next !== null);
-    setShowing(next);
+    try {
+      const ok = await window.cauldron.highlight(run.id, next !== null);
+      if (!ok) {
+        console.error(`[agent] Highlight returned false for run ${run.id}.`);
+        onMessage('Could not highlight changes for that run.');
+        return;
+      }
+      setShowing(next);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      console.error(`[agent] Highlight failed for run ${run.id}:`, error);
+      onMessage(`Could not highlight changes: ${msg}`);
+    }
   };
 
   const undoRun = async (run: CauldronRun) => {
@@ -525,7 +536,7 @@ export function AgentPanel({
                       type="button"
                       onClick={() => void toggle(run)}
                       aria-pressed={showing === run.id}
-                      disabled={run.highlighted.length === 0}
+                      disabled={!run.highlighted.some((item) => !item.removed)}
                     >
                       {showing === run.id ? 'Hide changes' : 'Show changes'}
                     </Button>

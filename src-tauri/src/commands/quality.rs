@@ -18,7 +18,7 @@ use crate::state::AppState;
 #[tauri::command]
 pub async fn cauldron_quality_run(
     state: State<'_, AppState>,
-    _payload: Option<Value>,
+    payload: Option<Value>,
 ) -> Result<Value, String> {
     let _gate = state.quality_gate.lock().await;
     let root = {
@@ -35,8 +35,18 @@ pub async fn cauldron_quality_run(
         }));
     };
 
+    let pages = payload
+        .as_ref()
+        .and_then(|p| p.get("pages"))
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        });
     let direction = read_direction(&site_root).direction;
-    let report = run_static_quality_audit(&site_root, direction.as_ref()).await;
+    let report = run_static_quality_audit(&site_root, direction.as_ref(), pages.as_deref()).await;
     Ok(json!(report))
 }
 
@@ -79,9 +89,12 @@ pub async fn cauldron_publish(
     ))
 }
 
-/// Builds a static export into `dist/` and starts a loopback preview server for it.
+/// Builds a static export into `dist/`, starts a loopback preview server, and opens it in the browser.
 #[tauri::command]
-pub async fn cauldron_export_static(state: State<'_, AppState>) -> Result<Value, String> {
+pub async fn cauldron_export_static(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Value, String> {
     let root = {
         let guard = state.inner.lock().await;
         guard.site.as_ref().map(|s| PathBuf::from(&s.root))
@@ -95,28 +108,53 @@ pub async fn cauldron_export_static(state: State<'_, AppState>) -> Result<Value,
         return Ok(json!(res));
     }
 
+    let mut open_problem: Option<String> = None;
     let preview_url = if let Some(ref dist_path) = res.dist_path {
-        if let Ok(srv) = serve_dist(dist_path).await {
-            let url = srv.url.clone();
-            let old = {
-                let mut guard = state.inner.lock().await;
-                guard.dist_server.replace(srv)
-            };
-            if let Some(prev) = old {
-                prev.stop();
+        match serve_dist(dist_path).await {
+            Ok(srv) => {
+                let url = srv.url.clone();
+                let old = {
+                    let mut guard = state.inner.lock().await;
+                    guard.dist_server.replace(srv)
+                };
+                if let Some(prev) = old {
+                    prev.stop();
+                }
+                Some(url)
             }
-            Some(url)
-        } else {
-            None
+            Err(err) => {
+                let msg = format!("Static site built, but the local preview server failed: {err}");
+                eprintln!("[export] {msg}");
+                open_problem = Some(msg);
+                None
+            }
         }
     } else {
         None
     };
 
+    let skip_open = std::env::var("CAULDRON_SMOKE").is_ok_and(|v| v == "1")
+        || std::env::var("CAULDRON_BACKGROUND_TEST").is_ok_and(|v| v == "1");
+    let mut opened = false;
+    if let Some(ref url) = preview_url
+        && !skip_open
+    {
+        match app.opener().open_url(url, None::<&str>) {
+            Ok(()) => opened = true,
+            Err(err) => {
+                let msg = format!("Could not open local preview in your browser: {err}");
+                eprintln!("[export] {msg}");
+                open_problem = Some(msg);
+            }
+        }
+    }
+
     Ok(json!({
         "ok": true,
         "distPath": res.dist_path.map(|p| p.to_string_lossy().to_string()),
         "previewUrl": preview_url,
+        "opened": opened,
+        "openProblem": open_problem,
         "log": res.log,
     }))
 }
@@ -173,7 +211,7 @@ pub async fn cauldron_deploy_cloudflare(
 #[tauri::command]
 pub async fn cauldron_deploy_vercel(
     state: State<'_, AppState>,
-    _project_name: Option<String>,
+    project_name: Option<String>,
 ) -> Result<Value, String> {
     let root = {
         let guard = state.inner.lock().await;
@@ -182,7 +220,9 @@ pub async fn cauldron_deploy_vercel(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
-    Ok(json!(deploy_vercel(&site_root).await))
+    Ok(json!(
+        deploy_vercel(&site_root, project_name.as_deref()).await
+    ))
 }
 
 /// Deploys or prepares the built `dist/` folder for GitHub Pages via `gh`.

@@ -18,6 +18,105 @@ use tauri_plugin_dialog::DialogExt;
 use crate::preview::close_all_previews;
 use crate::state::{AppState, HistoryFlags, read_direction_summary, site_to_json};
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+struct ProjectPalette {
+    bg: String,
+    surface: String,
+    ink: String,
+    primary: String,
+    line: String,
+}
+
+const MAX_TOKENS_BYTES: u64 = 256 * 1024;
+
+fn is_safe_css_color(value: &str) -> bool {
+    let v = value.trim();
+    if v.is_empty() || v.len() > 80 {
+        return false;
+    }
+    if let Some(hex) = v.strip_prefix('#') {
+        return matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    let lower = v.to_ascii_lowercase();
+    let allowed_fn = ["rgb(", "rgba(", "hsl(", "hsla(", "oklch("]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix));
+    if allowed_fn && lower.ends_with(')') {
+        let inner = &v[v.find('(').unwrap_or(0) + 1..v.len() - 1];
+        return !inner.is_empty()
+            && inner.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || matches!(b, b' ' | b',' | b'.' | b'%' | b'/' | b'-' | b'+')
+            });
+    }
+    false
+}
+
+fn extract_css_color(css: &str, token_name: &str) -> Option<String> {
+    let mut offset = 0;
+    while let Some(rel) = css[offset..].find(token_name) {
+        let pos = offset + rel;
+        let before_ok = css[..pos]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_');
+        let after = &css[pos + token_name.len()..];
+        let trimmed = after.trim_start();
+        if before_ok && let Some(rest) = trimmed.strip_prefix(':') {
+            let value = rest.split([';', '\n', '}']).next()?.trim();
+            return is_safe_css_color(value).then(|| value.to_string());
+        }
+        offset = pos + token_name.len();
+    }
+    None
+}
+
+fn read_project_palette(root: &Path) -> Option<ProjectPalette> {
+    if let Some(dir) = cauldron_core::read_direction(root).direction {
+        let get = |k: &str| {
+            dir.colours
+                .get(k)
+                .map(|v| v.trim())
+                .filter(|v| is_safe_css_color(v))
+                .map(ToString::to_string)
+        };
+        if let (Some(bg), Some(ink)) = (get("bg"), get("ink")) {
+            let surface = get("surface").unwrap_or_else(|| bg.clone());
+            let primary = get("primary").unwrap_or_else(|| ink.clone());
+            let line = get("line").unwrap_or_else(|| primary.clone());
+            return Some(ProjectPalette {
+                bg,
+                surface,
+                ink,
+                primary,
+                line,
+            });
+        }
+    }
+
+    let tokens_path = root.join("cauldron/tokens.css");
+    if !cauldron_core::is_inside(root, &tokens_path) || cauldron_core::is_symlink(&tokens_path) {
+        return None;
+    }
+    let meta = std::fs::metadata(&tokens_path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_TOKENS_BYTES {
+        return None;
+    }
+    let css = std::fs::read_to_string(&tokens_path).ok()?;
+    let bg = extract_css_color(&css, "--cauldron-c-bg")?;
+    let ink = extract_css_color(&css, "--cauldron-c-ink")?;
+    let surface = extract_css_color(&css, "--cauldron-c-surface").unwrap_or_else(|| bg.clone());
+    let primary = extract_css_color(&css, "--cauldron-c-primary").unwrap_or_else(|| ink.clone());
+    let line = extract_css_color(&css, "--cauldron-c-line").unwrap_or_else(|| primary.clone());
+    Some(ProjectPalette {
+        bg,
+        surface,
+        ink,
+        primary,
+        line,
+    })
+}
+
 /// Lists recent projects for the Project Home screen.
 #[tauri::command]
 pub fn cauldron_projects_home(state: State<'_, AppState>) -> Value {
@@ -29,6 +128,11 @@ pub fn cauldron_projects_home(state: State<'_, AppState>) -> Value {
             let root_path = Path::new(&p.path);
             let missing = !root_path.is_dir();
             let prepared = !missing && detect_dependency_setup(root_path).has_astro_bin;
+            let palette = if missing {
+                None
+            } else {
+                read_project_palette(root_path)
+            };
             json!({
                 "path": p.path,
                 "name": p.name,
@@ -37,7 +141,7 @@ pub fn cauldron_projects_home(state: State<'_, AppState>) -> Value {
                 "missing": missing,
                 "prepared": prepared,
                 "thumbnailUrl": Value::Null,
-                "palette": Value::Null,
+                "palette": palette,
             })
         })
         .collect();
@@ -116,6 +220,7 @@ pub async fn cauldron_open_site(
         let mut guard = state.inner.lock().await;
         close_all_previews(&app, &mut guard.compare_labels);
         guard.selection = None;
+        guard.before_locs.clear();
         guard.history = cauldron_core::History::new();
     }
     let _ = app.emit_to(
@@ -958,5 +1063,47 @@ mod tests {
             content.contains("const pageTitle = \"Pricing {plans} \\\"Pro\\\"\";"),
             "{content}"
         );
+    }
+
+    #[test]
+    fn reads_project_palette_from_design_json_then_tokens_css_and_rejects_unsafe_colors() {
+        let missing = TempDirGuard::new("palette-none");
+        assert_eq!(read_project_palette(missing.path()), None);
+
+        // From cauldron/tokens.css fallback.
+        let tokens_only = TempDirGuard::new("palette-tokens");
+        std::fs::create_dir_all(tokens_only.path().join("cauldron")).unwrap();
+        std::fs::write(
+            tokens_only.path().join("cauldron/tokens.css"),
+            ":root {\n  --cauldron-c-bg: #f8f4e9;\n  --cauldron-c-ink: rgb(42, 23, 18);\n  --cauldron-c-primary: #b84b30;\n}\n",
+        )
+        .unwrap();
+        let from_css = read_project_palette(tokens_only.path()).unwrap();
+        assert_eq!(from_css.bg, "#f8f4e9");
+        assert_eq!(from_css.surface, "#f8f4e9");
+        assert_eq!(from_css.ink, "rgb(42, 23, 18)");
+        assert_eq!(from_css.primary, "#b84b30");
+        assert_eq!(from_css.line, "#b84b30");
+
+        // Unsafe color injection rejected.
+        let unsafe_css = TempDirGuard::new("palette-unsafe");
+        std::fs::create_dir_all(unsafe_css.path().join("cauldron")).unwrap();
+        std::fs::write(
+            unsafe_css.path().join("cauldron/tokens.css"),
+            ":root { --cauldron-c-bg: url(https://evil); --cauldron-c-ink: #111; }",
+        )
+        .unwrap();
+        assert_eq!(read_project_palette(unsafe_css.path()), None);
+
+        // From cauldron/design.json takes priority.
+        let with_dir = TempDirGuard::new("palette-dir");
+        let dir = cauldron_catalogue::find_direction("clear-ground")
+            .unwrap()
+            .unwrap();
+        cauldron_core::write_direction(with_dir.path(), &dir).unwrap();
+        let from_dir = read_project_palette(with_dir.path()).unwrap();
+        assert_eq!(from_dir.bg, dir.colours["bg"]);
+        assert_eq!(from_dir.ink, dir.colours["ink"]);
+        assert_eq!(from_dir.primary, dir.colours["primary"]);
     }
 }
