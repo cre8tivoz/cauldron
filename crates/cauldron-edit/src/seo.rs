@@ -914,8 +914,9 @@ fn parse_astro_default_imports(frontmatter: &str) -> Vec<(String, String)> {
         };
         let spec = &cleaned[spec_start..end_idx - 1];
         if (spec.starts_with("./") || spec.starts_with("../"))
-            && spec.len() > 6
-            && spec[spec.len() - 6..].eq_ignore_ascii_case(".astro")
+            && Path::new(spec)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("astro"))
         {
             imports.push((ident.to_string(), spec.to_string()));
         }
@@ -2499,5 +2500,43 @@ const pageTitle = 'Dynamic Page';
                 "/og.webp".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn ignores_unicode_non_astro_imports_without_panicking() {
+        let dir = tempdir().unwrap();
+        let layout = dir.path().join("src/layouts/Base.astro");
+        let page = dir.path().join("src/pages/unicode.astro");
+        std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+
+        let layout_src = r"---
+const { title } = Astro.props;
+---
+<!doctype html><html><head><title>{title}</title></head><body><slot /></body></html>
+";
+        let page_src = r"---
+import Logo from '../assets/ロゴ.svg';
+import Cafe from './éé.js';
+import Base from '../layouts/Base.astro';
+---
+<Base title='Unicode Safe'>
+  <img src={Logo} alt={Cafe} />
+</Base>
+";
+        write_file_atomic(&layout, layout_src).unwrap();
+        write_file_atomic(&page, page_src).unwrap();
+
+        let detail = read_page_seo(dir.path(), "src/pages/unicode.astro").unwrap();
+        assert_eq!(detail.storage, SeoStorage::LayoutProps);
+        assert_eq!(
+            detail.layout_file.as_deref(),
+            Some("src/layouts/Base.astro")
+        );
+        assert_eq!(detail.fields.title.value, "Unicode Safe");
+
+        let summaries = list_seo_pages(dir.path());
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].values.title, "Unicode Safe");
     }
 }
