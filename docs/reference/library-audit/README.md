@@ -1,16 +1,10 @@
-# Library specimen audit
+# Library specimen audit (historical Electron evidence)
 
-Evidence for the Cauldron component library, and the two runners that produce
-it. Nothing here is a claim without a command behind it.
+> **Historical evidence:** The artifacts preserved in this folder (`contact-sheet-desktop.jpg`, `contact-sheet-phone.jpg`, `direction-text-colours.jpg`, and `render-audit.json`) were captured by the pre-Rust Electron render harness. Those Electron/CDP scripts (`npm run test:library:render`, `npm run test:library:ui`, and `components/*.png`) were removed with the Electron shell.
+>
+> Today, the source of truth is `catalogue/pieces/index.json` + `catalogue/pieces/<category>/<id>.astro` (**33 pieces**: 28 catalogue + 5 credited ThreeUI starters), embedded at compile time by `crates/cauldron-catalogue` and guarded structurally by `npm run check` (`cargo test --workspace`).
 
-```bash
-npm run test:library:render                  # every piece, every palette, measured pixels
-npm run package && npm run test:library:ui   # the real packaged app
-```
-
-Both runners exit non-zero on any failure. The render runner also writes
-[`render-audit.json`](render-audit.json): the revision it ran against, page and
-run counts, and the worst pair per piece.
+`render-audit.json` records the revision, page and run counts, and worst contrast pair measured by that historical run.
 
 ## Contents
 

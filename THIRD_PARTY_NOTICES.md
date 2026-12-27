@@ -13,8 +13,9 @@ studied project here is not a claim that any of its code is present.
 
 - Copyright (c) 2026 Meng To
 - Licence: MIT
-- What was taken: the visual look of the section-library pieces in
-  `src/main/library.ts` (and the pieces built on it), rewritten as plain Astro.
+- What was taken: the visual look of the five credited starter pieces under
+  `catalogue/pieces/` (metadata in `catalogue/pieces/index.json`, embedded by
+  `crates/cauldron-catalogue/src/pieces.rs`), rewritten as plain Astro.
 - https://threeui.com
 
 Everything else in the component library is Cauldron's own work, written as
@@ -24,22 +25,23 @@ portable Astro components for Cauldron.
 
 - Copyright (c) 2026 Oleg Maykhopar and Nikita Osadchiy
 - Licence: MIT
-- What was taken for Your AI key: the provider wiring (Anthropic and
-  OpenAI natively, OpenRouter and Ollama through their OpenAI-compatible chat
-  endpoints) and the status-based failure classifier, adapted in
-  `src/main/ai-agent.ts` from `app/src/ai/AIService.ts` and `app/src/ai/failure.ts`;
-  and the rule that a secret is refused when the OS keychain cannot encrypt it,
-  adapted in `src/main/ai-keys.ts` from `desktop/src/main.mjs`. Cauldron keeps the
-  key in the main process; Starquix's renderer-side storage of its AI settings
-  was deliberately not taken.
+- What was taken for Your AI key: the provider wiring (OpenRouter, Anthropic,
+  OpenAI, and Ollama through OpenAI-compatible chat-completions endpoints) and
+  the status-based failure classifier, adapted in
+  `crates/cauldron-agent/src/openrouter.rs` from `app/src/ai/AIService.ts` and
+  `app/src/ai/failure.ts`; and the rule that a secret is refused when the OS
+  keychain cannot store it, adapted in `crates/cauldron-agent/src/keys.rs` from
+  `desktop/src/main.mjs`. Cauldron keeps the key in the Rust backend and OS
+  keychain (`keyring`); Starquix's renderer-side storage of its AI settings was
+  deliberately not taken.
 - https://github.com/Mayhopar/Starquix (commit `5a6240e`)
 
 ## Images
 
 ### Design-direction photographs
 
-- Files: `src/assets/directions/*.webp` (one per direction; each filename names
-  the brief it was made from).
+- Files: `catalogue/assets/directions/*.webp` (one per direction, embedded by
+  `crates/cauldron-catalogue`; each filename names the brief it was made from).
 - Made on 22 Nov 2026 with Black Forest Labs' FLUX.2 [klein] 9B image model,
   through fal.ai. They are AI-generated, not stock or third-party photographs.
 
@@ -51,8 +53,8 @@ copy.
 - **Starquix** — https://github.com/Mayhopar/Starquix, MIT, commit `5a6240e`
   (v0.0.2, 22 Nov 2026). Read for the canvas, SEO panel, bring-your-own-key
   handling and platform builds. Compare widths is our own implementation on
-  native Electron views; the code taken for Your AI key is listed in the first
-  section.
+  native Tauri child webviews; the code taken for Your AI key is listed in the
+  first section.
 - **React Bits**, **OriginKit**, **Superdesign**, **Design Bites** — discovery
   leads for library ideas; credited in the library UI as sources of ideas, with
   no code taken.

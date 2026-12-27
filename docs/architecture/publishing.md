@@ -4,17 +4,15 @@ Publishing in Cauldron is deliberately quiet.
 
 Nothing is committed or uploaded unless the person asks. Nothing is invented when a host does not answer.
 
-The code is in `src/main/publishing.ts`, `src/main/index.ts`, `src/components/PublishPanel.tsx` and `src/main/quality.ts`. `README.md` describes the same promise to users.
+The code lives in `crates/cauldron-quality/src/{publishing,build}.rs`, `src-tauri/src/commands/quality.rs`, and `src/components/PublishPanel.tsx`.
 
 ## What the app reads from Git
 
-`repoState()` and `repoStateAsync()` run read-only Git commands in the site's folder.
+`repo_state()` (`crates/cauldron-quality/src/publishing.rs`) runs read-only Git commands inside the site folder with `GIT_TERMINAL_PROMPT=0` (10-second timeout; 5 seconds for `git config --get`).
 
-A site counts as a repository only when `git rev-parse --show-toplevel` resolves to the site root itself. The panel then shows the branch, the changed files, the last commit subject, whether any remote exists, and how many local commits have not been uploaded.
+A site counts as a repository only when `git rev-parse --show-toplevel` resolves equal to the site root. The panel shows the branch, changed files (from `git status --porcelain -z`, parsed by `parse_porcelain_z()` so spaces, non-ASCII names, and renames survive), last commit subject, resolved push remote, and unpushed commit count.
 
-Changes come from `git status --porcelain -z`. The `-z` form matters: spaces and non-ASCII names survive, and a rename is shown with its old name as well.
-
-The remote that a push would use is not guessed from the first remote. The code checks, in order:
+`resolve_push_remote()` checks, in order:
 
 - `branch.<name>.pushRemote`
 - `remote.pushDefault`
@@ -22,112 +20,62 @@ The remote that a push would use is not guessed from the first remote. The code 
 - `origin`
 - the only remote, when there is exactly one
 
-Several remotes with no chosen one means no remote is selected.
-
-A configured remote is not treated as reachable. That is only known when a push is actually tried.
+Multiple remotes with no chosen one leaves no remote selected. A configured remote is never assumed reachable until a push is attempted.
 
 ## The local Git flow
 
-The panel has three actions: Commit, Commit and push, and, when the tree is clean but commits are ahead, Upload commits.
+The panel exposes Commit, Commit and push, and Upload commits — all backed by `publish_git()` (`crates/cauldron-quality/src/publishing.rs`, 60-second timeout for writes). The person types the commit message; Cauldron never invents one.
 
-All three call `publishAsync()` with a `push` flag. The person types the commit message. There is no generated message.
-
-Before anything is written, `checkPublishPreconditions()` refuses to proceed when:
+Before writing, `check_publish_preconditions()` refuses when:
 
 - the folder is not a Git repository;
-- edits are still typed in buffers;
-- recovery drafts still exist;
+- edits remain in unsaved editor buffers (`unsaved_buffers > 0`);
+- recovery drafts exist or cannot be read cleanly (`load_drafts`);
 - nothing has changed and nothing is unpushed;
-- there are changes but no commit message.
+- changes exist with an empty commit message.
 
-Git runs with `GIT_TERMINAL_PROMPT=0`. It cannot stop waiting for an interactive password prompt.
+Git runs with `GIT_TERMINAL_PROMPT=0`. With changes, Cauldron runs `git add -A` and `git commit -m <trimmed message>`. When pushing, it uses `git push` if an upstream exists, or `git push --set-upstream -- <remote> <branch>` (validating refs with `is_safe_git_ref_arg()` and refusing detached `HEAD`). Ordinary publishing never force-pushes.
 
-With changes, the app runs `git add -A`, then `git commit -m <message>`.
-
-A push happens only if the person asked for it and a remote is configured. An existing upstream gets a plain `git push`. Otherwise the app runs `git push --set-upstream <remote> <branch>`.
-
-Ordinary publishing never force-pushes. `git add -A` does stage everything in the site folder, so the changed-file list is worth reading first.
-
-Failures stay separate from successes.
-
-A failed stage, a failed commit, a missing remote or branch choice, and a failed push each return their own problem text. Git's output is attached as details, trimmed to a bounded tail.
-
-A commit that succeeded followed by a failed push says so: "The commit is in place locally, but the upload failed". When the commit was older, the message says the commit was already made earlier and is still local.
-
-`PublishResult` carries `committed` and `pushed` separately. `PublishPanel.tsx` prints the local commit line and the upload line on their own lines, then re-reads repository state so committed files do not linger in the list.
-
-`scripts/test-core.mjs` proves the split. With a nonexistent remote, one local commit is made, and `PublishResult` reports `committed` and `pushed` separately so the panel can display the local commit and the upload failure on separate lines.
+`PublishResult` reports `committed` and `pushed` separately, so a local commit followed by a failed push is shown cleanly on two lines rather than collapsed into a generic failure.
 
 ## The static build and export path
 
-Static export and all three hosts start with `buildSiteAsync()` in `src/main/quality.ts`.
+Static export and all three host deploys start with `build_site()` (`crates/cauldron-quality/src/build.rs`), which runs the site's own package manager (`pnpm`, `yarn`, or `npm`) with `run build`, `CI=1`, `FORCE_COLOR=0`, `NO_COLOR=1`, and a 300-second timeout (`BUILD_TIMEOUT`).
 
-It runs the site's own package manager with `run build`. The manager is npm, pnpm or yarn, resolved on this machine.
-
-The output directory comes from the site's Astro config when that config is a plain, safe `outDir`. Otherwise the app falls back to `dist/` and refuses to delete the old output recursively.
-
-A build is successful only when the exit status is zero and the output directory exists.
-
-"Build Static Site (dist/)" returns the output path and opens that folder in Finder.
-
-Each host deploy builds again before uploading and checks that `index.html` exists in the output. A failed build stops there with `Static build failed before <host> deployment.` and the build log. A stale `dist/` cannot be published by accident.
+The output directory comes from a plain, safe `outDir` in Astro config (`resolve_astro_out_dir`), falling back to `dist/` and refusing protected folders (`src`, `public`, `.git`, `node_modules`, `.astro`, `.cauldron`). A build succeeds only with exit status zero and an existing output directory. `export_static_site()` returns `distPath`, and `cauldron_open_dist_folder` opens the folder in Finder. Each host deploy rebuilds first and verifies `index.html` exists so a stale `dist/` cannot be uploaded.
 
 ## The three one-click hosts
 
-The panel offers these for any open site, Git repository or not.
-
-Cauldron stores no host token. Each deploy inherits the person's environment and uses a CLI they have logged in with themselves.
+Cauldron stores no host token. Each deploy inherits the person's local environment and uses a CLI they have already authenticated with.
 
 ### Cloudflare Pages
 
-The command is `wrangler pages deploy <output> --project-name <slug> --branch main`. The app uses a resolved local `wrangler`, or `npx --no-install wrangler`. The slug comes from the site name.
-
-A `wrangler.toml` is written only when the caller asks for it.
-
-If Wrangler reports a missing project, the app tries `wrangler pages project create <slug> --production-branch main` and then redeploys.
-
-Authentication is the person's `wrangler login` or a `CLOUDFLARE_API_TOKEN` already in the environment. The app does not prompt for one. Commands run with `CI=1`, colour disabled and a 120-second timeout.
+`deploy_cloudflare_pages()` builds the site, verifies `index.html`, optionally creates `wrangler.toml` (`compatibility_date = "2026-11-09"`, `pages_build_output_dir`), and runs `wrangler pages deploy <out_rel> --project-name <slug> --branch main` with a 120-second timeout. Authentication comes from `wrangler login` or `CLOUDFLARE_API_TOKEN` in the environment.
 
 ### Vercel
 
-The built output is copied into a temporary staging directory, then deployed with `vercel deploy <dir> --prod --yes`, using the resolved local CLI or `npx --no-install vercel`.
-
-`--yes` avoids an interactive prompt. The staging directory is removed afterwards.
-
-Authentication is the person's `vercel login` or a `VERCEL_TOKEN` in the environment. `VERCEL_TELEMETRY_DISABLED=1` is set for the child process, and the timeout is 180 seconds.
+`deploy_vercel()` builds the site, verifies `index.html`, and runs `vercel deploy <dir> --prod --yes` with `VERCEL_TELEMETRY_DISABLED=1` and a 180-second timeout. Authentication comes from `vercel login` or `VERCEL_TOKEN` in the environment.
 
 ### GitHub Pages
 
-The app first runs `gh auth status`.
+`deploy_github_pages()` runs:
 
-It finds the target repository from the `origin` remote when that is GitHub. Otherwise it uses `gh api user` plus the site slug. It checks the repo with `gh repo view` and creates a public one if needed.
-
-The output is copied to a temporary directory. For project sites, absolute paths in `.html` and `.css` are prefixed with the repo name. A `.nojekyll` file is added.
-
-That directory becomes a temporary Git repository on `gh-pages`, committed as "Deploy static site to GitHub Pages", then force-pushed with `gh auth git-credential` supplying credentials. This is a deploy branch in a temporary folder, not a push to the site's own branch.
-
-The app then checks or sets the Pages source to `gh-pages` at the root through `gh api`. An "already enabled" or 409 answer is accepted.
-
-Authentication is the person's `gh auth login`. Temporary directories are removed in a `finally` block.
+1. `gh auth status` (15-second timeout; missing `gh` or failed auth returns `isAuthError: true`).
+2. Target repository resolution from `origin` or `gh api user --jq .login` plus the site slug (`resolve_github_repo_target`, `is_safe_github_repo_slug`), followed by `gh repo view` and `gh repo create <slug> --public` if missing.
+3. `build_site()` and staging into a temp directory (`cauldron-ghpages-<pid>-<nanos>`), rewriting root-relative HTML and CSS paths via `rewrite_github_pages_base()` for project sites (skipped for `<owner>.github.io` or when `CNAME` is present), and writing `.nojekyll`.
+4. Inside the staging folder (60s per step): `git init -b gh-pages`, commit `"Deploy static site to GitHub Pages"`, and force-push `gh-pages` using `gh auth git-credential` (never touching the site's own branch).
+5. `gh api repos/<slug>/pages` to enable or update legacy Pages serving from `gh-pages` at `/`.
 
 ## How failures are surfaced
 
-Each host has a classifier that reads evidence from CLI output rather than guessing.
+Each host maps CLI output to explicit error categories and sets `isAuthError`:
 
-`classifyWranglerFailure()` separates login or token errors, a missing Wrangler binary, timeouts and other exit output. `isMissingCloudflareProjectError()` is separate and drives the project-creation retry.
+- **Cloudflare Pages:** matches `cloudflare_api_token`, `wrangler login`, `unauthorized`, or `401`.
+- **Vercel:** matches `not authenticated` or `vercel login`.
+- **GitHub Pages:** catches missing `gh` or failed `gh auth status`.
 
-Vercel's classifier checks missing credentials, a missing CLI, timeouts, then a concise error line. GitHub's checks authentication, a missing `gh`, timeouts and other errors.
-
-All three return an `isAuthError` flag. The panel turns that into a "Setup Required" note with the exact command for that host: `npx wrangler login`, `npx vercel login` or `gh auth login`, plus the matching token name where relevant.
-
-Other failures show the problem text in the panel. The result object also carries a bounded log.
+The panel surfaces auth errors as a setup prompt with the exact CLI login command (`npx wrangler login`, `npx vercel login`, or `gh auth login`). Other failures display the problem message and a bounded log.
 
 ## No fake live URL
 
-No live URL is fabricated.
-
-`parseCloudflarePagesUrl()`, `parseVercelUrl()` and `parseGitHubPagesUrl()` extract a URL from CLI output, or from GitHub's `html_url`. No source file contains a made-up `pages.dev`, `vercel.app` or `github.io` address.
-
-A link is rendered only when the deploy succeeded and the host actually reported a URL.
-
-If the host did not report one, the result carries a note such as "Deployed, but Cloudflare didn't report the address — check your Cloudflare dashboard", and the panel shows the note instead of a link. A failed deploy never produces a URL or a success result.
+No live URL is fabricated. Output parsers extract only URLs actually printed by the host CLI (`https://[A-Za-z0-9.-]+\.pages\.dev[^\s]*`, `https://[A-Za-z0-9.-]+\.vercel\.app[^\s]*`, or GitHub's Pages URL). A link is rendered only when the deploy succeeded and the host reported a real address; otherwise the panel notes that the address was not reported and directs the person to the host dashboard.

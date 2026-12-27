@@ -419,7 +419,7 @@ export function ProjectHome({
 
   useEffect(refresh, [refresh]);
 
-  // The starter list comes only from the main process, so the cards always
+  // The starter list comes only from the Rust backend, so the cards always
   // match what can really be created. If it cannot be read, say so.
   useEffect(() => {
     const failed = (reason: string) => {

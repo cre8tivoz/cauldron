@@ -6,29 +6,20 @@ If you'd rather not write code, you don't have to — open a **Component suggest
 
 ## What a piece is
 
-Every piece is one call in `src/main/library-pieces.ts`:
+Each piece lives as a standalone `.astro` file under `catalogue/pieces/<category-slug>/<id>.astro`, registered in `catalogue/pieces/index.json`, and embedded at compile time by `crates/cauldron-catalogue/src/pieces.rs`:
 
-```ts
-cataloguePiece(
-  id, // kebab-case, unique: 'stat-row'
-  name, // what the library shows: 'Stat Row'
-  category, // one of the seven real categories
-  description, // one sentence, sentence case, no full stop needed
-  markup, // HTML as a template string
-  styles, // CSS as a template string
-  script, // optional, plain DOM, no imports
-);
-```
+1. Create `catalogue/pieces/<category-slug>/<id>.astro` containing a `<section class="cauldron-<id>">` block, a scoped `<style>` block, and an optional plain-DOM `<script>` block (no imports).
+2. Add a metadata entry to `pieces` in `catalogue/pieces/index.json` with `id`, `name`, `category`, `categorySlug`, `description`, `tier` (`"catalogue"`), `source`, `licence`, `needsScript`, `styleRevision`, and `path`.
+3. Add an `include_str!` entry in `EMBEDDED_PIECES` in `crates/cauldron-catalogue/src/pieces.rs` so the compiled binary includes it with zero runtime disk reads.
+4. Add a row to `docs/reference/library-catalogue.md`.
 
-The function does the fiddly parts for you: it prefixes every class and rule with `.cauldron-<id>` so your piece cannot collide with another, doubles the prefix for specificity, adds the shared typography/motion/box-sizing base and a visible focus ring, and assembles the finished plain-Astro file (`<section>`, scoped `<style>`, optional `<script>`). You write markup and CSS; it writes the catalogue entry.
+During assembly, `crates/cauldron-catalogue/src/pieces.rs` merges the shared primitives CSS (`catalogue/shared/primitives.css`), scopes rules under `.cauldron-<id>`, expands any `{{lookbook:<key>}}` placeholders to `data:image/webp;base64,...` data URIs, and emits the finished standalone `.astro` file. That file is copied into the person's site with no Cauldron runtime dependency.
 
-The result is copied into the person's site as an ordinary `.astro` file. It has no dependency on Cauldron and no build step of its own.
-
-Put your piece in the block for its category, keeping the existing order, with a short `//` comment only where the CSS does something surprising. Use `<h2>` (or `<h3>` for nested card items) rather than `<h1>` for non-hero pieces so pages keep a single primary heading. If you later change the markup or heading selector shape of an already-shipped inline piece, bump its entry in `STYLE_REVISION` in `src/main/library.ts` so new copies bring their own revisioned stylesheet alongside older copies.
+Use `<h2>` (or `<h3>` for nested card items) rather than `<h1>` for non-hero pieces so pages keep a single primary heading. If you later change the markup or heading selector shape of an already-shipped inline piece, bump its `styleRevision` in `catalogue/pieces/index.json` so new copies bring their own revisioned stylesheet alongside older copies.
 
 ## Shared parts: helpful defaults, not handcuffs
 
-Every piece gets a small set of shared parts, generated into its own file by `cataloguePiece` (see `src/main/library-primitives.ts`). Use them when you want a standard site button or kicker, or build custom expressive controls (glowing CTAs, specular sweeps, glass pills, dock items) when the piece's own visual idea calls for it:
+Every piece gets a small set of shared parts from `catalogue/shared/primitives.css`, scoped per piece at assembly time. Use them when you want a standard site button or kicker, or build custom expressive controls (glowing CTAs, specular sweeps, glass pills, dock items) when the piece's own visual idea calls for it:
 
 | Class                   | What it is                                                            |
 | ----------------------- | --------------------------------------------------------------------- |
@@ -57,50 +48,86 @@ Also avoid placeholder lorem ipsum and emoji standing in for crisp SVG icons.
 
 ## A worked example
 
-A pull quote — one sentence, a name, a hairline rule. It needs no script, no accent colour and no motion, which makes it a good first piece. The catalogue's `pull-quote` grew from this sketch: it adds a decorative opening mark and a name-and-role line.
+Here is a trimmed version of `catalogue/pieces/sections/pull-quote.astro` — a framed client note with no script and no accent-bar edges:
 
-```ts
-cataloguePiece(
-  'pull-quote',
-  'Pull Quote',
-  'Sections',
-  'One sentence from a client, with their name under it',
-  `<figure class="pq-wrap">
-  <blockquote class="pq-quote">They rebuilt the menu in an afternoon and the room has not been quiet since.</blockquote>
-  <figcaption class="pq-caption">Marco Dell'Aqua, Sunday Table</figcaption>
-</figure>`,
-  `.cauldron-pull-quote { background: var(--cauldron-c-bg); color: var(--cauldron-c-ink); padding: var(--cauldron-space-8) var(--cauldron-space-6); }
-.cauldron-pull-quote .pq-wrap { max-width: 760px; margin: 0 auto; padding-top: var(--cauldron-space-6); border-top: 1px solid color-mix(in srgb, var(--cauldron-c-ink) 18%, transparent); }
-.cauldron-pull-quote .pq-quote { font-family: var(--cauldron-font-display); font-size: var(--cauldron-size-6); line-height: 1.2; margin: 0 0 var(--cauldron-space-4); }
-.cauldron-pull-quote .pq-caption { font-size: var(--cauldron-size-2); letter-spacing: 0.06em; text-transform: uppercase; color: var(--cauldron-c-muted); }`,
-);
+```astro
+---
+// Pull Quote — Cauldron catalogue piece.
+---
+
+<section class="cauldron-pull-quote">
+  <figure class="pq-wrap">
+    <blockquote class="pq-quote">
+      <p>They rebuilt our booking page in an afternoon, and Saturday lunch has been full ever since.</p>
+    </blockquote>
+    <figcaption class="pq-caption">
+      <span class="pq-name">Marco Dell'Aqua</span>
+      <span class="pq-role">Owner, Sunday Table, Fitzroy</span>
+    </figcaption>
+  </figure>
+</section>
+
+<style>
+.cauldron-pull-quote {
+  background: var(--cauldron-c-bg);
+  color: var(--cauldron-c-ink);
+  padding: var(--cauldron-space-8) var(--cauldron-space-6);
+}
+.cauldron-pull-quote .pq-wrap {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: var(--cauldron-space-7);
+  background: var(--cauldron-c-surface);
+  border: 1px solid var(--cauldron-c-line);
+  border-radius: var(--cauldron-radius-card, 16px);
+}
+.cauldron-pull-quote .pq-quote p {
+  margin: 0;
+  font-family: var(--cauldron-font-display);
+  font-size: clamp(1.5rem, 3.6vw, var(--cauldron-size-7));
+  line-height: 1.2;
+}
+.cauldron-pull-quote .pq-caption {
+  margin-top: var(--cauldron-space-4);
+  padding-top: var(--cauldron-space-4);
+  border-top: 1px solid var(--cauldron-c-line);
+  color: var(--cauldron-c-muted);
+}
+</style>
 ```
 
-It passes every direction because it uses `--cauldron-c-ink` for the quote and `--cauldron-c-muted` for the caption, both of which each direction has already balanced against its own background. The rule at the top is a `color-mix` of the ink so it follows the direction instead of being a fixed grey.
+And its metadata entry in `catalogue/pieces/index.json`:
 
-The moment you reach for `--cauldron-c-primary` as a text colour, use `--cauldron-c-primary-text` with the primary as a fallback — `var(--cauldron-c-primary-text, var(--cauldron-c-primary))`. That token exists because on a direction with a pale primary, painted primary text is unreadable; the fallback keeps the piece working on sites whose tokens predate it. This is the difference between a piece that passes in all ten directions and one that only looks right in three.
+```json
+{
+  "id": "pull-quote",
+  "name": "Pull Quote",
+  "category": "Sections",
+  "categorySlug": "sections",
+  "description": "One sentence from a client in a framed editorial card with an author medallion and fine top rule.",
+  "tier": "catalogue",
+  "source": "Cauldron Section Catalogue",
+  "licence": "MIT (Plain Astro). Cauldron starter set, MIT.",
+  "needsScript": false,
+  "styleRevision": 2,
+  "path": "pieces/sections/pull-quote.astro"
+}
+```
+
+It works across directions because it pulls `--cauldron-c-bg`, `--cauldron-c-surface`, `--cauldron-c-ink`, `--cauldron-c-muted`, and `--cauldron-c-line`. When reaching for `--cauldron-c-primary` as a text colour, use `--cauldron-c-primary-text` with the primary as a fallback: `var(--cauldron-c-primary-text, var(--cauldron-c-primary))`. That keeps text readable on directions whose primary fill is too pale for small copy.
 
 ## Proving it
 
-```bash
-npm run test:library:render            # measures real pixels: contrast, overflow, keyboard, JS-off
-npm run test:library:render -- --only=stat-row   # just yours, while you work
-npm run package && npm run test:library:ui       # the real packaged app's component browser
-```
+The old Electron pixel-audit scripts (`npm run test:library:render` and `npm run test:library:ui`) were removed with the Electron shell. Today, verify a piece in two steps:
 
-`test:library:render` renders every piece, starters and catalogue, in its showcase palette and in all ten directions. It measures contrast on actual glyph pixels at eight frozen animation frames, checks for horizontal overflow at 375px, exercises interactive pieces with real keyboard and mouse input, and checks the JavaScript-off fallback. If your piece is wrong, this is the thing that says so.
+1. Run `npm run check` (`cargo test --workspace` runs the `crates/cauldron-catalogue` tests that load every piece, expand lookbook media, check starter compatibility, and enforce the side-stripe ban). If you changed the total number of bundled pieces, update the count assertions in `crates/cauldron-catalogue/src/lib.rs` and `src-tauri/src/lib.rs` (`CAULDRON_SMOKE`).
+2. Run the app on a Mac (`npm start`) and inspect the piece in the **Components** browser at both desktop and phone widths across several directions, verifying contrast, `:focus-visible`, `prefers-reduced-motion: reduce`, 375px layout, and the JavaScript-off fallback.
 
-Once it passes, refresh the evidence:
-
-```bash
-npm run test:library:render -- --write
-```
-
-That updates `docs/reference/library-audit/render-audit.json`, which is the record of the whole catalogue being held to the bar. Commit it with your piece.
+State plainly in your PR which checks you ran.
 
 ## Licensing and credit
 
-Everything in the catalogue today is Cauldron's own HTML/CSS/vanilla JS. If you take code from somewhere, it must be MIT or equally permissive: read the licence first, never take names, logos or assets, and record it in `THIRD_PARTY_NOTICES.md`. If you're adapting a _look_ you saw somewhere, credit it as a reference in the piece's description rather than pretending it's original.
+Everything in the catalogue today is Cauldron's own HTML/CSS/vanilla JS (plus the five credited ThreeUI Community starters). If you take code from somewhere, it must be MIT or equally permissive: read the licence first, never take names, logos or assets, and record it in `THIRD_PARTY_NOTICES.md`. If you're adapting a _look_ you saw somewhere, credit it as a reference in the piece's description rather than pretending it's original.
 
 ## Common pitfalls to avoid
 

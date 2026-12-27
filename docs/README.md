@@ -23,7 +23,7 @@ Written down so nobody has to reverse-engineer it. If something here disagrees w
 
 ```text
 docs/
-├── architecture/    how it runs: processes, files, agents, publishing
+├── architecture/    Rust/Tauri shell, files, agents, publishing
 ├── product/         what it believes, and what's next
 ├── contributing/    front-end conventions, testing, releasing
 └── reference/       quality checks, component library evidence
@@ -31,7 +31,7 @@ docs/
 
 ### architecture/
 
-- [overview.md](architecture/overview.md) — the three processes, the IPC bridge, the preview view, the action boundary, and a "where to change what" table.
+- [overview.md](architecture/overview.md) — the Rust/Tauri core, the editor and preview webviews, the IPC bridge, the action boundary, and a "where to change what" table.
 - [data-and-files.md](architecture/data-and-files.md) — what a generated site contains, and what the app keeps in its own user-data folder.
 - [agent-runtime.md](architecture/agent-runtime.md) — the built-in chat, the installed CLIs, your own API key, and how keys are protected.
 - [publishing.md](architecture/publishing.md) — Git, static export, and the three one-click hosts.
@@ -44,13 +44,13 @@ docs/
 ### contributing/
 
 - [components.md](contributing/components.md) — the component contract, the four rules, a worked example, and how to prove a piece.
-- [front-end.md](contributing/front-end.md) — the app's own tokens, layout and conventions, including the defects that became guard tests.
+- [front-end.md](contributing/front-end.md) — the app's own tokens, layout and conventions, including visual, contrast, and overlay-hiding rules.
 - [testing.md](contributing/testing.md) — what each suite proves, and how CI is wired.
-- [releasing.md](contributing/releasing.md) — version, zip, tag, CI, release notes.
+- [releasing.md](contributing/releasing.md) — version, Tauri `.app` zip, tag, release notes.
 
 ### reference/
 
-- [quality-checks.md](reference/quality-checks.md) — every measured check a generated site goes through, with thresholds.
+- [quality-checks.md](reference/quality-checks.md) — every check a generated site goes through, static vs live-browser scope, and thresholds.
 - [library-catalogue.md](reference/library-catalogue.md) — what ships in the browser today, by category, and where the gaps are.
 - [library-audit/](reference/library-audit/README.md) — how the component library is measured: contrast harness, contact sheets, and the evidence file.
 - [directions-audit/](reference/directions-audit/README.md) — the same for the ten design directions.
