@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the unsigned macOS .app bundle (unless --skip-build is passed) and
 // packages it as Cauldron-darwin-arm64-<version>.zip using ditto.
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -59,28 +59,37 @@ if (process.platform !== 'darwin') {
 }
 
 const skipBuild = process.argv.includes('--skip-build');
+const targetTriple = 'aarch64-apple-darwin';
 if (!skipBuild) {
-  execSync('cargo tauri build --bundles app', {
-    cwd: repoRoot,
-    stdio: 'inherit',
-  });
+  execFileSync(
+    'cargo',
+    ['tauri', 'build', '--target', targetTriple, '--bundles', 'app'],
+    { cwd: repoRoot, stdio: 'inherit' },
+  );
 }
 
 const targetDir = process.env.CARGO_TARGET_DIR
   ? path.resolve(repoRoot, process.env.CARGO_TARGET_DIR)
   : path.join(repoRoot, 'target');
 
-const candidates = [
-  path.join(targetDir, 'release', 'bundle', 'macos', `${productName}.app`),
-  path.join(
-    targetDir,
-    'aarch64-apple-darwin',
-    'release',
-    'bundle',
-    'macos',
-    `${productName}.app`,
-  ),
-];
+const targetAppPath = path.join(
+  targetDir,
+  targetTriple,
+  'release',
+  'bundle',
+  'macos',
+  `${productName}.app`,
+);
+const defaultAppPath = path.join(
+  targetDir,
+  'release',
+  'bundle',
+  'macos',
+  `${productName}.app`,
+);
+const candidates = skipBuild
+  ? [targetAppPath, defaultAppPath]
+  : [targetAppPath];
 
 const appPath = candidates.find((candidate) => existsSync(candidate));
 if (!appPath) {
@@ -89,7 +98,54 @@ if (!appPath) {
   );
 }
 
-const zipName = `${productName}-darwin-arm64-${version}.zip`;
+const plistPath = path.join(appPath, 'Contents', 'Info.plist');
+if (!existsSync(plistPath)) {
+  fail(`Missing Info.plist in ${appPath}.`);
+}
+
+const bundleVersion = execFileSync(
+  '/usr/libexec/PlistBuddy',
+  ['-c', 'Print :CFBundleShortVersionString', plistPath],
+  { encoding: 'utf8' },
+).trim();
+if (bundleVersion !== version) {
+  fail(
+    `Bundle version mismatch: ${plistPath} has ${bundleVersion}, expected ${version}.`,
+  );
+}
+
+const bundleExecutable = execFileSync(
+  '/usr/libexec/PlistBuddy',
+  ['-c', 'Print :CFBundleExecutable', plistPath],
+  { encoding: 'utf8' },
+).trim();
+const executablePath = path.join(
+  appPath,
+  'Contents',
+  'MacOS',
+  bundleExecutable,
+);
+if (!bundleExecutable || !existsSync(executablePath)) {
+  fail(`Missing bundle executable at ${executablePath}.`);
+}
+
+const archs = execFileSync('lipo', ['-archs', executablePath], {
+  encoding: 'utf8',
+})
+  .trim()
+  .split(/\s+/)
+  .filter(Boolean);
+if (!archs.includes('arm64')) {
+  fail(
+    `Expected an arm64 executable for ${zipNameLabel()}, but ${executablePath} contains: ${archs.join(', ') || 'none'}.`,
+  );
+}
+
+function zipNameLabel() {
+  return `${productName}-darwin-arm64-${version}.zip`;
+}
+
+const zipName = zipNameLabel();
 const zipPath = path.join(path.dirname(appPath), zipName);
 rmSync(zipPath, { force: true });
 
@@ -103,5 +159,6 @@ const size = statSync(zipPath).size;
 const sha256 = createHash('sha256').update(readFileSync(zipPath)).digest('hex');
 
 console.log(`Created ${zipPath}`);
+console.log(`  Arch:   ${archs.join(', ')}`);
 console.log(`  Size:   ${size} bytes`);
 console.log(`  SHA256: ${sha256}`);
