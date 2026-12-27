@@ -8,7 +8,6 @@
     "src-tauri/**",
     "Cargo.toml",
     "Cargo.lock",
-    "dist-renderer/**",
-    "docs/blueprint/**"
+    "dist-renderer/**"
   ]
 }
