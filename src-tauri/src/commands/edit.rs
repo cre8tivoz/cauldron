@@ -8,13 +8,13 @@ use cauldron_core::{
     resolve_page_file, save_drafts, write_file_atomic,
 };
 use cauldron_edit::{
-    EditOperation, EditResult, Location, PageSection, ResponsiveBreakpoint, SeoValues, apply_edit,
+    EditOperation, EditResult, Location, PageSection, ResponsiveBreakpoint, SeoChanges, apply_edit,
     compute_schema_hash, delete_section_in_text, duplicate_section_in_text, find_section_blocks,
     find_tag, insert_section_in_text, is_safe_responsive_value, is_valid_css_property,
-    is_valid_responsive_id, list_collections, list_seo_pages, offset_to_line_col,
-    parse_responsive_css, read_entry, reorder_sections_in_text, save_entry_fields,
-    serialize_responsive_css, set_section_anchor_in_text, snapshot_element, wire_responsive_import,
-    write_page_seo,
+    is_valid_responsive_id, list_collections, list_public_images, list_seo_pages,
+    offset_to_line_col, parse_responsive_css, read_entry, read_page_seo, reorder_sections_in_text,
+    save_entry_fields, serialize_responsive_css, set_section_anchor_in_text, snapshot_element,
+    wire_responsive_import, write_page_seo_changes,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1645,7 +1645,37 @@ pub async fn cauldron_save_entry(
     Ok(save_content_entry(&site_root, &payload))
 }
 
-/// Lists SEO summaries for all pages in the open site.
+fn seo_list_value(site_root: &Path) -> Value {
+    let entries = list_seo_pages(site_root);
+    let images = list_public_images(site_root);
+    json!({ "entries": entries, "images": images })
+}
+
+fn seo_read_value(site_root: &Path, file: &str) -> Value {
+    let rel = relative_to_root(site_root, file);
+    match read_page_seo(site_root, &rel) {
+        Ok(detail) => serde_json::to_value(detail).unwrap_or_else(
+            |err| json!({ "problem": format!("Could not serialize SEO detail: {err}") }),
+        ),
+        Err(err) => json!({ "problem": err.to_string() }),
+    }
+}
+
+fn seo_save_value(site_root: &Path, payload: &SeoSavePayload) -> Value {
+    let rel = relative_to_root(site_root, &payload.file);
+    match write_page_seo_changes(site_root, &rel, &payload.base_hash, &payload.changes) {
+        Ok(_) => {
+            let entry = seo_read_value(site_root, &rel);
+            json!({ "ok": true, "entry": entry })
+        }
+        Err(cauldron_edit::EditError::Conflict { .. }) => {
+            json!({ "ok": false, "conflict": true, "problem": "File changed on disk." })
+        }
+        Err(err) => json!({ "ok": false, "problem": err.to_string() }),
+    }
+}
+
+/// Lists SEO summaries for all pages and public image suggestions in the open site.
 #[tauri::command]
 pub async fn cauldron_seo_list(state: State<'_, AppState>) -> Result<Value, String> {
     let root = {
@@ -1655,11 +1685,10 @@ pub async fn cauldron_seo_list(state: State<'_, AppState>) -> Result<Value, Stri
     let Some(site_root) = root else {
         return Ok(json!({ "entries": [], "images": [] }));
     };
-    let entries = list_seo_pages(&site_root);
-    Ok(json!({ "entries": entries, "images": [] }))
+    Ok(seo_list_value(&site_root))
 }
 
-/// Reads SEO detail for a specific page file.
+/// Reads SEO detail for a specific page file, including `layoutFile`, `inherited`, and `locked`.
 #[tauri::command]
 pub async fn cauldron_seo_read(state: State<'_, AppState>, file: String) -> Result<Value, String> {
     let root = {
@@ -1669,49 +1698,7 @@ pub async fn cauldron_seo_read(state: State<'_, AppState>, file: String) -> Resu
     let Some(site_root) = root else {
         return Ok(json!({ "problem": "No site is currently open." }));
     };
-    let rel = relative_to_root(&site_root, &file);
-    let full = site_root.join(&rel);
-    if !is_inside(&site_root, &full) {
-        return Ok(json!({ "problem": "File is outside the site folder." }));
-    }
-    let Ok(file_snap) = read_file(&full) else {
-        return Ok(json!({ "problem": "Could not read file." }));
-    };
-    let entries = list_seo_pages(&site_root);
-    let Some(summary) = entries
-        .into_iter()
-        .find(|e| e.file == rel || e.file == file)
-    else {
-        return Ok(json!({ "problem": "SEO entry not found." }));
-    };
-    Ok(json!({
-        "id": summary.id,
-        "kind": "page",
-        "label": summary.label,
-        "route": summary.route,
-        "file": summary.file,
-        "storage": summary.storage,
-        "layoutFile": Value::Null,
-        "hash": file_snap.hash,
-        "fields": {
-            "title": { "value": summary.values.title },
-            "description": { "value": summary.values.description },
-            "image": { "value": summary.values.image },
-            "imageAlt": { "value": summary.values.image_alt },
-            "noindex": { "value": summary.values.noindex },
-        }
-    }))
-}
-
-/// Partial SEO field updates submitted by the SEO panel.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PartialSeoValues {
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub image: Option<String>,
-    pub image_alt: Option<String>,
-    pub noindex: Option<bool>,
+    Ok(seo_read_value(&site_root, &file))
 }
 
 /// Payload for saving SEO metadata fields.
@@ -1723,10 +1710,10 @@ pub struct SeoSavePayload {
     /// Expected SHA-256 hash.
     pub base_hash: String,
     /// Updated SEO values (any subset of fields).
-    pub changes: PartialSeoValues,
+    pub changes: SeoChanges,
 }
 
-/// Updates `<head>` SEO metadata safely with hash checking.
+/// Updates SEO metadata safely with hash checking, lock enforcement, and expression preservation.
 #[tauri::command]
 pub async fn cauldron_seo_save(
     state: State<'_, AppState>,
@@ -1739,33 +1726,7 @@ pub async fn cauldron_seo_save(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
-    let rel = relative_to_root(&site_root, &payload.file);
-    let existing = list_seo_pages(&site_root)
-        .into_iter()
-        .find(|e| e.file == rel || e.file == payload.file)
-        .map(|e| e.values)
-        .unwrap_or_default();
-
-    let merged = SeoValues {
-        title: payload.changes.title.unwrap_or(existing.title),
-        description: payload.changes.description.unwrap_or(existing.description),
-        image: payload.changes.image.unwrap_or(existing.image),
-        image_alt: payload.changes.image_alt.unwrap_or(existing.image_alt),
-        noindex: payload.changes.noindex.unwrap_or(existing.noindex),
-    };
-
-    Ok(
-        match write_page_seo(&site_root, &rel, &payload.base_hash, &merged) {
-            Ok(_) => {
-                let entry = cauldron_seo_read(state, rel).await.unwrap_or(Value::Null);
-                json!({ "ok": true, "entry": entry })
-            }
-            Err(cauldron_edit::EditError::Conflict { .. }) => {
-                json!({ "ok": false, "conflict": true, "problem": "File changed on disk." })
-            }
-            Err(err) => json!({ "ok": false, "problem": err.to_string() }),
-        },
-    )
+    Ok(seo_save_value(&site_root, &payload))
 }
 
 fn relative_to_root(root: &Path, file: &str) -> String {
@@ -2157,5 +2118,78 @@ mod tests {
         let after_redo = refresh_selection_from_disk(&mut inner).expect("selection after redo");
         assert_eq!(after_redo.text, "Updated");
         assert_eq!(after_redo.base_hash, hash_of(edited_text));
+    }
+
+    #[test]
+    fn seo_commands_return_layout_metadata_images_and_preserve_dynamic_head() {
+        let tmp = TempDirGuard::new("seo-cmds");
+        let layout = tmp.path().join("src/layouts/Base.astro");
+        let layout_page = tmp.path().join("src/pages/about.astro");
+        let head_page = tmp.path().join("src/pages/index.astro");
+        let pub_img = tmp.path().join("public/images/og.webp");
+        std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(layout_page.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(pub_img.parent().unwrap()).unwrap();
+        std::fs::write(&pub_img, b"webp").unwrap();
+
+        std::fs::write(
+            &layout,
+            "---\nconst { title } = Astro.props;\n---\n<!doctype html><html><head>\n  <title>{title}</title>\n  <meta name=\"description\" content=\"Site default\" />\n</head><body><slot /></body></html>\n",
+        )
+        .unwrap();
+        std::fs::write(
+            &layout_page,
+            "---\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"About\">\n  <main><h1>About</h1></main>\n</Base>\n",
+        )
+        .unwrap();
+        let head_src = "---\nconst dynamicTitle = 'Dyn';\n---\n<!doctype html><html><head>\n  <title>{dynamicTitle}</title>\n  <meta name=\"description\" content=\"Old\" />\n</head><body></body></html>\n";
+        std::fs::write(&head_page, head_src).unwrap();
+
+        let listed = seo_list_value(tmp.path());
+        assert_eq!(listed["images"], json!(["/images/og.webp"]));
+        assert_eq!(listed["entries"].as_array().unwrap().len(), 2);
+
+        let about_detail = seo_read_value(tmp.path(), "src/pages/about.astro");
+        assert_eq!(about_detail["layoutFile"], json!("src/layouts/Base.astro"));
+        assert_eq!(about_detail["fields"]["title"]["value"], json!("About"));
+        assert!(about_detail["fields"]["title"]["locked"].is_null());
+        assert_eq!(
+            about_detail["fields"]["description"]["inherited"],
+            json!("Site default")
+        );
+        assert!(
+            about_detail["fields"]["description"]["locked"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("set by code in src/layouts/Base.astro:"))
+        );
+
+        let index_detail = seo_read_value(tmp.path(), "src/pages/index.astro");
+        assert!(index_detail.get("layoutFile").is_some());
+        assert!(index_detail["layoutFile"].is_null());
+        assert!(
+            index_detail["fields"]["title"]["locked"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("set by code in src/pages/index.astro:"))
+        );
+
+        let save_res = seo_save_value(
+            tmp.path(),
+            &SeoSavePayload {
+                file: "src/pages/index.astro".to_string(),
+                base_hash: hash_of(head_src),
+                changes: SeoChanges {
+                    description: Some("Updated desc".to_string()),
+                    ..SeoChanges::default()
+                },
+            },
+        );
+        assert_eq!(save_res["ok"], json!(true));
+        let disk_after = std::fs::read_to_string(&head_page).unwrap();
+        assert!(disk_after.contains("<title>{dynamicTitle}</title>"));
+        assert!(disk_after.contains("<meta name=\"description\" content=\"Updated desc\" />"));
+        assert_eq!(
+            save_res["entry"]["fields"]["description"]["value"],
+            json!("Updated desc")
+        );
     }
 }
