@@ -69,15 +69,25 @@ export function PreviewStage({
   // below a quarter. Under that the native frames would be wider than their
   // columns and could not be clipped by CSS, so the stage asks for room instead.
   const [tooNarrow, setTooNarrow] = useState(false);
+  const [compareProblem, setCompareProblem] = useState<string | null>(null);
   const [makingPage, setMakingPage] = useState(false);
   const [pagePath, setPagePath] = useState('');
   const [pageTitle, setPageTitle] = useState('');
   const pagePathRef = useRef<HTMLInputElement | null>(null);
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setMakingPage(false);
     setPagePath('');
     setPageTitle('');
+    setCompareProblem(null);
   }, [site?.root]);
 
   useEffect(() => {
@@ -98,9 +108,31 @@ export function PreviewStage({
   const overlayOpenRef = useRef(overlayOpen);
   overlayOpenRef.current = overlayOpen;
 
+  const syncFrames = useCallback((frames: unknown, clearErrorOnOk: boolean) => {
+    void window.cauldron
+      .setCompareFrames(frames)
+      .then((ok) => {
+        if (!aliveRef.current) return;
+        if (!ok) {
+          const msg = 'Could not update compare width previews.';
+          console.error(`[preview] ${msg}`);
+          setCompareProblem(msg);
+        } else if (clearErrorOnOk) {
+          setCompareProblem(null);
+        }
+      })
+      .catch((error: unknown) => {
+        const msg = error instanceof Error ? error.message : String(error);
+        console.error('[preview] Failed to update compare frames:', error);
+        if (aliveRef.current) {
+          setCompareProblem(`Could not update compare width previews: ${msg}`);
+        }
+      });
+  }, []);
+
   const reportFrames = useCallback(() => {
     if (modalBlocking) {
-      void window.cauldron.setCompareFrames([]).catch(() => undefined);
+      syncFrames([], false);
       return;
     }
     const stage = stageRef.current;
@@ -108,31 +140,30 @@ export function PreviewStage({
     setTooNarrow(!fits);
     if (!fits) {
       // No frames at all: leaving stale views up would overlap the panels.
-      void window.cauldron.setCompareFrames([]).catch(() => undefined);
+      syncFrames([], false);
       return;
     }
     const slots = slotRefs.current.map((slot) =>
       slot ? slot.getBoundingClientRect() : null,
     );
-    void window.cauldron
-      .setCompareFrames(
-        computeCompareFrames(
-          slots.map((rect) =>
-            rect
-              ? {
-                  left: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                }
-              : null,
-          ),
-        ).map((frame) =>
-          overlayOpenRef.current ? { ...frame, hidden: true } : frame,
+    syncFrames(
+      computeCompareFrames(
+        slots.map((rect) =>
+          rect
+            ? {
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
+              }
+            : null,
         ),
-      )
-      .catch(() => undefined);
-  }, [modalBlocking, stageRef]);
+      ).map((frame) =>
+        overlayOpenRef.current ? { ...frame, hidden: true } : frame,
+      ),
+      true,
+    );
+  }, [modalBlocking, stageRef, syncFrames]);
 
   // Radix portals drop over the compare views: hide them (keeping their page
   // state) while any portal is open, without re-running the teardown effect.
@@ -142,7 +173,8 @@ export function PreviewStage({
 
   useEffect(() => {
     if (!compare || !running || modalBlocking) {
-      void window.cauldron.setCompareFrames([]).catch(() => undefined);
+      if (!compare) setCompareProblem(null);
+      syncFrames([], false);
       return;
     }
     reportFrames();
@@ -159,9 +191,17 @@ export function PreviewStage({
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', reportFrames);
-      void window.cauldron.setCompareFrames([]).catch(() => undefined);
+      syncFrames([], false);
     };
-  }, [compare, running, modalBlocking, tooNarrow, reportFrames, stageRef]);
+  }, [
+    compare,
+    running,
+    modalBlocking,
+    tooNarrow,
+    reportFrames,
+    stageRef,
+    syncFrames,
+  ]);
 
   const normalizedCurrentPage = normalizeSiteRoute(currentPage);
   const normalizedPages = pages.map((entry) => ({
@@ -327,6 +367,15 @@ export function PreviewStage({
         className={compare ? 'stage stage-compared' : 'stage'}
         ref={stageRef}
       >
+        {compareProblem ? (
+          <div
+            className="notice bad"
+            role="alert"
+            style={{ margin: '8px 12px 0' }}
+          >
+            {compareProblem}
+          </div>
+        ) : null}
         {!running ? (
           <div className="stage-empty">
             <h2>{site ? 'Preview is stopped' : 'No site open'}</h2>

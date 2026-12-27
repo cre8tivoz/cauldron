@@ -51,55 +51,7 @@ pub struct SnapshotComparison {
     pub excluded: usize,
 }
 
-/// Highlight overlay entry displayed on the live preview and Run card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HighlightedPart {
-    /// Source file path.
-    pub file: String,
-    /// `line:column`.
-    pub loc: String,
-    /// Text snippet (empty for removals).
-    pub text: String,
-    /// Human-readable label.
-    pub label: String,
-    /// True when the element was removed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub removed: bool,
-}
-
-/// Diff status for a CSS rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CssChangeStatus {
-    /// Rule selector did not exist before.
-    Added,
-    /// Rule selector existed before with different declarations.
-    Changed,
-    /// Rule selector was removed.
-    Removed,
-}
-
-/// Single CSS rule diff entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CssRuleChange {
-    /// Short source file label (e.g. `"src/styles/site.css"`).
-    pub file: String,
-    /// Normalized selector path.
-    pub selector: String,
-    /// Added, changed, or removed.
-    pub status: CssChangeStatus,
-    /// Human-readable label (`"Added rule: ... in ..."`).
-    pub label: String,
-}
-
-/// A non-deleted changed page route other than the currently previewed route.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OtherChangedPage {
-    /// Relative source file path.
-    pub file: String,
-    /// Canonical route (e.g. `"/about"`).
-    pub page: String,
-}
+pub use cauldron_core::{CssChangeStatus, CssRuleChange, HighlightedPart, OtherChangedPage};
 
 fn clean_path(path: &str) -> String {
     let norm = path.replace('\\', "/");

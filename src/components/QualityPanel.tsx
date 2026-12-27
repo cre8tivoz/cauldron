@@ -4,7 +4,13 @@ import {
   AGENT_TOOL_ORDER,
   type AgentTool,
 } from '../agent-stream';
-import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  Play,
+  Send,
+} from 'lucide-react';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
 import {
@@ -30,9 +36,9 @@ type Props = {
 };
 
 /**
- * Quality Report matching Sunday Table quality report mockup:
+ * Quality Report:
  * 2-column split layout (N to fix warning rows, tinted with an even border, + expanded Passing checks
- * with green circle checkmark icons on left; Measured table + Design direction swatch card on right).
+ * with checkmark icons on left; Measured table + Design direction swatch card on right).
  */
 export function QualityPanel({
   site,
@@ -152,7 +158,7 @@ export function QualityPanel({
             onClick={() => void run()}
             disabled={!site || running}
           >
-            <span>➤</span>
+            <Play size={14} aria-hidden="true" />
             <span>{running ? 'Checking…' : 'Run the checks'}</span>
           </Button>
           <Button variant="ghost" size="sm" type="button" onClick={onBack}>
@@ -261,7 +267,7 @@ export function QualityPanel({
                 <ul className="hint passing-checks-list">
                   {passes.map((finding) => (
                     <li key={finding.id} className="passing-check-row">
-                      <CheckCircle2 size={16} color="#38a169" />
+                      <CheckCircle2 size={16} color="var(--ok)" />
                       <span className="passing-check-text">
                         <strong>{finding.label}</strong>
                         {finding.page ? ` · ${finding.page}` : ''}
@@ -312,7 +318,11 @@ export function QualityPanel({
                   rows={3}
                   value={feedback}
                   onChange={(event) => setFeedback(event.target.value)}
-                  placeholder="Fix the navigation overflow at 375px and add useful alt text to the café photograph. Keep the Long Lunch design direction."
+                  placeholder={
+                    direction
+                      ? `Fix the navigation overflow at 375px and add useful alt text to the hero photograph. Keep the ${direction.name} design direction.`
+                      : 'Fix the navigation overflow at 375px and add useful alt text to the hero photograph.'
+                  }
                   className="resize-y"
                 />
               </div>
@@ -323,7 +333,7 @@ export function QualityPanel({
                   onClick={() => void sendFeedback()}
                   disabled={agentRunning || !feedback.trim()}
                 >
-                  <span>➤</span>
+                  <Send size={14} aria-hidden="true" />
                   <span>Send to the agent</span>
                 </Button>
 

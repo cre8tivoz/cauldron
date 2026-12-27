@@ -26,7 +26,8 @@ pub use projects::{
 };
 pub use recovery::{Draft, DraftsRead, clear_drafts, load_drafts, save_drafts};
 pub use runs::{
-    FileOwnership, FileStatus, FinishOptions, MAX_UNDOABLE_RUNS, Run, RunFile, RunStatus, Runs,
-    Snapshot, UndoResult, snapshot,
+    CssChangeStatus, CssRuleChange, FileOwnership, FileStatus, FinishOptions, HighlightedPart,
+    MAX_UNDOABLE_RUNS, OtherChangedPage, Run, RunFile, RunStatus, Runs, Snapshot, UndoResult,
+    snapshot,
 };
 pub use site::{PackageManager, PageEntry, Site, detect_site, list_pages, resolve_page_file};

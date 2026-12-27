@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cauldron_core::{load_drafts, package_slug, write_file_atomic};
 use regex::Regex;
@@ -811,59 +812,69 @@ pub async fn deploy_cloudflare_pages(
     }
 }
 
-/// Deploys the built `dist/` folder to Vercel via the `vercel` CLI.
-pub async fn deploy_vercel(root: &Path) -> DeployResult {
-    let build = match build_site(root).await {
-        Ok(b) if b.ok && b.dist.join("index.html").is_file() => b,
-        Ok(b) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: false,
-                created_files: None,
-                problem: Some("Site build failed or produced no index.html.".to_string()),
-                log: Some(b.log),
-            };
-        }
-        Err(err) => {
-            return DeployResult {
-                ok: false,
-                url: None,
-                note: None,
-                is_auth_error: false,
-                created_files: None,
-                problem: Some(err.to_string()),
-                log: None,
-            };
-        }
-    };
+struct TempDirCleanup(PathBuf);
 
-    let Some(vercel) = resolve_tool_path("vercel") else {
-        return DeployResult {
-            ok: false,
-            url: None,
-            note: None,
-            is_auth_error: false,
-            created_files: None,
-            problem: Some(
-                "Vercel CLI was not found on PATH. Install it and sign in with `vercel login`."
-                    .to_string(),
-            ),
-            log: None,
-        };
-    };
+impl Drop for TempDirCleanup {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
-    let dist_str = build.dist.to_string_lossy().to_string();
-    match run_cmd(
-        &vercel,
-        &["deploy", &dist_str, "--prod", "--yes"],
-        root,
-        Duration::from_secs(180),
-        &[("VERCEL_TELEMETRY_DISABLED", "1")],
-    )
-    .await
-    {
+fn create_unique_temp_dir(prefix: &str) -> std::io::Result<PathBuf> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let base = std::env::temp_dir();
+    let pid = std::process::id();
+    for _ in 0..32 {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = base.join(format!("{prefix}{pid}-{nanos}-{seq}"));
+        match fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "Could not create a unique temporary staging directory.",
+    ))
+}
+
+fn copy_dir_recursive_no_symlinks(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let target = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_dir_recursive_no_symlinks(&entry.path(), &target)?;
+        } else if file_type.is_file() {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+fn stage_vercel_dist(
+    dist: &Path,
+    root: &Path,
+    project_name: Option<&str>,
+) -> std::io::Result<(TempDirCleanup, PathBuf)> {
+    let slug = slug_for_site(root, project_name);
+    let staging_parent = create_unique_temp_dir("cauldron-vercel-")?;
+    let guard = TempDirCleanup(staging_parent.clone());
+    let staging_dir = staging_parent.join(slug);
+    copy_dir_recursive_no_symlinks(dist, &staging_dir)?;
+    Ok((guard, staging_dir))
+}
+
+fn vercel_deploy_result(res: std::result::Result<(bool, String, String), String>) -> DeployResult {
+    match res {
         Ok((true, out, err)) => {
             let combined = format!("{out}\n{err}");
             let url = extract_matching_url(&combined, r"https://[A-Za-z0-9.-]+\.vercel\.app[^\s]*");
@@ -901,6 +912,63 @@ pub async fn deploy_vercel(root: &Path) -> DeployResult {
             log: None,
         },
     }
+}
+
+fn deploy_error(problem: String, log: Option<String>) -> DeployResult {
+    DeployResult {
+        ok: false,
+        url: None,
+        note: None,
+        is_auth_error: false,
+        created_files: None,
+        problem: Some(problem),
+        log,
+    }
+}
+
+/// Deploys the built `dist/` folder to Vercel via the `vercel` CLI, staging under `project_name` slug.
+pub async fn deploy_vercel(root: &Path, project_name: Option<&str>) -> DeployResult {
+    let build = match build_site(root).await {
+        Ok(b) if b.ok && b.dist.join("index.html").is_file() => b,
+        Ok(b) => {
+            return deploy_error(
+                "Site build failed or produced no index.html.".to_string(),
+                Some(b.log),
+            );
+        }
+        Err(err) => return deploy_error(err.to_string(), None),
+    };
+
+    let Some(vercel) = resolve_tool_path("vercel") else {
+        return deploy_error(
+            "Vercel CLI was not found on PATH. Install it and sign in with `vercel login`."
+                .to_string(),
+            None,
+        );
+    };
+
+    let (staging_guard, staging_dir) = match stage_vercel_dist(&build.dist, root, project_name) {
+        Ok(staged) => staged,
+        Err(err) => {
+            return deploy_error(
+                format!("Could not stage build output for Vercel: {err}"),
+                None,
+            );
+        }
+    };
+
+    let staging_str = staging_dir.to_string_lossy().to_string();
+    let res = run_cmd(
+        &vercel,
+        &["deploy", &staging_str, "--prod", "--yes"],
+        &staging_guard.0,
+        Duration::from_secs(180),
+        &[("VERCEL_TELEMETRY_DISABLED", "1")],
+    )
+    .await;
+    drop(staging_guard);
+
+    vercel_deploy_result(res)
 }
 
 fn parse_github_repo_from_remote(url: &str) -> Option<String> {
@@ -1456,5 +1524,39 @@ mod tests {
         assert!(out.contains(r#"href="/my-site/styles.css""#));
         assert!(out.contains(r#"src="/my-site/images/a.webp""#));
         assert!(out.contains(r#"href="//cdn.example/x""#));
+    }
+
+    #[test]
+    fn stages_vercel_dist_under_slug_skips_symlinks_and_cleans_up_on_drop() {
+        let tmp = tempfile::tempdir().unwrap();
+        let site = tmp.path().join("My Site");
+        let dist = site.join("dist");
+        fs::create_dir_all(dist.join("assets")).unwrap();
+        fs::write(dist.join("index.html"), "<h1>Hi</h1>").unwrap();
+        fs::write(dist.join("assets/app.css"), "body {}").unwrap();
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(tmp.path(), dist.join("escape-link")).unwrap();
+
+        let (guard, staged_dir) = stage_vercel_dist(&dist, &site, Some("Custom Launch")).unwrap();
+        assert_eq!(
+            staged_dir.file_name().and_then(|n| n.to_str()),
+            Some("custom-launch")
+        );
+        assert!(staged_dir.join("index.html").is_file());
+        assert!(staged_dir.join("assets/app.css").is_file());
+        assert!(!staged_dir.join("escape-link").exists());
+
+        let parent = guard.0.clone();
+        assert!(parent.is_dir());
+        drop(guard);
+        assert!(!parent.exists());
+
+        let (fallback_guard, fallback_dir) = stage_vercel_dist(&dist, &site, None).unwrap();
+        assert_eq!(
+            fallback_dir.file_name().and_then(|n| n.to_str()),
+            Some("my-site")
+        );
+        drop(fallback_guard);
     }
 }
