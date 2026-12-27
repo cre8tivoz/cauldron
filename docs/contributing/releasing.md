@@ -65,8 +65,8 @@ stat -f%z "$Z"
 rm -rf /tmp/unzipped && mkdir -p /tmp/unzipped
 ditto -x -k "$Z" /tmp/unzipped
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/unzipped/Cauldron.app/Contents/Info.plist
-lipo -archs /tmp/unzipped/Cauldron.app/Contents/MacOS/Cauldron
-CAULDRON_SMOKE=1 /tmp/unzipped/Cauldron.app/Contents/MacOS/Cauldron
+lipo -archs /tmp/unzipped/Cauldron.app/Contents/MacOS/cauldron-desktop
+CAULDRON_SMOKE=1 /tmp/unzipped/Cauldron.app/Contents/MacOS/cauldron-desktop
 ```
 
 Confirm all three checks pass:
