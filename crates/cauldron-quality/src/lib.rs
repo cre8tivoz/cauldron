@@ -49,7 +49,7 @@ pub use publishing::{
 pub use runtime::{
     DEFAULT_TOOL_NAMES, ResolveOptions, ResolvedRuntime, ToolLocation, child_path_for_tools,
     first_existing, parse_login_shell_path_output, reset_runtime_resolution_cache,
-    resolve_installed_executables, resolve_tool_path,
+    resolve_installed_executables, resolve_tool_path, spawn_tool_command,
 };
 pub use taste_change::{
     ChangedPages, ChangedText, changed_pages, changed_selectors, changed_style_text,

@@ -540,17 +540,16 @@ async fn run_cancellable_command(
     use std::process::Stdio;
     use tokio::io::AsyncReadExt as _;
 
-    let mut command = tokio::process::Command::new(cmd);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .env("PATH", cauldron_quality::child_path_for_tools())
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = command.spawn()?;
+    let mut child = cauldron_quality::spawn_tool_command(Path::new(cmd), args, |command| {
+        command
+            .current_dir(cwd)
+            .env("PATH", cauldron_quality::child_path_for_tools())
+            .env("FORCE_COLOR", "0")
+            .env("NO_COLOR", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+    })?;
 
     let stdout_handle = child.stdout.take().map(|mut stdout| {
         tokio::spawn(async move {

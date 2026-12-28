@@ -174,6 +174,21 @@ fn escape_html(raw: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+        .replace('{', "&#123;")
+        .replace('}', "&#125;")
+}
+
+/// Formats an Astro component string prop safely. Astro passes quoted component
+/// attributes verbatim without decoding HTML entities, so values must not be
+/// HTML-escaped; when a value contains `"`, `<`, `>`, or newlines, emit a JSON
+/// string expression (`name={"..."}`) matching `cauldron_edit::seo`.
+fn format_astro_prop_attr(attr: &str, value: &str) -> String {
+    if value.contains(['"', '<', '>', '\r', '\n']) {
+        let json = serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string());
+        format!("{attr}={{{json}}}")
+    } else {
+        format!("{attr}=\"{value}\"")
+    }
 }
 
 fn escape_js_string(raw: &str) -> String {
@@ -778,6 +793,21 @@ const currentPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 fn penta_files(name: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let esc = escape_html(name);
+    let home_title = format_astro_prop_attr("title", &format!("{name} — Visual Practice"));
+    let home_desc = format_astro_prop_attr(
+        "description",
+        &format!("Sculptural works, editions, and spatial commissions by {name}."),
+    );
+    let works_title = format_astro_prop_attr("title", &format!("Works — {name}"));
+    let works_desc = format_astro_prop_attr(
+        "description",
+        &format!("Selected sculptures, linen works, prints, and spatial commissions by {name}."),
+    );
+    let about_title = format_astro_prop_attr("title", &format!("Practice — {name}"));
+    let about_desc = format_astro_prop_attr(
+        "description",
+        &format!("Studio practice, exhibitions, and commission inquiries for {name}."),
+    );
     let base = render_starter_base(&BaseLayoutSpec {
         site_name: name,
         nav_links: &[("/work", "Works"), ("/about", "Practice")],
@@ -792,7 +822,7 @@ fn penta_files(name: &str) -> BTreeMap<String, String> {
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="{esc} — Visual Practice" description="Sculptural works, editions, and spatial commissions by {esc}.">
+<Base {home_title} {home_desc}>
   <section class="exhibition-hero hero-rise">
     <div class="hero-statement">
       <p class="eyebrow">Visual Practice · Editions &amp; Sculpture</p>
@@ -1040,7 +1070,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Works — {esc}" description="Selected sculptures, linen works, prints, and spatial commissions by {esc}.">
+<Base {works_title} {works_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Archive · 2023 – 2026</p>
     <h1>Works</h1>
@@ -1176,7 +1206,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Practice — {esc}" description="Studio practice, exhibitions, and commission inquiries for {esc}.">
+<Base {about_title} {about_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Practice &amp; Studio</p>
     <h1>Material study, built slowly.</h1>
@@ -1280,6 +1310,21 @@ import Base from '../layouts/Base.astro';
 fn sunday_table_files(name: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let esc = escape_html(name);
+    let home_title = format_astro_prop_attr("title", &format!("{name} — Cafe & Bakery"));
+    let home_desc = format_astro_prop_attr(
+        "description",
+        &format!("Seasonal morning bake, espresso, and neighborhood lunch at {name}."),
+    );
+    let menu_title = format_astro_prop_attr("title", &format!("Menu — {name}"));
+    let menu_desc = format_astro_prop_attr(
+        "description",
+        &format!("Morning bake, seasonal lunch plates, and pantry loaves at {name}."),
+    );
+    let visit_title = format_astro_prop_attr("title", &format!("Visit & Hours — {name}"));
+    let visit_desc = format_astro_prop_attr(
+        "description",
+        &format!("Opening hours, directions, and table inquiries for {name}."),
+    );
     let base = render_starter_base(&BaseLayoutSpec {
         site_name: name,
         nav_links: &[("/menu", "Menu"), ("/visit", "Visit & Hours")],
@@ -1294,7 +1339,7 @@ fn sunday_table_files(name: &str) -> BTreeMap<String, String> {
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="{esc} — Cafe &amp; Bakery" description="Seasonal morning bake, espresso, and neighborhood lunch at {esc}.">
+<Base {home_title} {home_desc}>
   <section class="cafe-hero hero-rise">
     <div>
       <p class="eyebrow" data-service-status>Wed – Sun · 07:30 – 15:00</p>
@@ -1422,7 +1467,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Menu — {esc}" description="Morning bake, seasonal lunch plates, and pantry loaves at {esc}.">
+<Base {menu_title} {menu_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Seasonal Menu</p>
     <h1>From the oven &amp; kitchen</h1>
@@ -1600,7 +1645,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Visit &amp; Hours — {esc}" description="Opening hours, directions, and table inquiries for {esc}.">
+<Base {visit_title} {visit_desc}>
   <header class="hero-rise">
     <p class="eyebrow">42 Elmwood Lane</p>
     <h1>Visit {esc}</h1>
@@ -1723,6 +1768,21 @@ import Base from '../layouts/Base.astro';
 fn good_trade_files(name: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let esc = escape_html(name);
+    let home_title = format_astro_prop_attr("title", &format!("{name} — Craft Trades & Joinery"));
+    let home_desc = format_astro_prop_attr(
+        "description",
+        &format!("Reliable local carpentry, timber joinery, and renovation work by {name}."),
+    );
+    let services_title = format_astro_prop_attr("title", &format!("Services — {name}"));
+    let services_desc = format_astro_prop_attr(
+        "description",
+        "Carpentry, joinery, and restoration services with typical turnaround times.",
+    );
+    let contact_title = format_astro_prop_attr("title", &format!("Request a Quote — {name}"));
+    let contact_desc = format_astro_prop_attr(
+        "description",
+        &format!("Send rough dimensions and suburb for a written carpentry quote from {name}."),
+    );
     let base = render_starter_base(&BaseLayoutSpec {
         site_name: name,
         nav_links: &[("/services", "Services")],
@@ -1737,7 +1797,7 @@ fn good_trade_files(name: &str) -> BTreeMap<String, String> {
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="{esc} — Craft Trades &amp; Joinery" description="Reliable local carpentry, timber joinery, and renovation work by {esc}.">
+<Base {home_title} {home_desc}>
   <section class="trade-hero hero-rise">
     <p class="eyebrow">Licensed Carpentry &amp; Joinery</p>
     <h1>Straight work, clear quotes, tidy sites.</h1>
@@ -1840,7 +1900,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Services — {esc}" description="Carpentry, joinery, and restoration services with typical turnaround times.">
+<Base {services_title} {services_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Scope &amp; Turnaround</p>
     <h1>Services</h1>
@@ -1921,7 +1981,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Request a Quote — {esc}" description="Send rough dimensions and suburb for a written carpentry quote from {esc}.">
+<Base {contact_title} {contact_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Written Estimate</p>
     <h1>Request a quote</h1>
@@ -1979,7 +2039,16 @@ import Base from '../layouts/Base.astro';
 #[allow(clippy::too_many_lines)]
 fn the_desk_files(name: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
-    let esc = escape_html(name);
+    let home_title = format_astro_prop_attr("title", &format!("{name} — Essays & Field Notes"));
+    let home_desc = format_astro_prop_attr(
+        "description",
+        &format!("Long-form essays and quiet field notes published by {name}."),
+    );
+    let essays_title = format_astro_prop_attr("title", &format!("Essays — {name}"));
+    let essays_desc = format_astro_prop_attr(
+        "description",
+        &format!("Full archive of essays and field notes from {name}."),
+    );
     let base = render_starter_base(&BaseLayoutSpec {
         site_name: name,
         nav_links: &[("/essays", "Essays & Notes")],
@@ -1994,7 +2063,7 @@ fn the_desk_files(name: &str) -> BTreeMap<String, String> {
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="{esc} — Essays &amp; Field Notes" description="Long-form essays and quiet field notes published by {esc}.">
+<Base {home_title} {home_desc}>
   <article class="lead-essay hero-rise">
     <p class="eyebrow">Issue 14 · 6 min read</p>
     <h1>Software that leaves room to think.</h1>
@@ -2114,7 +2183,7 @@ import Base from '../layouts/Base.astro';
             r#"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="Essays — {esc}" description="Full archive of essays and field notes from {esc}.">
+<Base {essays_title} {essays_desc}>
   <header class="hero-rise">
     <p class="eyebrow">Archive</p>
     <h1>Essays &amp; Field Notes</h1>
@@ -2223,6 +2292,7 @@ import Base from '../layouts/Base.astro';
 fn minimal_files(name: &str) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let esc = escape_html(name);
+    let home_title = format_astro_prop_attr("title", name);
     let site_json = escape_js_string(name);
     files.insert(
         "src/layouts/Base.astro".to_string(),
@@ -2307,14 +2377,14 @@ const {{ title = {site_json} }} = Astro.props;
     files.insert(
         "src/pages/index.astro".to_string(),
         format!(
-            r#"---
+            r"---
 import Base from '../layouts/Base.astro';
 ---
-<Base title="{esc}">
+<Base {home_title}>
   <h1>{esc}</h1>
   <p>A clean Astro foundation wired to your chosen design direction. Ask the agent or edit directly to shape your site.</p>
 </Base>
-"#
+"
         ),
     );
 

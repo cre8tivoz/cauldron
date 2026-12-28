@@ -15,10 +15,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cauldron_quality::{child_path_for_tools, kill_process_group, resolve_tool_path};
+use cauldron_quality::{
+    child_path_for_tools, kill_process_group, resolve_tool_path, spawn_tool_command,
+};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, BufReader};
-use tokio::process::Command;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -789,24 +790,23 @@ where
     let timeout_ms = options.timeout_ms.unwrap_or(DEFAULT_AGENT_TIMEOUT_MS);
 
     tokio::spawn(async move {
-        let mut cmd = Command::new(&bin_path);
-        cmd.args(&args)
-            .current_dir(&options.root)
-            .env("PATH", child_path_for_tools())
-            .env("FORCE_COLOR", "0")
-            .env("NO_COLOR", "1")
-            .envs(&extra_env)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-
-        #[cfg(unix)]
-        cmd.process_group(0);
-
         let mut child_opt = None;
         let mut last_spawn_err = None;
         for attempt in 0..5_u32 {
-            match cmd.spawn() {
+            let spawn_res = spawn_tool_command(&bin_path, &args, |cmd| {
+                cmd.current_dir(&options.root)
+                    .env("PATH", child_path_for_tools())
+                    .env("FORCE_COLOR", "0")
+                    .env("NO_COLOR", "1")
+                    .envs(&extra_env)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+
+                #[cfg(unix)]
+                cmd.process_group(0);
+            });
+            match spawn_res {
                 Ok(c) => {
                     child_opt = Some(c);
                     break;

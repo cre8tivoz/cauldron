@@ -2192,4 +2192,28 @@ mod tests {
             json!("Updated desc")
         );
     }
+
+    #[test]
+    fn sunday_table_seo_reads_unescaped_titles_for_special_site_names() {
+        let tmp = TempDirGuard::new("seo-starter-titles");
+        let files = cauldron_catalogue::starter_files("sunday-table", "Bread & \"Butter\"");
+        for (rel, content) in files {
+            let full = tmp.path().join(rel);
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(full, content).unwrap();
+        }
+
+        let index = seo_read_value(tmp.path(), "src/pages/index.astro");
+        assert_eq!(
+            index["fields"]["title"]["value"],
+            json!("Bread & \"Butter\" — Cafe & Bakery")
+        );
+        let visit = seo_read_value(tmp.path(), "src/pages/visit.astro");
+        assert_eq!(
+            visit["fields"]["title"]["value"],
+            json!("Visit & Hours — Bread & \"Butter\"")
+        );
+    }
 }

@@ -10,10 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use cauldron_core::{load_drafts, package_slug, write_file_atomic};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use tokio::process::Command;
 
 use crate::build::build_site;
-use crate::runtime::{child_path_for_tools, resolve_tool_path};
+use crate::runtime::{child_path_for_tools, resolve_tool_path, spawn_tool_command};
 
 /// Single entry from `git status --porcelain -z`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,22 +159,24 @@ async fn run_cmd(
     timeout: Duration,
     extra_env: &[(&str, &str)],
 ) -> std::result::Result<(bool, String, String), String> {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .current_dir(cwd)
-        .env("PATH", child_path_for_tools())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("CI", "1")
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
-    }
+    let child = spawn_tool_command(bin, args, |cmd| {
+        cmd.current_dir(cwd)
+            .env("PATH", child_path_for_tools())
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("CI", "1")
+            .env("FORCE_COLOR", "0")
+            .env("NO_COLOR", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+    })
+    .map_err(|err| format!("Failed to start {}: {err}", bin.display()))?;
 
-    let output = tokio::time::timeout(timeout, cmd.output())
+    let output = tokio::time::timeout(timeout, child.wait_with_output())
         .await
         .map_err(|_| format!("Command timed out after {}s.", timeout.as_secs()))?
         .map_err(|err| format!("Failed to start {}: {err}", bin.display()))?;
