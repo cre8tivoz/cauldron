@@ -670,6 +670,51 @@ fn prefix_root_relative_url(url: &str, base: &str) -> String {
     format!("{base}{url}")
 }
 
+fn rewrite_srcset_value(raw: &str, base: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 16);
+    let mut pos = 0;
+    let bytes = raw.as_bytes();
+
+    while pos < bytes.len() {
+        // Preserve leading ASCII whitespace and separating commas verbatim.
+        let sep_start = pos;
+        while pos < bytes.len() && (bytes[pos].is_ascii_whitespace() || bytes[pos] == b',') {
+            pos += 1;
+        }
+        out.push_str(&raw[sep_start..pos]);
+        if pos >= bytes.len() {
+            break;
+        }
+
+        // Read URL token up to whitespace. Note: per HTML srcset parsing, a comma
+        // inside a URL (e.g. `data:image/png;base64,AAAA`) is part of the URL;
+        // only trailing commas immediately before whitespace/end end a descriptor-less candidate.
+        let url_start = pos;
+        while pos < bytes.len() && !bytes[pos].is_ascii_whitespace() {
+            pos += 1;
+        }
+        let token = &raw[url_start..pos];
+        let trimmed_url = token.trim_end_matches(',');
+        let trailing_commas = &token[trimmed_url.len()..];
+        let has_trailing_comma = !trailing_commas.is_empty();
+
+        out.push_str(&prefix_root_relative_url(trimmed_url, base));
+        out.push_str(trailing_commas);
+
+        if has_trailing_comma {
+            continue;
+        }
+
+        // Otherwise copy the optional descriptor verbatim up to the next separating comma.
+        let desc_start = pos;
+        while pos < bytes.len() && bytes[pos] != b',' {
+            pos += 1;
+        }
+        out.push_str(&raw[desc_start..pos]);
+    }
+    out
+}
+
 /// Rewrites root-relative asset/link paths in HTML/CSS for project-subpath GitHub Pages (`/<repo>/`).
 pub fn rewrite_github_pages_base(content: &str, repo_name: &str, is_css: bool) -> String {
     let base = format!("/{}", repo_name.trim_matches('/'));
@@ -711,25 +756,7 @@ pub fn rewrite_github_pages_base(content: &str, repo_name: &str, is_css: bool) -
                 } else {
                     ('\'', caps.get(2).map_or("", |m| m.as_str()))
                 };
-                let rewritten = raw
-                    .split(',')
-                    .map(|part| {
-                        let trimmed = part.trim();
-                        if trimmed.is_empty() {
-                            return String::new();
-                        }
-                        if let Some((url, desc)) = trimmed.split_once(char::is_whitespace) {
-                            format!(
-                                "{} {}",
-                                prefix_root_relative_url(url, &base),
-                                desc.trim_start()
-                            )
-                        } else {
-                            prefix_root_relative_url(trimmed, &base)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let rewritten = rewrite_srcset_value(raw, &base);
                 format!("srcset={quote}{rewritten}{quote}")
             })
             .to_string()
@@ -1588,15 +1615,19 @@ mod tests {
 
     #[test]
     fn rewrites_github_pages_root_relative_paths() {
-        let html = r#"<link href="/styles.css"><link href="/my-site/already.css"><img src="/images/a.webp" srcset="/img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x"><a href="//cdn.example/x">"#;
+        let html = r#"<link href="/styles.css"><link href="/my-site/already.css"><img src="/images/a.webp" srcset="data:image/png;base64,AAAA 1x, /img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x"><a href="//cdn.example/x">"#;
         let out = rewrite_github_pages_base(html, "my-site", false);
         assert!(out.contains(r#"href="/my-site/styles.css""#));
         assert!(out.contains(r#"href="/my-site/already.css""#));
         assert!(out.contains(r#"src="/my-site/images/a.webp""#));
         assert!(out.contains(
-            r#"srcset="/my-site/img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x""#
+            r#"srcset="data:image/png;base64,AAAA 1x, /my-site/img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x""#
         ));
         assert!(out.contains(r#"href="//cdn.example/x""#));
+
+        let bare =
+            rewrite_github_pages_base(r#"<img srcset="/a.webp,/b.webp 2x">"#, "my-site", false);
+        assert!(bare.contains(r#"srcset="/my-site/a.webp,/b.webp 2x""#));
 
         let css = r"body{background:url('/bg.png');mask:url('/my-site/mask.svg');}";
         let css_out = rewrite_github_pages_base(css, "my-site", true);

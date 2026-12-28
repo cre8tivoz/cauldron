@@ -339,7 +339,23 @@ async fn finalize_run_and_notify(
             && let Some(existing) = runs.get(run_id)
             && existing.status != RunStatus::Running
         {
-            // Ignore duplicate finalization (e.g. task exit racing with cancel).
+            // If this run is still reserved as active (e.g. a BYOK task was aborted
+            // while awaiting preview comparison after Runs::finish), still emit
+            // completion and release active_run_id/active_agent cleanly.
+            let was_active = guard.active_run_id.as_deref() == Some(run_id);
+            let existing_note = existing.note.clone();
+            if was_active {
+                guard.active_run_id = None;
+                guard.active_agent = None;
+            }
+            drop(guard);
+            if was_active {
+                let _ = app.emit_to(
+                    "main",
+                    "cauldron:agent-done",
+                    json!({ "runId": run_id, "note": existing_note }),
+                );
+            }
             return;
         }
         let checked = std::mem::take(&mut guard.active_checked_files);
