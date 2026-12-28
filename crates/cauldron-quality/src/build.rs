@@ -11,12 +11,11 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::process::Command;
 use tokio::sync::oneshot;
 
 use crate::dependencies::{detect_dependency_setup, kill_process_group};
 use crate::error::{QualityError, Result};
-use crate::runtime::{child_path_for_tools, resolve_tool_path};
+use crate::runtime::{child_path_for_tools, resolve_tool_path, spawn_tool_command};
 
 const PROTECTED_OUT_DIRS: &[&str] = &[
     "src",
@@ -212,21 +211,19 @@ pub async fn build_site(root: &Path) -> Result<BuildResult> {
             QualityError::Process(format!("Could not find {bin_name} or npm on PATH."))
         })?;
 
-    let mut cmd = Command::new(&bin);
-    cmd.args(["run", "build"])
-        .current_dir(root)
-        .env("PATH", child_path_for_tools())
-        .env("CI", "1")
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let child = spawn_tool_command(&bin, ["run", "build"], |cmd| {
+        cmd.current_dir(root)
+            .env("PATH", child_path_for_tools())
+            .env("CI", "1")
+            .env("FORCE_COLOR", "0")
+            .env("NO_COLOR", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
 
-    #[cfg(unix)]
-    cmd.process_group(0);
-
-    let child = cmd.spawn()?;
+        #[cfg(unix)]
+        cmd.process_group(0);
+    })?;
     let pid = child.id();
 
     let output = tokio::time::timeout(BUILD_TIMEOUT, child.wait_with_output()).await;

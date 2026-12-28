@@ -473,6 +473,65 @@ pub fn resolve_tool_path(name: &str) -> Option<PathBuf> {
         .map(|t| PathBuf::from(t.path))
 }
 
+#[cfg(unix)]
+fn is_shebangless_text_script(path: &Path) -> bool {
+    use std::io::Read as _;
+
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut head = [0_u8; 512];
+    let Ok(n) = file.read(&mut head) else {
+        return false;
+    };
+    let slice = &head[..n];
+    n > 0 && !slice.starts_with(b"#!") && !slice.contains(&0)
+}
+
+/// Spawns an external tool command, retrying shebang-less POSIX `sh` text shims
+/// (such as modern `pnpm` v11+/v12 launchers before native binary installation)
+/// via `/bin/sh -- <bin> <args...>` when the OS rejects direct exec with `ENOEXEC`.
+///
+/// Binary files containing NUL bytes are never passed to `/bin/sh`.
+///
+/// # Errors
+/// Returns any OS spawn error from executing `bin` (or `/bin/sh` when falling back
+/// for a shebang-less text script).
+pub fn spawn_tool_command<I, S, F>(
+    bin: &Path,
+    args: I,
+    mut configure: F,
+) -> std::io::Result<tokio::process::Child>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+    F: FnMut(&mut tokio::process::Command),
+{
+    let collected: Vec<std::ffi::OsString> = args
+        .into_iter()
+        .map(|arg| arg.as_ref().to_os_string())
+        .collect();
+
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.args(&collected);
+    configure(&mut cmd);
+
+    match cmd.spawn() {
+        Ok(child) => Ok(child),
+        #[cfg(unix)]
+        Err(err)
+            if err.raw_os_error() == Some(nix::errno::Errno::ENOEXEC as i32)
+                && is_shebangless_text_script(bin) =>
+        {
+            let mut sh = tokio::process::Command::new("/bin/sh");
+            sh.arg("--").arg(bin).args(&collected);
+            configure(&mut sh);
+            sh.spawn()
+        }
+        Err(err) => Err(err),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,5 +566,60 @@ mod tests {
         });
         assert!(resolved.node_path.is_some());
         assert_eq!(resolved.tools.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawns_shebangless_sh_shim_without_expanding_arguments() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let shim = temp.path().join("fake-pnpm");
+            let script = "printf 'arg0=%s|arg1=%s|arg2=%s\\n' \"$0\" \"$1\" \"$2\"\n";
+            assert!(fs::write(&shim, script).is_ok());
+            assert!(fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let child = spawn_tool_command(&shim, ["hello world", "$(echo nope)"], |cmd| {
+                cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            });
+            assert!(child.is_ok(), "spawn failed: {:?}", child.err());
+            if let Ok(proc_child) = child {
+                let output = proc_child.wait_with_output().await;
+                assert!(output.is_ok());
+                if let Ok(out) = output {
+                    assert!(out.status.success(), "status={:?}", out.status);
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    let expected = format!(
+                        "arg0={}|arg1=hello world|arg2=$(echo nope)\n",
+                        shim.display()
+                    );
+                    assert_eq!(stdout, expected);
+                }
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn refuses_shell_fallback_for_binary_files() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let bin = temp.path().join("fake-binary");
+            assert!(fs::write(&bin, b"\x00ELFfake-binary-bytes").is_ok());
+            assert!(fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let res = spawn_tool_command(&bin, ["arg"], |cmd| {
+                cmd.stdout(Stdio::null()).stderr(Stdio::null());
+            });
+            assert!(res.is_err());
+            if let Err(err) = res {
+                assert_eq!(err.raw_os_error(), Some(nix::errno::Errno::ENOEXEC as i32));
+            }
+        }
     }
 }

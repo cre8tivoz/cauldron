@@ -12,12 +12,12 @@ use cauldron_core::write_file_atomic;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::oneshot;
 
 use crate::dependencies::kill_process_group;
 use crate::error::{QualityError, Result};
-use crate::runtime::child_path_for_tools;
+use crate::runtime::{child_path_for_tools, spawn_tool_command};
 
 const DEFAULT_PORT: u16 = 4321;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -289,22 +289,25 @@ where
     }
 
     let port = find_free_port(DEFAULT_PORT)?;
-    let mut cmd = Command::new(&astro_bin);
-    cmd.args(["dev", "--host", "127.0.0.1", "--port", &port.to_string()])
-        .current_dir(site_root)
-        .env("PATH", child_path_for_tools())
-        .env("FORCE_COLOR", "0")
-        .env("NO_COLOR", "1")
-        .env("ASTRO_DEV_BACKGROUND", "1")
-        .env("ASTRO_PREVIEW_BACKGROUND", "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let port_str = port.to_string();
+    let mut child = spawn_tool_command(
+        &astro_bin,
+        ["dev", "--host", "127.0.0.1", "--port", &port_str],
+        |cmd| {
+            cmd.current_dir(site_root)
+                .env("PATH", child_path_for_tools())
+                .env("FORCE_COLOR", "0")
+                .env("NO_COLOR", "1")
+                .env("ASTRO_DEV_BACKGROUND", "1")
+                .env("ASTRO_PREVIEW_BACKGROUND", "1")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
 
-    #[cfg(unix)]
-    cmd.process_group(0);
-
-    let mut child = cmd.spawn()?;
+            #[cfg(unix)]
+            cmd.process_group(0);
+        },
+    )?;
     let pid = child.id().ok_or_else(|| {
         QualityError::Process("Astro dev server exited before reporting a process ID.".to_string())
     })?;

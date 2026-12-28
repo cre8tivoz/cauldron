@@ -312,4 +312,57 @@ mod tests {
         assert!(base.contains("[hidden]"));
         assert!(base.contains("display: none !important"));
     }
+
+    #[test]
+    fn starter_layout_props_never_double_escape_entities_or_site_names() {
+        let st_files = starter_files("sunday-table", "Sunday Table");
+        let st_index = st_files.get("src/pages/index.astro").expect("index");
+        let st_visit = st_files.get("src/pages/visit.astro").expect("visit");
+        assert!(st_index.contains("<Base title=\"Sunday Table — Cafe & Bakery\""));
+        assert!(st_visit.contains("<Base title=\"Visit & Hours — Sunday Table\""));
+
+        let gt_files = starter_files("good-trade", "Good Trade");
+        assert!(
+            gt_files
+                .get("src/pages/index.astro")
+                .expect("index")
+                .contains("Craft Trades & Joinery")
+        );
+
+        let td_files = starter_files("the-desk", "The Desk");
+        assert!(
+            td_files
+                .get("src/pages/index.astro")
+                .expect("index")
+                .contains("Essays & Field Notes")
+        );
+
+        let tricky = "Bread & \"Butter\" <Co> {1}";
+        for tpl in starter_templates() {
+            let files = starter_files(&tpl.id, tricky);
+            for (rel, content) in &files {
+                if !rel.starts_with("src/pages/") {
+                    continue;
+                }
+                for line in content.lines() {
+                    if line.trim_start().starts_with("<Base ") {
+                        assert!(
+                            !line.contains("&amp;") && !line.contains("&quot;"),
+                            "{}:{rel} must not HTML-escape Astro prop line: {line}",
+                            tpl.id
+                        );
+                    }
+                }
+            }
+            if tpl.id == "minimal" {
+                let min_index = files.get("src/pages/index.astro").expect("minimal index");
+                assert!(
+                    min_index.contains(
+                        "<h1>Bread &amp; &quot;Butter&quot; &lt;Co&gt; &#123;1&#125;</h1>"
+                    ),
+                    "HTML body text should escape braces and HTML specials: {min_index}"
+                );
+            }
+        }
+    }
 }
