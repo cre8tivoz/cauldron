@@ -58,16 +58,20 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const statusRef = useRef<CauldronAiStatus | null>(null);
+  const modelRef = useRef('');
   const pendingModelSaveRef = useRef<{
     provider: CauldronAiProvider;
     model: string;
     promise: Promise<boolean>;
   } | null>(null);
 
-  const commitStatus = (next: CauldronAiStatus) => {
+  const commitStatus = (next: CauldronAiStatus, syncModelInput = true) => {
     statusRef.current = next;
     setStatus(next);
-    setModel(next.settings.model);
+    if (syncModelInput) {
+      modelRef.current = next.settings.model;
+      setModel(next.settings.model);
+    }
   };
 
   useEffect(() => {
@@ -119,10 +123,11 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
       | { ok: true; status: CauldronAiStatus }
       | { ok: false; problem: string },
     good?: string,
+    syncModelInput = true,
   ) => {
     if (!mountedRef.current) return;
     if (result.ok) {
-      commitStatus(result.status);
+      commitStatus(result.status, syncModelInput);
       if (good) setNote({ text: good, good: true });
     } else setNote({ text: result.problem, good: false });
   };
@@ -161,7 +166,16 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
         ) {
           return false;
         }
-        apply(result, showSavedNote ? 'Model saved.' : undefined);
+        if (result.ok) {
+          const stillMatchesDraft = modelRef.current.trim() === trimmed;
+          apply(
+            result,
+            showSavedNote && stillMatchesDraft ? 'Model saved.' : undefined,
+            stillMatchesDraft,
+          );
+        } else {
+          apply(result);
+        }
         return result.ok;
       } catch (error: unknown) {
         console.error('Could not save model setting:', error);
@@ -305,7 +319,10 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
               placeholder={info.modelPlaceholder}
               spellCheck={false}
               disabled={disabled || busy}
-              onChange={(event) => setModel(event.target.value)}
+              onChange={(event) => {
+                modelRef.current = event.target.value;
+                setModel(event.target.value);
+              }}
               onBlur={() => {
                 // Do not set busy on blur, otherwise clicking Test directly from
                 // the model input disables the button before its click fires.
