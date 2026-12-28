@@ -20,9 +20,9 @@ use axum::routing::post;
 use cauldron_agent::{
     AgentEvent, AgentTool, AiFailureKind, AiProvider, AiSettings, ChatMessage, CliAgentOptions,
     KeyStore, KeyStoreError, KeychainBackend, McpConnection, OpenRouterRequest, PromptContext,
-    ai_failure_copy, build_prompt, classify_status, clear_hermes_connection, hermes_pickup_wait_ms,
-    is_safe_session_id, run_cli_agent, run_openrouter_agent, test_model, trim_history,
-    write_hermes_connection,
+    RETIRED_ANTHROPIC_MESSAGE, ai_failure_copy, build_prompt, classify_status,
+    clear_hermes_connection, hermes_pickup_wait_ms, is_safe_session_id, run_cli_agent,
+    run_openrouter_agent, test_model, trim_history, write_hermes_connection,
 };
 use cauldron_catalogue::find_direction;
 use cauldron_mcp::tools_for;
@@ -737,7 +737,7 @@ async fn openrouter_client_streams_sse_executes_tools_and_classifies_errors() {
 
     let settings = AiSettings {
         provider: AiProvider::Openrouter,
-        model: "google/gemini-2.5-pro".to_string(),
+        model: "anthropic/claude-sonnet-5.6".to_string(),
         base_url: Some(format!("http://127.0.0.1:{port}")),
     };
 
@@ -796,7 +796,7 @@ async fn openrouter_client_streams_sse_executes_tools_and_classifies_errors() {
     });
     let err_settings = AiSettings {
         provider: AiProvider::Openrouter,
-        model: "google/gemini-2.5-pro".to_string(),
+        model: "anthropic/claude-sonnet-5.6".to_string(),
         base_url: Some(format!("http://127.0.0.1:{err_port}")),
     };
     let err_events = Arc::new(Mutex::new(Vec::new()));
@@ -819,4 +819,99 @@ async fn openrouter_client_streams_sse_executes_tools_and_classifies_errors() {
         err_events.lock().expect("lock").last(),
         Some(AgentEvent::Error { text }) if text.contains("limit")
     ));
+}
+
+#[tokio::test]
+async fn retired_anthropic_settings_are_detected_and_migrated_cleanly() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let settings_dir = temp.path().join("ai");
+    fs::create_dir_all(&settings_dir).expect("mkdir");
+    let legacy_raw = r#"{"provider":"anthropic","model":"claude-sg"}"#;
+    let settings_path = settings_dir.join("settings.json");
+    fs::write(&settings_path, legacy_raw).expect("write legacy settings");
+
+    let backend = Arc::new(MockKeychain {
+        available: true,
+        store: Mutex::new(HashMap::new()),
+    });
+    let ks = KeyStore::new(
+        settings_dir,
+        Arc::clone(&backend) as Arc<dyn KeychainBackend>,
+    );
+
+    // Reading legacy settings never silently rewrites settings.json.
+    let status = ks.status();
+    assert_eq!(status.settings.provider, AiProvider::Anthropic);
+    assert_eq!(status.settings.model, "claude-sg");
+    assert_eq!(status.keys.get("anthropic"), Some(&false));
+    assert_eq!(
+        fs::read_to_string(&settings_path).expect("read settings"),
+        legacy_raw
+    );
+
+    // Direct Anthropic cannot be newly configured or have a key saved.
+    assert!(matches!(
+        ks.set_settings(AiProvider::Anthropic, "claude-sg", None),
+        Err(KeyStoreError::BadProvider(msg)) if msg == RETIRED_ANTHROPIC_MESSAGE
+    ));
+    assert!(matches!(
+        ks.save_key(AiProvider::Anthropic, "sk-ant-legacy"),
+        Err(KeyStoreError::BadProvider(msg)) if msg == RETIRED_ANTHROPIC_MESSAGE
+    ));
+
+    // Existing legacy keychain entries can still be removed explicitly.
+    backend
+        .store
+        .lock()
+        .expect("lock")
+        .insert("anthropic".to_string(), "sk-ant-old".to_string());
+    assert!(ks.has_key(AiProvider::Anthropic));
+    assert!(ks.remove_key(AiProvider::Anthropic).is_ok());
+    assert!(!ks.has_key(AiProvider::Anthropic));
+
+    // OpenRouter test and agent calls refuse retired Anthropic without making HTTP calls.
+    let legacy_settings = AiSettings {
+        provider: AiProvider::Anthropic,
+        model: "claude-sg".to_string(),
+        base_url: None,
+    };
+    let probe = test_model(&legacy_settings, Some("sk-ant-old")).await;
+    assert!(!probe.ok);
+    assert_eq!(probe.failure, Some(AiFailureKind::Model));
+    assert_eq!(probe.problem.as_deref(), Some(RETIRED_ANTHROPIC_MESSAGE));
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let events_cb = Arc::clone(&events);
+    let run_res = run_openrouter_agent(
+        OpenRouterRequest {
+            settings: &legacy_settings,
+            api_key: Some("sk-ant-old"),
+            system_prompt: "System",
+            user_prompt: "Hello",
+            history: &[],
+            tools: &[],
+        },
+        Arc::new(|_, _| Box::pin(async { Ok("{}".to_string()) })),
+        move |ev| events_cb.lock().expect("lock").push(ev),
+    )
+    .await;
+    assert_eq!(run_res, Err(AiFailureKind::Model));
+    assert_eq!(
+        events.lock().expect("lock").as_slice(),
+        &[AgentEvent::Error {
+            text: RETIRED_ANTHROPIC_MESSAGE.to_string()
+        }]
+    );
+
+    // One-click migration switches cleanly to OpenRouter defaults without touching saved keys.
+    assert!(ks.save_key(AiProvider::Openrouter, "sk-or-keep").is_ok());
+    let migrated = ks
+        .set_settings(AiProvider::Openrouter, "", None)
+        .expect("migrate to openrouter");
+    assert_eq!(migrated.provider, AiProvider::Openrouter);
+    assert_eq!(migrated.model, "anthropic/claude-sonnet-5.6");
+    assert_eq!(
+        ks.read_key(AiProvider::Openrouter).as_deref(),
+        Some("sk-or-keep")
+    );
 }

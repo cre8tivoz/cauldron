@@ -17,6 +17,9 @@ use thiserror::Error;
 
 const KEYRING_SERVICE: &str = "com.cre8tivoz.cauldron";
 
+/// User-facing explanation returned when retired direct Anthropic BYOK settings or keys are used.
+pub const RETIRED_ANTHROPIC_MESSAGE: &str = "Direct Anthropic API keys are no longer supported. Switch to OpenRouter in Your AI key settings to use Claude models, or pick Claude Code.";
+
 /// Supported BYOK / local model providers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,13 +35,21 @@ pub enum AiProvider {
 }
 
 impl AiProvider {
-    /// All supported providers.
+    /// All known providers, including retired legacy variants for read-only migration detection.
     pub const ALL: [Self; 4] = [
         Self::Openrouter,
         Self::Ollama,
         Self::Openai,
         Self::Anthropic,
     ];
+
+    /// Active providers offered in **Your AI key** settings.
+    pub const SELECTABLE: [Self; 3] = [Self::Openrouter, Self::Openai, Self::Ollama];
+
+    /// Returns `true` for retired legacy providers that cannot be newly configured or called.
+    pub const fn is_retired(self) -> bool {
+        matches!(self, Self::Anthropic)
+    }
 
     /// Parses a provider slug string.
     pub fn from_slug(slug: &str) -> Option<Self> {
@@ -74,9 +85,9 @@ impl AiProvider {
     /// Default model slug for each provider.
     pub const fn default_model(self) -> &'static str {
         match self {
-            Self::Openrouter => "google/gemini-2.5-pro",
-            Self::Ollama => "llama3.2",
-            Self::Openai => "gpt-4.1",
+            Self::Openrouter => "anthropic/claude-sonnet-5.6",
+            Self::Ollama => "qwen3",
+            Self::Openai => "gpt-6.3-astra",
             Self::Anthropic => "claude-sonnet-4-5",
         }
     }
@@ -240,6 +251,11 @@ impl KeyStore {
         model: &str,
         base_url: Option<String>,
     ) -> Result<AiSettings, KeyStoreError> {
+        if provider.is_retired() {
+            return Err(KeyStoreError::BadProvider(
+                RETIRED_ANTHROPIC_MESSAGE.to_string(),
+            ));
+        }
         let trimmed = model.trim();
         if trimmed.len() > 200 || trimmed.chars().any(char::is_whitespace) {
             return Err(KeyStoreError::BadProvider(
@@ -268,6 +284,11 @@ impl KeyStore {
     /// # Errors
     /// Returns [`KeyStoreError`] if provider is Ollama, key is invalid, or keychain is unavailable.
     pub fn save_key(&self, provider: AiProvider, raw_key: &str) -> Result<(), KeyStoreError> {
+        if provider.is_retired() {
+            return Err(KeyStoreError::BadProvider(
+                RETIRED_ANTHROPIC_MESSAGE.to_string(),
+            ));
+        }
         if !provider.needs_key() {
             return Err(KeyStoreError::BadProvider(format!(
                 "{} runs locally and does not use an API key.",

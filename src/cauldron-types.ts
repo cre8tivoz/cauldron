@@ -327,10 +327,16 @@ export type CauldronCreatedProject = {
 
 /** Bring your own AI key (WDL-243). The renderer never sees a key. */
 export type CauldronAiProvider =
-  | 'anthropic'
-  | 'openai'
-  | 'openrouter'
-  | 'ollama';
+  /** Retired legacy provider kept only so older Electron settings can be detected and migrated. */
+  'anthropic' | 'openai' | 'openrouter' | 'ollama';
+
+export type CauldronAiFailureKind =
+  | 'authorization'
+  | 'credits'
+  | 'rate-limit'
+  | 'model'
+  | 'connection'
+  | 'unknown';
 
 export type CauldronAiStatus = {
   settings: { provider: CauldronAiProvider; model: string; baseUrl?: string };
@@ -442,7 +448,11 @@ export interface CauldronApi {
   }) => Promise<CauldronAiResult>;
   aiSaveKey: (provider: string, key: string) => Promise<CauldronAiResult>;
   aiRemoveKey: (provider: string) => Promise<CauldronAiResult>;
-  aiTest: () => Promise<{ ok: boolean; problem?: string }>;
+  aiTest: () => Promise<{
+    ok: boolean;
+    failure?: CauldronAiFailureKind | null;
+    problem?: string;
+  }>;
   collections: () => Promise<{ collections: CauldronCollection[] }>;
   entry: (file: string) => Promise<CauldronEntry | { problem: string }>;
   saveEntry: (payload: {
