@@ -943,11 +943,20 @@ where
         };
         tokio::pin!(sleep_fut);
 
+        let cancel_notified = notify.notified();
+        tokio::pin!(cancel_notified);
+        let cancel_fut = async {
+            if !cancelled.load(Ordering::SeqCst) {
+                cancel_notified.await;
+            }
+        };
+        tokio::pin!(cancel_fut);
+
         tokio::select! {
             status = child.wait() => {
                 exit_code = status.ok().and_then(|s| s.code());
             }
-            () = notify.notified() => {
+            () = &mut cancel_fut => {
                 if let Some(p) = pid {
                     let grace = if immediate.load(Ordering::SeqCst) {
                         Duration::from_millis(0)
@@ -969,13 +978,18 @@ where
             }
         }
 
-        if cancelled.load(Ordering::SeqCst) || timed_out {
-            // Bound pipe drain so resistant descendants can never hang completion.
-            let _ = tokio::time::timeout(Duration::from_millis(250), out_handle).await;
-            let _ = tokio::time::timeout(Duration::from_millis(250), err_handle).await;
+        let drain_limit = if cancelled.load(Ordering::SeqCst) || timed_out {
+            Duration::from_millis(250)
         } else {
-            let _ = out_handle.await;
-            let _ = err_handle.await;
+            Duration::from_secs(2)
+        };
+        let out_abort = out_handle.abort_handle();
+        let err_abort = err_handle.abort_handle();
+        if tokio::time::timeout(drain_limit, out_handle).await.is_err() {
+            out_abort.abort();
+        }
+        if tokio::time::timeout(drain_limit, err_handle).await.is_err() {
+            err_abort.abort();
         }
 
         temp_guard.cleanup();

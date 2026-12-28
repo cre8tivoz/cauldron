@@ -103,7 +103,10 @@ pub async fn cauldron_export_static(
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
 
-    let res = export_static_site(&site_root).await;
+    let res = {
+        let _gate = state.quality_gate.lock().await;
+        export_static_site(&site_root).await
+    };
     if !res.ok {
         return Ok(json!(res));
     }
@@ -197,6 +200,7 @@ pub async fn cauldron_deploy_cloudflare(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
+    let _gate = state.quality_gate.lock().await;
     Ok(json!(
         deploy_cloudflare_pages(
             &site_root,
@@ -220,6 +224,7 @@ pub async fn cauldron_deploy_vercel(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
+    let _gate = state.quality_gate.lock().await;
     Ok(json!(
         deploy_vercel(&site_root, project_name.as_deref()).await
     ))
@@ -238,6 +243,7 @@ pub async fn cauldron_deploy_github_pages(
     let Some(site_root) = root else {
         return Ok(json!({ "ok": false, "problem": "No site is currently open." }));
     };
+    let _gate = state.quality_gate.lock().await;
     Ok(json!(
         deploy_github_pages(&site_root, repo_name.as_deref()).await
     ))

@@ -333,11 +333,30 @@ async fn finalize_run_and_notify(
     failed: bool,
     note: String,
 ) {
-    let (finished, before_locs, reload_labels, current_page) = {
+    let (finished, before_locs, reload_labels, current_page, finish_err) = {
         let mut guard = state.inner.lock().await;
-        if guard.active_run_id.as_deref() == Some(run_id) {
-            guard.active_run_id = None;
-            guard.active_agent = None;
+        if let Some(runs) = guard.runs.as_ref()
+            && let Some(existing) = runs.get(run_id)
+            && existing.status != RunStatus::Running
+        {
+            // If this run is still reserved as active (e.g. a BYOK task was aborted
+            // while awaiting preview comparison after Runs::finish), still emit
+            // completion and release active_run_id/active_agent cleanly.
+            let was_active = guard.active_run_id.as_deref() == Some(run_id);
+            let existing_note = existing.note.clone();
+            if was_active {
+                guard.active_run_id = None;
+                guard.active_agent = None;
+            }
+            drop(guard);
+            if was_active {
+                let _ = app.emit_to(
+                    "main",
+                    "cauldron:agent-done",
+                    json!({ "runId": run_id, "note": existing_note }),
+                );
+            }
+            return;
         }
         let checked = std::mem::take(&mut guard.active_checked_files);
         let before_locs = guard.before_locs.remove(run_id);
@@ -369,14 +388,23 @@ async fn finalize_run_and_notify(
             outside_writes,
             ..FinishOptions::default()
         };
-        let finished = guard
-            .runs
-            .as_mut()
-            .and_then(|runs| runs.finish(run_id, opts).ok());
+        let (finished, finish_err) = match guard.runs.as_mut() {
+            Some(runs) => match runs.finish(run_id, opts) {
+                Ok(run) => (Some(run), None),
+                Err(err) => (None, Some(err.to_string())),
+            },
+            None => (None, None),
+        };
         let labels = guard.compare_labels.clone();
         let current_page = current_preview_page(guard.preview_url.as_deref());
-        (finished, before_locs, labels, current_page)
+        (finished, before_locs, labels, current_page, finish_err)
     };
+
+    if let Some(err) = finish_err {
+        let msg = format!("Could not persist finished run {run_id}: {err}");
+        eprintln!("[agents] {msg}");
+        let _ = app.emit_to("main", "cauldron:problem", msg);
+    }
 
     if let Some(run) = finished {
         let run =
@@ -393,6 +421,12 @@ async fn finalize_run_and_notify(
             "cauldron:agent-done",
             json!({ "runId": run_id, "note": note }),
         );
+    }
+
+    let mut guard = state.inner.lock().await;
+    if guard.active_run_id.as_deref() == Some(run_id) {
+        guard.active_run_id = None;
+        guard.active_agent = None;
     }
 }
 
@@ -676,7 +710,7 @@ pub async fn cauldron_agent_send(
 
     let (site_root_str, site_name, selection_desc, session_id, run_id) = {
         let mut guard = state.inner.lock().await;
-        if guard.active_agent.is_some() {
+        if guard.active_agent.is_some() || guard.active_run_id.is_some() {
             return Ok(json!({
                 "ok": false,
                 "problem": "An agent run is already in progress. Cancel it before starting another.",
@@ -946,11 +980,12 @@ async fn start_openrouter_run(
         }
     });
 
-    let abort = join.abort_handle();
     {
         let mut guard = state.inner.lock().await;
         if guard.active_run_id.as_deref() == Some(run_id.as_str()) {
-            guard.active_agent = Some(ActiveAgent::Task(abort));
+            guard.active_agent = Some(ActiveAgent::Task(join));
+        } else {
+            join.abort();
         }
     }
 
@@ -973,17 +1008,22 @@ pub async fn cauldron_agent_cancel(
             "cauldron:agent-event",
             json!({ "type": "status", "text": "Cancelling…" }),
         );
-        let is_task = matches!(handle, ActiveAgent::Task(_));
-        handle.cancel(false);
-        if is_task {
-            let _ = app.emit_to(
-                "main",
-                "cauldron:agent-event",
-                json!({ "type": "error", "text": "Cancelled." }),
-            );
-            if let Some(run_id) = active_run_id {
-                finalize_run_and_notify(&app, &state, &run_id, true, "Cancelled.".to_string())
-                    .await;
+        match handle {
+            ActiveAgent::Cli(cli) => {
+                cli.cancel(false);
+            }
+            ActiveAgent::Task(join) => {
+                join.abort();
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), join).await;
+                let _ = app.emit_to(
+                    "main",
+                    "cauldron:agent-event",
+                    json!({ "type": "error", "text": "Cancelled." }),
+                );
+                if let Some(run_id) = active_run_id {
+                    finalize_run_and_notify(&app, &state, &run_id, true, "Cancelled.".to_string())
+                        .await;
+                }
             }
         }
     }
