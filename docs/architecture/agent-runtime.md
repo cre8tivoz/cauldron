@@ -36,12 +36,13 @@ Jobs run in their own Unix process group (`process_group(0)`) with a 10-minute t
 
 ## Way two: your own API key
 
-The built-in "Your AI key" client in `crates/cauldron-agent/src/openrouter.rs` talks straight to the chosen provider using `reqwest` (`rustls` + JSON + SSE streaming — no Vercel AI SDK). It supports four `AiProvider` variants over OpenAI-compatible `/chat/completions` endpoints:
+The built-in "Your AI key" client in `crates/cauldron-agent/src/openrouter.rs` talks straight to the chosen provider using `reqwest` (`rustls` + JSON + SSE streaming — no Vercel AI SDK). It supports three active `AiProvider` variants over OpenAI-compatible `/chat/completions` endpoints:
 
-- **OpenRouter** (`https://openrouter.ai/api/v1`, default model `google/gemini-2.5-pro`; sets `HTTP-Referer` and `X-Title`)
-- **Ollama** (`http://localhost:11434/v1`, default model `llama3.2`; local, no key required)
-- **OpenAI** (`https://api.openai.com/v1`, default model `gpt-4.1`)
-- **Anthropic** (`https://api.anthropic.com/v1`, default model `claude-sonnet-4-5`)
+- **OpenRouter** (`https://openrouter.ai/api/v1`, default model `anthropic/claude-sonnet-5.6`; sets `HTTP-Referer` and `X-Title`)
+- **OpenAI** (`https://api.openai.com/v1`, default model `gpt-6.3-astra`)
+- **Ollama** (`http://localhost:11434/v1`, default model `qwen3`; local, no key required)
+
+Direct Anthropic BYOK (`provider: "anthropic"`) is retired. Legacy `settings.json` files from older Electron installs are still read without silently overwriting them so the settings panel can offer a one-click **Switch to OpenRouter** button (and **Remove old Anthropic key** if a legacy keychain entry exists). Claude models remain available through OpenRouter, and Claude Code stays in the agent picker.
 
 It runs up to 24 tool-calling steps (`KEY_AGENT_MAX_STEPS`, 120s per-request timeout; 30s for `test_model`). Per-site conversation history keeps up to 40 messages (`KEY_HISTORY_LIMIT`) in memory keyed by `(site_root, provider)`, trimmed via `trim_history` so tool results are never orphaned from their preceding user message. History is never written to disk.
 

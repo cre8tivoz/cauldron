@@ -1,14 +1,14 @@
 //! Agent drivers, loopback MCP server lifecycle, tracked Runs, checked actions,
-//! and OS Keychain-backed BYOK (`OpenRouter` / `Ollama` / `OpenAI` / `Anthropic`) commands.
+//! and OS Keychain-backed BYOK (`OpenRouter` / `OpenAI` / `Ollama`) commands.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cauldron_agent::{
-    AgentEvent, AgentTool, AiProvider, CliAgentOptions, McpConnection, OpenRouterRequest,
-    PromptContext, build_prompt, key_history_key, run_cli_agent, run_openrouter_agent, test_model,
-    trim_history,
+    AgentEvent, AgentTool, AiFailureKind, AiProvider, CliAgentOptions, McpConnection,
+    ModelTestResult, OpenRouterRequest, PromptContext, RETIRED_ANTHROPIC_MESSAGE, build_prompt,
+    key_history_key, run_cli_agent, run_openrouter_agent, test_model, trim_history,
 };
 use cauldron_core::{
     CssRuleChange, FileOwnership, FileStatus, FinishOptions, HighlightedPart, OtherChangedPage,
@@ -650,6 +650,9 @@ pub async fn cauldron_agent_send(
     // Pre-check BYOK key availability before creating a Run record.
     let byok_prep = if tool == AgentTool::OpenRouter {
         let settings = state.key_store.settings();
+        if settings.provider.is_retired() {
+            return Ok(json!({ "ok": false, "problem": RETIRED_ANTHROPIC_MESSAGE }));
+        }
         let api_key = if settings.provider.needs_key() {
             if let Some(k) = state.key_store.read_key(settings.provider) {
                 Some(k)
@@ -1067,15 +1070,34 @@ pub async fn cauldron_ai_key_remove(
     }
 }
 
+fn ai_test_response_json(result: &ModelTestResult) -> Value {
+    json!({
+        "ok": result.ok,
+        "failure": result.failure,
+        "problem": result.problem,
+    })
+}
+
 /// Tests the currently configured provider, model, and saved OS Keychain key.
 #[tauri::command]
 pub async fn cauldron_ai_test(state: State<'_, AppState>) -> Result<Value, String> {
     let settings = state.key_store.settings();
+    if settings.provider.is_retired() {
+        return Ok(ai_test_response_json(&ModelTestResult {
+            ok: false,
+            failure: Some(AiFailureKind::Model),
+            problem: Some(RETIRED_ANTHROPIC_MESSAGE.to_string()),
+        }));
+    }
     let key = if settings.provider.needs_key() {
         let Some(k) = state.key_store.read_key(settings.provider) else {
-            return Ok(json!({
-                "ok": false,
-                "problem": format!("No API key is saved for {}.", settings.provider.label()),
+            return Ok(ai_test_response_json(&ModelTestResult {
+                ok: false,
+                failure: Some(AiFailureKind::Authorization),
+                problem: Some(format!(
+                    "No API key is saved for {}.",
+                    settings.provider.label()
+                )),
             }));
         };
         Some(k)
@@ -1083,10 +1105,7 @@ pub async fn cauldron_ai_test(state: State<'_, AppState>) -> Result<Value, Strin
         None
     };
     let result = test_model(&settings, key.as_deref()).await;
-    Ok(json!({
-        "ok": result.ok,
-        "problem": result.problem,
-    }))
+    Ok(ai_test_response_json(&result))
 }
 
 #[cfg(test)]
@@ -1193,5 +1212,34 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&site);
         let _ = std::fs::remove_dir_all(&ud);
+    }
+
+    #[test]
+    fn ai_test_response_json_preserves_failure_kind() {
+        let ok_res = ModelTestResult {
+            ok: true,
+            failure: None,
+            problem: None,
+        };
+        let ok_json = ai_test_response_json(&ok_res);
+        assert_eq!(ok_json["ok"], json!(true));
+        assert!(ok_json["failure"].is_null());
+        assert!(ok_json["problem"].is_null());
+
+        for (kind, slug) in [
+            (AiFailureKind::Authorization, "authorization"),
+            (AiFailureKind::RateLimit, "rate-limit"),
+            (AiFailureKind::Model, "model"),
+        ] {
+            let err_res = ModelTestResult {
+                ok: false,
+                failure: Some(kind),
+                problem: Some("Test error".to_string()),
+            };
+            let err_json = ai_test_response_json(&err_res);
+            assert_eq!(err_json["ok"], json!(false));
+            assert_eq!(err_json["failure"], json!(slug));
+            assert_eq!(err_json["problem"], json!("Test error"));
+        }
     }
 }

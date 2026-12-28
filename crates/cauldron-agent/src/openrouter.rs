@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::events::AgentEvent;
-use crate::keys::{AiProvider, AiSettings};
+use crate::keys::{AiProvider, AiSettings, RETIRED_ANTHROPIC_MESSAGE};
 
 /// Maximum tool-calling iterations per user turn.
 pub const KEY_AGENT_MAX_STEPS: usize = 24;
@@ -173,6 +173,14 @@ fn build_request(
 
 /// Verifies connectivity and auth against the configured provider with a 16-token probe.
 pub async fn test_model(settings: &AiSettings, api_key: Option<&str>) -> ModelTestResult {
+    if settings.provider.is_retired() {
+        return ModelTestResult {
+            ok: false,
+            failure: Some(AiFailureKind::Model),
+            problem: Some(RETIRED_ANTHROPIC_MESSAGE.to_string()),
+        };
+    }
+
     let Ok(client) = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
@@ -268,6 +276,12 @@ where
         history,
         tools,
     } = req;
+    if settings.provider.is_retired() {
+        on_event(AgentEvent::Error {
+            text: RETIRED_ANTHROPIC_MESSAGE.to_string(),
+        });
+        return Err(AiFailureKind::Model);
+    }
     let Ok(client) = reqwest::Client::builder()
         .timeout(Duration::from_secs(120))
         .build()

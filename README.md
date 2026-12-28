@@ -57,7 +57,7 @@ Preview every piece live in your own site's palette before adding it. When you c
 
 Drive **Antigravity**, **Codex**, **Hermes**, or **Claude Code** right from the built-in Agent panel using the tools already installed on your Mac. Every **Agent run** follows your site's **Design direction** and built-in **Taste rules**, shows live progress, and comes with one-click undo.
 
-Don't have an agent installed? Choose **Your AI key** and connect **OpenRouter**, **Anthropic**, **OpenAI**, or a local **Ollama** model. Your key stays safely locked in your Mac's Keychain and is only sent to the provider you chose.
+Don't have an agent installed? Choose **Your AI key** and connect **OpenRouter**, **OpenAI**, or a local **Ollama** model. Your key stays safely locked in your Mac's Keychain and is only sent to the provider you chose.
 
 Preview your site at Desktop, Tablet (`768px`), and Phone (`375px`) widths — one at a time, or all three side by side with **Compare widths** so you can spot layout issues straight away.
 
