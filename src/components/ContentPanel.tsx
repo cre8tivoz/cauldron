@@ -24,6 +24,7 @@ import { contentDraftValue } from '../draft-restore';
  * every real option is prefixed, so no schema value can collide with it.
  */
 const NO_OPTION = 'none';
+const FULL_TEXT_DRAFT_FIELD = '__raw_text__';
 const toItem = (value: string) => (value ? `option:${value}` : NO_OPTION);
 const fromItem = (item: string) =>
   item.startsWith('option:') ? item.slice('option:'.length) : '';
@@ -200,7 +201,7 @@ export function ContentPanel({
         if (key.startsWith(prefix)) keys.add(key);
       }
       if (asText !== null && asText !== entry.text) {
-        keys.add(`${prefix}text`);
+        keys.add(`${prefix}${FULL_TEXT_DRAFT_FIELD}`);
       }
       for (const field of Object.keys({ ...entry.values, ...values })) {
         if ((values[field] ?? '') !== (entry.values[field] ?? '')) {
@@ -261,7 +262,7 @@ export function ContentPanel({
       return;
     }
     setConflict(null);
-    keepDraft(change.field ?? 'text', null);
+    keepDraft(change.field ?? FULL_TEXT_DRAFT_FIELD, null);
     // Other fields the person has typed in but not saved must survive the
     // reload that follows a save.
     // Saving the whole entry as plain text reloads the real values instead.
@@ -285,7 +286,7 @@ export function ContentPanel({
 
   const useDisk = async () => {
     if (!openFile || !conflict) return;
-    keepDraft(conflict.field ?? 'text', null);
+    keepDraft(conflict.field ?? FULL_TEXT_DRAFT_FIELD, null);
     setConflict(null);
     await open(openFile);
   };
@@ -441,7 +442,7 @@ export function ContentPanel({
                     value={asText}
                     onChange={(event) => {
                       setAsText(event.target.value);
-                      keepDraft('text', event.target.value);
+                      keepDraft(FULL_TEXT_DRAFT_FIELD, event.target.value);
                     }}
                     className="font-mono text-[13px] leading-relaxed"
                     aria-label="Entry text"

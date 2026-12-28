@@ -1,6 +1,8 @@
 //! Astro page section discovery, reordering, deletion, anchoring, duplication,
 //! and insertion.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::EditError;
@@ -50,8 +52,16 @@ pub fn find_section_blocks(source: &str) -> Vec<SectionSpan> {
     let mut out = Vec::new();
     let fm_end = frontmatter_end(source);
     scan_range(source, fm_end, source.len(), &mut out);
+    let mut tag_counts: HashMap<String, usize> = HashMap::new();
+    for item in &out {
+        *tag_counts.entry(item.info.tag.clone()).or_insert(0) += 1;
+    }
     for (idx, item) in out.iter_mut().enumerate() {
         item.info.index = idx;
+        if item.info.library_replaceable && tag_counts.get(&item.info.tag).copied().unwrap_or(0) > 1
+        {
+            item.info.library_replaceable = false;
+        }
     }
     out
 }
@@ -393,5 +403,16 @@ mod tests {
             component_json["libraryReplaceable"],
             serde_json::json!(true)
         );
+    }
+
+    #[test]
+    fn marks_duplicate_component_instances_not_library_replaceable() {
+        let page =
+            "<main>\n  <Hero id=\"top\" />\n  <Hero id=\"bottom\" />\n  <Pricing />\n</main>\n";
+        let sections = find_section_blocks(page);
+        assert_eq!(sections.len(), 3);
+        assert!(!sections[0].info.library_replaceable);
+        assert!(!sections[1].info.library_replaceable);
+        assert!(sections[2].info.library_replaceable);
     }
 }

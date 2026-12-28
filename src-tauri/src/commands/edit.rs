@@ -1048,7 +1048,7 @@ fn apply_single_draft(
 
     if draft.name == "content" {
         let rel = relative_to_root(site_root, &file_path.to_string_lossy());
-        let is_full_text = draft.field == "content:text" || draft.field == "text";
+        let is_full_text = draft.field == "content:__raw_text__" || draft.field == "__raw_text__";
         if is_full_text {
             let live_schema = compute_schema_hash(site_root);
             if let Some(expected_schema) = draft.schema_hash.as_deref().filter(|s| !s.is_empty())
@@ -2282,30 +2282,57 @@ mod tests {
     }
 
     #[test]
-    fn restore_content_text_draft_writes_full_entry_and_records_history() {
+    fn restore_content_raw_text_draft_writes_full_entry_and_preserves_text_field_drafts() {
         let tmp = TempDirGuard::new("restore-content-text");
         let entry_path = tmp.path().join("src/content/posts/hello.md");
         std::fs::create_dir_all(entry_path.parent().unwrap()).unwrap();
-        let original = "---\ntitle: Hello\n---\n\nOriginal body.\n";
+        let original = "---\ntitle: Hello\ntext: Old field value\n---\n\nOriginal body.\n";
         std::fs::write(&entry_path, original).unwrap();
-        let updated = "---\ntitle: Hello Updated\n---\n\nRestored full body.\n";
+        let schema_hash = compute_schema_hash(tmp.path());
 
-        let draft = Draft {
+        // A draft for a frontmatter field literally named `text` must update only that field.
+        let field_draft = Draft {
             key: "content:src/content/posts/hello.md:text".to_string(),
             file: "src/content/posts/hello.md".to_string(),
             line: 1,
             column: 1,
             name: "content".to_string(),
             field: "content:text".to_string(),
-            value: updated.to_string(),
+            value: "New field value".to_string(),
             base_hash: Some(hash_of(original)),
-            schema_hash: Some(compute_schema_hash(tmp.path())),
+            schema_hash: Some(schema_hash.clone()),
             saved_at: "1".to_string(),
         };
-
         let mut history = History::new();
-        let after_hash = apply_single_draft(tmp.path(), &mut history, &draft, None).unwrap();
-        assert_eq!(after_hash, hash_of(updated));
+        let after_field_hash =
+            apply_single_draft(tmp.path(), &mut history, &field_draft, None).unwrap();
+        let after_field = std::fs::read_to_string(&entry_path).unwrap();
+        assert!(after_field.contains("title: Hello"));
+        assert!(
+            after_field.contains("text: New field value")
+                || after_field.contains("text: \"New field value\"")
+                || after_field.contains("text: 'New field value'"),
+            "unexpected after_field: {after_field}"
+        );
+        assert!(after_field.contains("Original body."));
+
+        // A whole-file plain-text draft uses the distinct `__raw_text__` discriminator.
+        let updated = "---\ntitle: Hello Updated\n---\n\nRestored full body.\n";
+        let raw_draft = Draft {
+            key: "content:src/content/posts/hello.md:__raw_text__".to_string(),
+            file: "src/content/posts/hello.md".to_string(),
+            line: 1,
+            column: 1,
+            name: "content".to_string(),
+            field: "content:__raw_text__".to_string(),
+            value: updated.to_string(),
+            base_hash: Some(after_field_hash),
+            schema_hash: Some(schema_hash),
+            saved_at: "2".to_string(),
+        };
+        let after_raw_hash =
+            apply_single_draft(tmp.path(), &mut history, &raw_draft, None).unwrap();
+        assert_eq!(after_raw_hash, hash_of(updated));
         assert_eq!(std::fs::read_to_string(&entry_path).unwrap(), updated);
         assert!(history.state().can_undo);
     }
