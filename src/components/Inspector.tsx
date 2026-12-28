@@ -40,6 +40,8 @@ type Props = {
   onUseDisk: () => void;
   onDraft: (field: string, value: string) => void;
   onNavigateToLibrary?: (targetPage: string) => void;
+  /** Incremented after "Use the disk version" so controlled/uncontrolled inputs reset. */
+  resetVersion?: number;
 };
 
 type InspectorTab = 'element' | 'outline' | 'assets';
@@ -65,6 +67,7 @@ export function Inspector({
   onUseDisk,
   onDraft,
   onNavigateToLibrary,
+  resetVersion = 0,
 }: Props) {
   const [tab, setTab] = useState<InspectorTab>('element');
   const [text, setText] = useState('');
@@ -73,7 +76,7 @@ export function Inspector({
 
   useEffect(() => {
     setText(selection?.text ?? '');
-  }, [selection?.id, selection?.text]);
+  }, [selection?.id, selection?.text, resetVersion]);
 
   useEffect(() => {
     if (selection?.id) {
@@ -444,7 +447,7 @@ export function Inspector({
                           {styleEntries.map(([name, value]) => (
                             <div
                               className="inspector-grid-row"
-                              key={`${selection.id}:${editingLayer}:${name}:${value}`}
+                              key={`${selection.id}:${editingLayer}:${name}:${value}:${resetVersion}`}
                             >
                               <label
                                 htmlFor={`style-${editingLayer}-${name}`}
@@ -499,7 +502,7 @@ export function Inspector({
                       {visibleAttributes.map((attribute) => (
                         <div
                           className="inspector-grid-row"
-                          key={`${selection.id}:attr:${attribute.name}:${attribute.value}`}
+                          key={`${selection.id}:attr:${attribute.name}:${attribute.value}:${resetVersion}`}
                         >
                           <label
                             htmlFor={`attr-${attribute.name}`}

@@ -403,19 +403,27 @@ function parseStreamingMarkdown(source: string): MarkdownBlock[] {
   const lines = normalized.split('\n');
   const blocks: MarkdownBlock[] = [];
   let i = 0;
+  const parseFenceStart = (rawLine: string) => {
+    const match = rawLine.match(/^(`{3,})([^`]*)$/);
+    if (!match) return null;
+    const len = match[1].length;
+    const info = (match[2] ?? '').trim();
+    const lang = info.split(/\s+/)[0] ?? '';
+    return { len, lang };
+  };
 
   while (i < lines.length) {
     const line = lines[i];
 
-    // Fenced code block (tolerates unclosed fence mid-stream).
-    const fence = line.match(/^```([a-zA-Z0-9_-]*)\s*$/);
+    // Fenced code block (tolerates unclosed fence mid-stream, 4+ backticks, and info metadata).
+    const fence = parseFenceStart(line);
     if (fence) {
-      const lang = fence[1] ?? '';
+      const closeRe = new RegExp(`^\`{${fence.len},}\\s*$`);
       const codeLines: string[] = [];
       let closed = false;
       i += 1;
       while (i < lines.length) {
-        if (/^```\s*$/.test(lines[i])) {
+        if (closeRe.test(lines[i])) {
           closed = true;
           i += 1;
           break;
@@ -423,7 +431,12 @@ function parseStreamingMarkdown(source: string): MarkdownBlock[] {
         codeLines.push(lines[i]);
         i += 1;
       }
-      blocks.push({ type: 'code', lang, code: codeLines.join('\n'), closed });
+      blocks.push({
+        type: 'code',
+        lang: fence.lang,
+        code: codeLines.join('\n'),
+        closed,
+      });
       continue;
     }
 
@@ -471,7 +484,7 @@ function parseStreamingMarkdown(source: string): MarkdownBlock[] {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !lines[i].startsWith('```') &&
+      !parseFenceStart(lines[i]) &&
       !/^#{1,3}\s+/.test(lines[i]) &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i])
@@ -481,6 +494,10 @@ function parseStreamingMarkdown(source: string): MarkdownBlock[] {
     }
     if (para.length > 0) {
       blocks.push({ type: 'paragraph', text: para.join('\n') });
+    } else {
+      // Defensive advance: never spin if an unrecognized line stops the paragraph loop.
+      blocks.push({ type: 'paragraph', text: line });
+      i += 1;
     }
   }
 

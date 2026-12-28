@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type Props = {
   site: CauldronSite | null;
@@ -8,7 +8,7 @@ type Props = {
 };
 
 export function AssetTray({
-  site: _site,
+  site,
   direction: _direction,
   selection,
   onApplyAttribute,
@@ -16,6 +16,20 @@ export function AssetTray({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const siteRootRef = useRef<string | null>(site?.root ?? null);
+  siteRootRef.current = site?.root ?? null;
+  const onApplyAttributeRef = useRef(onApplyAttribute);
+  onApplyAttributeRef.current = onApplyAttribute;
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleFile = (file: File) => {
     const isImage = file.type
@@ -25,13 +39,17 @@ export function AssetTray({
       setStatusMessage('Please choose an image file (PNG, JPG, SVG, WebP).');
       return;
     }
+    const originSiteRoot = site?.root ?? null;
+    const originSelectionId = selection?.name === 'img' ? selection.id : null;
     const reader = new FileReader();
     reader.onerror = () => {
+      if (!mountedRef.current || siteRootRef.current !== originSiteRoot) return;
       const problem = `Could not read ${file.name}.`;
       console.error(problem, reader.error);
       setStatusMessage(problem);
     };
     reader.onload = async () => {
+      if (!mountedRef.current || siteRootRef.current !== originSiteRoot) return;
       try {
         const result = typeof reader.result === 'string' ? reader.result : '';
         const commaIndex = result.indexOf(',');
@@ -46,10 +64,19 @@ export function AssetTray({
           fileName: file.name,
           base64,
         });
+        if (!mountedRef.current || siteRootRef.current !== originSiteRoot) {
+          return;
+        }
         if (res.ok) {
           setStatusMessage(`Saved ${file.name} to ${res.relativePath}`);
-          if (selection && onApplyAttribute && selection.name === 'img') {
-            onApplyAttribute('src', res.relativePath);
+          const activeSel = selectionRef.current;
+          if (
+            originSelectionId !== null &&
+            activeSel?.id === originSelectionId &&
+            activeSel.name === 'img' &&
+            onApplyAttributeRef.current
+          ) {
+            onApplyAttributeRef.current('src', res.relativePath);
           }
         } else {
           const problem = res.problem ?? 'Failed to save asset.';
@@ -57,6 +84,9 @@ export function AssetTray({
           setStatusMessage(problem);
         }
       } catch (error) {
+        if (!mountedRef.current || siteRootRef.current !== originSiteRoot) {
+          return;
+        }
         const detail = error instanceof Error ? error.message : String(error);
         const problem = `Failed to save asset: ${detail}`;
         console.error(problem);
