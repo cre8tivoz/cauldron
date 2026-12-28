@@ -73,8 +73,8 @@ The old Node/Electron/CDP harnesses (`scripts/test-core.mjs`, `scripts/test-agen
 
 CI in `.github/workflows/ci.yml`:
 
-- **`check` (runs on `pull_request`, `ubuntu-latest`, 15m timeout):** installs Linux WebKit/GTK libraries (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`), runs `npm ci`, `npm run typecheck`, `npm run lint`, `npx vite build --config vite.tauri.config.mts`, installs stable Rust with `clippy` and `rustfmt`, then runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
-- **`tauri-mac-smoke` (runs only on manual `workflow_dispatch`, `macos-latest`, 12m timeout):** builds `cauldron-desktop` with `npm ci`, Vite build, and `cargo build -p cauldron-desktop`, launches the binary hidden with `CAULDRON_SMOKE=1` expecting `CAULDRON_SMOKE_OK`, and uploads **no** Actions artifacts.
+- **`check` (runs on `pull_request`, `ubuntu-latest`, 15m timeout):** installs Linux WebKit/GTK libraries (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`), runs `npm ci`, `npm run typecheck`, `npm run lint`, `npx vite build --config vite.tauri.config.mts`, installs stable Rust with `clippy` and `rustfmt`, restores/saves Cargo registry, git DB, and `target/` via `actions/cache@v4` keyed on `**/Cargo.lock`, then runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
+- **`tauri-mac-smoke` (runs only on manual `workflow_dispatch`, `macos-latest`, 12m timeout):** runs `npm ci`, installs stable Rust, restores/saves Cargo caches via `actions/cache@v4` keyed on `**/Cargo.lock`, runs `npm run smoke` (8m step timeout, 60s launch timeout inside `scripts/smoke.mjs`, expecting `CAULDRON_SMOKE_OK`), and uploads **no** Actions artifacts.
 
 ## Writing a test that fails when the behaviour breaks
 

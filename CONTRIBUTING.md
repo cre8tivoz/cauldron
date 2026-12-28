@@ -130,7 +130,7 @@ Rough map of the repo, so you know where to point your editor:
 - `src-tauri/` — Tauri v2 desktop shell, native preview webviews, commands, and macOS bundle configuration.
 - `catalogue/` — design directions, Astro starter templates, and library pieces as real files.
 - `src/components/` — the React editor interface: Agent panel, Inspector, rail screens, canvas, SEO and Quality panels.
-- `scripts/` — Tauri smoke test runner and Git hook installer.
+- `scripts/` — Tauri smoke test runner, macOS release zip packager (`package-mac-zip.mjs`), and Git hook installer.
 
 ### Checks
 
@@ -150,11 +150,12 @@ npm run hooks:install
 ### Packaging
 
 ```bash
-npm run check     # verify TypeScript, formatting, Clippy, and Rust tests first
-npm run package   # produces target/release/bundle/macos/Cauldron.app
+npm run check       # verify TypeScript, formatting, Clippy, and Rust tests first
+npm run package     # produces target/release/bundle/macos/Cauldron.app
+npm run package:zip # builds and zips Cauldron-darwin-arm64-<version>.zip on macOS
 ```
 
-**`npm run build` and `npm run package` do not run full verification.** Always run `npm run check` before packaging.
+**`npm run build`, `npm run package`, and `npm run package:zip` do not run full verification.** Always run `npm run check` before packaging.
 
 ## How contributions work
 

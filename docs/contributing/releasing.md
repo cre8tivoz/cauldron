@@ -31,10 +31,18 @@ That is an npm command, not a repo script, and `--no-git-tag-version` stops npm 
 
 ## Gate, then build and zip the artifact
 
-Run the full check gate first, then build the Apple Silicon Tauri bundle:
+Run the full check gate first, then build and zip the Apple Silicon release artifact:
 
 ```bash
 npm run check
+npm run package:zip
+```
+
+`npm run package:zip` (`scripts/package-mac-zip.mjs`, which also accepts `--skip-build` to re-zip an existing bundle) checks that `package.json`, `Cargo.toml`, and `src-tauri/tauri.conf.json` share the same version, builds `aarch64-apple-darwin` with `cargo tauri build --target aarch64-apple-darwin --bundles app`, verifies `CFBundleShortVersionString` and `lipo -archs` (`arm64`), zips `Cauldron.app` with `ditto` into `target/aarch64-apple-darwin/release/bundle/macos/Cauldron-darwin-arm64-<version>.zip`, and prints the byte size and SHA-256.
+
+For reference, the manual steps it automates are:
+
+```bash
 cargo tauri build --target aarch64-apple-darwin --bundles app
 ```
 
@@ -53,7 +61,7 @@ Z="target/aarch64-apple-darwin/release/bundle/macos/Cauldron-darwin-arm64-${V}.z
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$Z"
 ```
 
-The check gate is not optional. `npm run package` and `cargo tauri build` run Vite (`vite build --config vite.tauri.config.mts`), which strips TypeScript types without checking them, and they do not run `oxlint`, `oxfmt`, `cargo fmt`, `cargo clippy`, or `cargo test`.
+The check gate is not optional. `npm run package`, `npm run package:zip`, and `cargo tauri build` run Vite (`vite build --config vite.tauri.config.mts`), which strips TypeScript types without checking them, and they do not run `oxlint`, `oxfmt`, `cargo fmt`, `cargo clippy`, or `cargo test`.
 
 ## Verify the zip before publishing
 
