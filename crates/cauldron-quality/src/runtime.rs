@@ -488,6 +488,49 @@ fn is_shebangless_text_script(path: &Path) -> bool {
     n > 0 && !slice.starts_with(b"#!") && !slice.contains(&0)
 }
 
+#[cfg(target_os = "macos")]
+fn is_unexecutable_binary_on_macos(path: &Path) -> bool {
+    use std::io::Read as _;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // Native Mach-O (32/64-bit) and Universal/Fat Mach-O (32/64-bit) magics
+    // are executed directly by the macOS kernel rather than falling back to /bin/sh.
+    const MACHO_MAGICS: [[u8; 4]; 8] = [
+        [0xFE, 0xED, 0xFA, 0xCE],
+        [0xCE, 0xFA, 0xED, 0xFE],
+        [0xFE, 0xED, 0xFA, 0xCF],
+        [0xCF, 0xFA, 0xED, 0xFE],
+        [0xCA, 0xFE, 0xBA, 0xBE],
+        [0xBE, 0xBA, 0xFE, 0xCA],
+        [0xCA, 0xFE, 0xBA, 0xBF],
+        [0xBF, 0xBA, 0xFE, 0xCA],
+    ];
+
+    // Only inspect explicit paths; bare command names are resolved via PATH.
+    if !path.as_os_str().as_encoded_bytes().contains(&b'/') {
+        return false;
+    }
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || (meta.permissions().mode() & 0o111 == 0) {
+        return false;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut head = [0_u8; 512];
+    let Ok(n) = file.read(&mut head) else {
+        return false;
+    };
+    let slice = &head[..n];
+    if n == 0 || slice.starts_with(b"#!") || !slice.contains(&0) {
+        return false;
+    }
+    let is_macho = slice.len() >= 4 && MACHO_MAGICS.iter().any(|magic| slice.starts_with(magic));
+    !is_macho
+}
+
 /// Spawns an external tool command, retrying shebang-less POSIX `sh` text shims
 /// (such as modern `pnpm` v11+/v12 launchers before native binary installation)
 /// via `/bin/sh -- <bin> <args...>` when the OS rejects direct exec with `ENOEXEC`.
@@ -507,6 +550,13 @@ where
     S: AsRef<std::ffi::OsStr>,
     F: FnMut(&mut tokio::process::Command),
 {
+    #[cfg(target_os = "macos")]
+    if is_unexecutable_binary_on_macos(bin) {
+        return Err(std::io::Error::from_raw_os_error(
+            nix::errno::Errno::ENOEXEC as i32,
+        ));
+    }
+
     let collected: Vec<std::ffi::OsString> = args
         .into_iter()
         .map(|arg| arg.as_ref().to_os_string())
