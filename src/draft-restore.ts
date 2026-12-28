@@ -32,6 +32,12 @@ export function draftEditOperation(
 }
 
 /**
+ * Distinct draft field key used for whole-document plain-text content edits,
+ * so entries with a frontmatter field literally named `text` never collide.
+ */
+export const CONTENT_RAW_TEXT_FIELD = '__raw_text__';
+
+/**
  * Returns `null` when an edited content value matches the saved entry on disk,
  * so reverting a field back to its original value clears its draft.
  */
@@ -41,7 +47,8 @@ export function contentDraftValue(
   value: string | null,
 ): string | null {
   if (value === null) return null;
-  const original = field === 'text' ? saved.text : (saved.values[field] ?? '');
+  const original =
+    field === CONTENT_RAW_TEXT_FIELD ? saved.text : (saved.values[field] ?? '');
   return value === original ? null : value;
 }
 

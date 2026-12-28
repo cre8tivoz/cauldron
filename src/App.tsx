@@ -344,6 +344,7 @@ export function App() {
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftSchedule = useRef<DraftSchedule>(clearDraftSchedule());
   const draftValues = useRef<Map<string, CauldronDraft>>(new Map());
+  const draftGen = useRef<Map<string, number>>(new Map());
   const draftSiteRoot = useRef<string | null>(null);
   const recoveryDraftKeys = useRef<Set<string>>(new Set());
   // Edits typed in the window that have not reached recovery storage yet, so
@@ -373,6 +374,7 @@ export function App() {
     libraryPage?: string | null;
   } | null>(null);
   const [draftResetVersion, setDraftResetVersion] = useState(0);
+  const [inspectorResetNonce, setInspectorResetNonce] = useState(0);
   const [historyState, setHistoryState] = useState<{
     canUndo: boolean;
     canRedo: boolean;
@@ -875,19 +877,21 @@ export function App() {
 
   useEffect(() => {
     if (!site || !preview.running) return;
-    void window.cauldron.pickMode(picking).catch((err) => {
+    const effectivePicking = picking && stageMode === 'edit';
+    void window.cauldron.pickMode(effectivePicking).catch((err) => {
       setProblem(
         `Could not update click-to-select mode: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
     });
-  }, [picking, site, preview.running, preview.url]);
+  }, [picking, stageMode, site, preview.running, preview.url]);
 
   const queueDraft = useCallback(
     (field: string, value: string) => {
       if (!selection) return;
       const key = `${selection.file}:${selection.line}:${selection.column}:${field}`;
+      draftGen.current.set(key, (draftGen.current.get(key) ?? 0) + 1);
       const nextValue = selectionDraftValue(selection, field, value);
       if (nextValue === null) {
         draftValues.current.delete(key);
@@ -1128,13 +1132,19 @@ export function App() {
     async (operation: unknown, run: () => Promise<WriteOutcome>) => {
       setProblem(null);
       const targetKeys = draftKeysForOperation(selection, operation);
+      const submittedGens = new Map(
+        targetKeys.map((k) => [k, draftGen.current.get(k) ?? 0]),
+      );
       const result = await run();
       if (result.ok) {
         setConflict(null);
         if (result.selection) setSelection(result.selection);
-        if (targetKeys.length > 0) {
-          pruneDraftKeys(targetKeys);
-          await window.cauldron.removeDrafts(targetKeys);
+        const unchangedKeys = targetKeys.filter(
+          (k) => (draftGen.current.get(k) ?? 0) === submittedGens.get(k),
+        );
+        if (unchangedKeys.length > 0) {
+          pruneDraftKeys(unchangedKeys);
+          await window.cauldron.removeDrafts(unchangedKeys);
         }
         return;
       }
@@ -1183,13 +1193,19 @@ export function App() {
     }
     setProblem(null);
     const targetKeys = draftKeysForOperation(selection, conflict.operation);
+    const submittedGens = new Map(
+      targetKeys.map((k) => [k, draftGen.current.get(k) ?? 0]),
+    );
     const result = await window.cauldron.forceWrite(conflict.operation);
     if (result.ok) {
       setConflict(null);
       if (result.selection) setSelection(result.selection);
-      if (targetKeys.length > 0) {
-        pruneDraftKeys(targetKeys);
-        await window.cauldron.removeDrafts(targetKeys);
+      const unchangedKeys = targetKeys.filter(
+        (k) => (draftGen.current.get(k) ?? 0) === submittedGens.get(k),
+      );
+      if (unchangedKeys.length > 0) {
+        pruneDraftKeys(unchangedKeys);
+        await window.cauldron.removeDrafts(unchangedKeys);
       }
     } else {
       setProblem(result.problem ?? 'That change could not be saved.');
@@ -1207,6 +1223,7 @@ export function App() {
     }
     const next = await window.cauldron.refreshSelection();
     setSelection(next);
+    setInspectorResetNonce((n) => n + 1);
   }, [conflict, pruneDraftKeys, selection]);
 
   const undo = useCallback(async () => {
@@ -1823,6 +1840,7 @@ export function App() {
                         onKeepMine={keepMine}
                         onUseDisk={useDisk}
                         onDraft={queueDraft}
+                        resetVersion={inspectorResetNonce}
                         onNavigateToLibrary={(targetPage) =>
                           navigateTo('library', { libraryPage: targetPage })
                         }

@@ -386,17 +386,23 @@ export function AgentPanel({
             if (pairedTurn) spent.add(pairedTurn);
             const hasClashes = run.problems && run.problems.length > 0;
             const isFailed = run.status === 'failed' || hasClashes;
+            const presentFiles = run.files ?? [];
+            const seenFiles = new Set(presentFiles);
+            const deletedFilesList = (run.deletedFiles ?? []).filter(
+              (f) => !seenFiles.has(f),
+            );
+            const allFiles = [...presentFiles, ...deletedFilesList];
             const deletedFiles = new Set(run.deletedFiles ?? []);
             const cssChanges = run.cssChanges ?? [];
             const otherPages = run.otherPages ?? [];
+            const isUndone =
+              run.note === 'Undone.' || run.note.endsWith(' Undone.');
             const backupMissing =
-              run.files.length > 0 &&
-              !run.note.includes('Undone.') &&
-              run.undoAvailable === false;
+              allFiles.length > 0 && !isUndone && run.undoAvailable === false;
             const undoDisabled =
               (run.status !== 'finished' && run.status !== 'failed') ||
-              run.files.length === 0 ||
-              run.note.includes('Undone.') ||
+              allFiles.length === 0 ||
+              isUndone ||
               backupMissing;
 
             return (
@@ -416,8 +422,8 @@ export function AgentPanel({
                         {run.note || `${agentToolLabel(run.tool)} run`}
                       </strong>
                       <span className="run-meta-text">
-                        {run.status} · {run.files.length} file
-                        {run.files.length === 1 ? '' : 's'}
+                        {run.status} · {allFiles.length} file
+                        {allFiles.length === 1 ? '' : 's'}
                       </span>
                     </div>
                   </div>
@@ -446,9 +452,9 @@ export function AgentPanel({
                   ) : null}
 
                   {/* Changed file pills (including deleted whole files) */}
-                  {run.files.length > 0 ? (
+                  {allFiles.length > 0 ? (
                     <div className="run-file-pills">
-                      {run.files.map((file) => (
+                      {allFiles.map((file) => (
                         <span
                           key={file}
                           className={`file-pill${deletedFiles.has(file) ? ' file-pill-removed' : ''}`}

@@ -88,11 +88,23 @@ export function SeoPanel({
   const selectedFileRef = useRef<string | null>(null);
   selectedFileRef.current = selectedFile;
   const dirtyRef = useRef(false);
+  const editGenRef = useRef(0);
+  const valuesRef = useRef<FormValues>(values);
+  valuesRef.current = values;
   const listRequestIdRef = useRef(0);
   const readRequestIdRef = useRef(0);
+  const saveRequestIdRef = useRef(0);
+
+  const editValues = useCallback(
+    (updater: (prev: FormValues) => FormValues) => {
+      editGenRef.current += 1;
+      setValues(updater);
+    },
+    [],
+  );
 
   const openEntry = useCallback(
-    async (file: string, preserveNotice = false) => {
+    async (file: string, preserveNotice = false, guardEditGen?: number) => {
       const reqId = ++readRequestIdRef.current;
       setProblem(null);
       setConflict(false);
@@ -100,6 +112,12 @@ export function SeoPanel({
       if (!preserveNotice) setSavedNotice(null);
       const res = await window.cauldron.seoRead(file);
       if (readRequestIdRef.current !== reqId) return;
+      if (
+        guardEditGen !== undefined &&
+        (dirtyRef.current || editGenRef.current !== guardEditGen)
+      ) {
+        return;
+      }
       if ('problem' in res) {
         setProblem(res.problem);
         return;
@@ -124,12 +142,19 @@ export function SeoPanel({
   );
 
   const refreshList = useCallback(
-    async (preferFile?: string | null) => {
+    async (preferFile?: string | null, autoRefresh = false) => {
       const reqId = ++listRequestIdRef.current;
+      const startEditGen = editGenRef.current;
       const res = await window.cauldron.seoList();
       if (listRequestIdRef.current !== reqId) return;
       setEntries(res.entries);
       setPublicImages(res.images);
+      if (
+        autoRefresh &&
+        (dirtyRef.current || editGenRef.current !== startEditGen)
+      ) {
+        return;
+      }
       if (res.entries.length === 0) {
         readRequestIdRef.current += 1;
         setSelectedFile(null);
@@ -142,7 +167,11 @@ export function SeoPanel({
         (preferFile && res.entries.find((e) => e.file === preferFile)?.file) ||
         res.entries.find((e) => e.route === normalizedRoute)?.file ||
         res.entries[0].file;
-      await openEntry(target, Boolean(preferFile));
+      await openEntry(
+        target,
+        Boolean(preferFile),
+        autoRefresh ? startEditGen : undefined,
+      );
     },
     [currentPage, openEntry],
   );
@@ -180,7 +209,7 @@ export function SeoPanel({
   useEffect(() => {
     const onFocus = () => {
       if (!site?.root || dirtyRef.current) return;
-      void refreshList(selectedFileRef.current);
+      void refreshList(selectedFileRef.current, true);
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
@@ -216,16 +245,31 @@ export function SeoPanel({
       return;
     }
 
+    const targetFile = detail.file;
+    const saveReqId = ++saveRequestIdRef.current;
+    const submittedValues: FormValues = { ...values };
+
     setSaving(true);
     setProblem(null);
     setConflict(false);
     setSavedNotice(null);
     try {
       const res = await window.cauldron.seoSave({
-        file: detail.file,
+        file: targetFile,
         baseHash: detail.hash,
         changes,
       });
+      if (
+        selectedFileRef.current !== targetFile ||
+        saveRequestIdRef.current !== saveReqId
+      ) {
+        if (res.ok) {
+          const listed = await window.cauldron.seoList();
+          setEntries(listed.entries);
+          setPublicImages(listed.images);
+        }
+        return;
+      }
       if (!res.ok) {
         if (res.conflict) {
           setConflict(true);
@@ -234,19 +278,57 @@ export function SeoPanel({
         return;
       }
       if (res.entry) {
+        const nextBase = valuesFromDetail(res.entry);
+        const latest = valuesRef.current;
+        const merged: FormValues = {
+          title:
+            latest.title !== submittedValues.title
+              ? latest.title
+              : nextBase.title,
+          description:
+            latest.description !== submittedValues.description
+              ? latest.description
+              : nextBase.description,
+          image:
+            latest.image !== submittedValues.image
+              ? latest.image
+              : nextBase.image,
+          imageAlt:
+            latest.imageAlt !== submittedValues.imageAlt
+              ? latest.imageAlt
+              : nextBase.imageAlt,
+          noindex:
+            latest.noindex !== submittedValues.noindex
+              ? latest.noindex
+              : nextBase.noindex,
+        };
         setDetail(res.entry);
-        setValues(valuesFromDetail(res.entry));
+        setValues(merged);
       }
       const listed = await window.cauldron.seoList();
-      setEntries(listed.entries);
-      setPublicImages(listed.images);
-      setSavedNotice(`Saved SEO changes to ${detail.file}.`);
+      if (
+        selectedFileRef.current === targetFile &&
+        saveRequestIdRef.current === saveReqId
+      ) {
+        setEntries(listed.entries);
+        setPublicImages(listed.images);
+        setSavedNotice(`Saved SEO changes to ${targetFile}.`);
+      }
     } catch (error) {
-      setProblem(
-        error instanceof Error ? error.message : 'Could not save SEO changes.',
-      );
+      if (
+        selectedFileRef.current === targetFile &&
+        saveRequestIdRef.current === saveReqId
+      ) {
+        setProblem(
+          error instanceof Error
+            ? error.message
+            : 'Could not save SEO changes.',
+        );
+      }
     } finally {
-      setSaving(false);
+      if (saveRequestIdRef.current === saveReqId) {
+        setSaving(false);
+      }
     }
   };
 
@@ -495,7 +577,7 @@ export function SeoPanel({
                       }
                       aria-describedby={titleHelpId}
                       onChange={(e) =>
-                        setValues((prev) => ({
+                        editValues((prev) => ({
                           ...prev,
                           title: e.target.value,
                         }))
@@ -540,7 +622,7 @@ export function SeoPanel({
                       }
                       aria-describedby={descHelpId}
                       onChange={(e) =>
-                        setValues((prev) => ({
+                        editValues((prev) => ({
                           ...prev,
                           description: e.target.value,
                         }))
@@ -579,7 +661,7 @@ export function SeoPanel({
                       }
                       aria-describedby={imageHelpId}
                       onChange={(e) =>
-                        setValues((prev) => ({
+                        editValues((prev) => ({
                           ...prev,
                           image: e.target.value,
                         }))
@@ -616,7 +698,7 @@ export function SeoPanel({
                       }
                       aria-describedby={imageAltHelpId}
                       onChange={(e) =>
-                        setValues((prev) => ({
+                        editValues((prev) => ({
                           ...prev,
                           imageAlt: e.target.value,
                         }))
@@ -643,7 +725,7 @@ export function SeoPanel({
                       disabled={Boolean(detail.fields.noindex.locked)}
                       aria-describedby={noindexHelpId}
                       onChange={(e) =>
-                        setValues((prev) => ({
+                        editValues((prev) => ({
                           ...prev,
                           noindex: e.target.checked,
                         }))

@@ -17,14 +17,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from './ui/select';
-import { contentDraftValue } from '../draft-restore';
+import { CONTENT_RAW_TEXT_FIELD, contentDraftValue } from '../draft-restore';
 
 /**
  * Radix items can't use '' as a value. The blank choice gets its own token and
  * every real option is prefixed, so no schema value can collide with it.
  */
 const NO_OPTION = 'none';
-const FULL_TEXT_DRAFT_FIELD = '__raw_text__';
 const toItem = (value: string) => (value ? `option:${value}` : NO_OPTION);
 const fromItem = (item: string) =>
   item.startsWith('option:') ? item.slice('option:'.length) : '';
@@ -64,7 +63,8 @@ export function ContentPanel({
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [entry, setEntry] = useState<CauldronEntry | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [asText, setAsText] = useState<string | null>(null);
+  const [editorMode, setEditorMode] = useState<'form' | 'text'>('form');
+  const [asText, setAsText] = useState<string>('');
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Record<string, string> | null>(null);
@@ -74,24 +74,37 @@ export function ContentPanel({
   const pendingDraftWritesRef = useRef<Set<Promise<unknown>>>(new Set());
   const touchedDraftKeysRef = useRef<Set<string>>(new Set());
   const draftWriteGenRef = useRef<Map<string, number>>(new Map());
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  const asTextRef = useRef(asText);
+  asTextRef.current = asText;
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
 
-  /** `carry` holds typed values in other fields that must survive a reload. */
+  /** `carry` and `carryRawText` hold unsaved buffers that must survive a reload. */
   const open = useCallback(
-    async (file: string, carry: Record<string, string> = {}) => {
+    async (
+      file: string,
+      carry: Record<string, string> = {},
+      carryRawText?: string,
+      resetMode = false,
+    ): Promise<CauldronEntry | null> => {
       const reqId = ++openRequestIdRef.current;
       setProblem(null);
       setSaved(null);
       setConflict(null);
       const result = await window.cauldron.entry(file);
-      if (openRequestIdRef.current !== reqId) return;
+      if (openRequestIdRef.current !== reqId) return null;
       if ('problem' in result) {
         setProblem(result.problem);
-        return;
+        return null;
       }
       setOpenFile(file);
       setEntry(result);
       setValues({ ...result.values, ...carry });
-      setAsText(null);
+      setAsText(carryRawText ?? result.text);
+      if (resetMode) setEditorMode('form');
+      return result;
     },
     [],
   );
@@ -111,7 +124,8 @@ export function ContentPanel({
       setOpenFile(null);
       setEntry(null);
       setValues({});
-      setAsText(null);
+      setAsText('');
+      setEditorMode('form');
       setProblem(null);
       setSaved(null);
       setConflict(null);
@@ -126,14 +140,13 @@ export function ContentPanel({
     collection.entries.some((item) => item.file === openFile),
   );
 
-  // Typed form values and typed plain text both count as unsaved (plan 5.1).
+  // Typed form values and typed plain text both count as unsaved regardless of active mode.
   const dirty =
     entry !== null &&
-    (asText !== null
-      ? asText !== entry.text
-      : Object.keys({ ...entry.values, ...values }).some(
-          (field) => (values[field] ?? '') !== (entry.values[field] ?? ''),
-        ));
+    (asText !== entry.text ||
+      Object.keys({ ...entry.values, ...values }).some(
+        (field) => (values[field] ?? '') !== (entry.values[field] ?? ''),
+      ));
 
   useEffect(() => {
     onUnsavedChange(dirty);
@@ -152,20 +165,25 @@ export function ContentPanel({
     }
   }, [draftResetVersion]);
 
-  const keepDraft = (field: string, value: string | null) => {
-    if (entry && openFile) {
-      const nextValue = contentDraftValue(entry, field, value);
-      const key = `content:${openFile}:${field}`;
+  const keepDraft = (
+    field: string,
+    value: string | null,
+    targetEntry: CauldronEntry | null = entryRef.current,
+    targetFile: string | null = openFileRef.current,
+  ) => {
+    if (targetEntry && targetFile) {
+      const nextValue = contentDraftValue(targetEntry, field, value);
+      const key = `content:${targetFile}:${field}`;
       const gen = (draftWriteGenRef.current.get(key) ?? 0) + 1;
       draftWriteGenRef.current.set(key, gen);
       touchedDraftKeysRef.current.add(key);
       const write = window.cauldron
         .contentDraft({
-          file: openFile,
+          file: targetFile,
           field,
           value: nextValue,
-          baseHash: entry.hash,
-          schemaHash: entry.schemaHash,
+          baseHash: targetEntry.hash,
+          schemaHash: targetEntry.schemaHash,
         })
         .then((saved) => {
           if (
@@ -200,8 +218,8 @@ export function ContentPanel({
       for (const key of touchedDraftKeysRef.current) {
         if (key.startsWith(prefix)) keys.add(key);
       }
-      if (asText !== null && asText !== entry.text) {
-        keys.add(`${prefix}${FULL_TEXT_DRAFT_FIELD}`);
+      if (asText !== entry.text) {
+        keys.add(`${prefix}${CONTENT_RAW_TEXT_FIELD}`);
       }
       for (const field of Object.keys({ ...entry.values, ...values })) {
         if ((values[field] ?? '') !== (entry.values[field] ?? '')) {
@@ -243,14 +261,23 @@ export function ContentPanel({
 
   const save = async (change: Record<string, string>, keepMine = false) => {
     if (!openFile || !entry) return;
+    const targetFile = openFile;
+    const startEntry = entry;
+    const draftField = change.field ?? CONTENT_RAW_TEXT_FIELD;
+    const draftKey = `content:${targetFile}:${draftField}`;
+    const submittedGen = draftWriteGenRef.current.get(draftKey) ?? 0;
+    const submittedValue =
+      change.field !== undefined ? (change.value ?? '') : (change.text ?? '');
+
     setProblem(null);
     setSaved(null);
     const result = await window.cauldron.saveEntry({
-      file: openFile,
-      baseHash: entry.hash,
-      change: { ...change, schemaHash: entry.schemaHash },
+      file: targetFile,
+      baseHash: startEntry.hash,
+      change: { ...change, schemaHash: startEntry.schemaHash },
       keepMine,
     });
+    if (openFileRef.current !== targetFile) return;
     if (!result.ok) {
       if (result.conflict) {
         setConflict(change);
@@ -262,21 +289,42 @@ export function ContentPanel({
       return;
     }
     setConflict(null);
-    keepDraft(change.field ?? FULL_TEXT_DRAFT_FIELD, null);
-    // Other fields the person has typed in but not saved must survive the
-    // reload that follows a save.
-    // Saving the whole entry as plain text reloads the real values instead.
+    const savedFieldChangedAgain =
+      (draftWriteGenRef.current.get(draftKey) ?? 0) !== submittedGen;
+    if (!savedFieldChangedAgain) {
+      keepDraft(draftField, null, startEntry, targetFile);
+    }
+
+    // Preserve any other modified form fields AND newer edits to the saved field itself.
+    const latestValues = valuesRef.current;
+    const latestText = asTextRef.current;
     const carry: Record<string, string> = {};
-    if (change.field !== undefined) {
-      for (const [name, value] of Object.entries(values)) {
-        if (name !== change.field && value !== (entry.values[name] ?? '')) {
-          carry[name] = value;
-        }
+    for (const [name, value] of Object.entries(latestValues)) {
+      if (change.field !== undefined && name === change.field) {
+        if (value !== submittedValue) carry[name] = value;
+      } else if (value !== (startEntry.values[name] ?? '')) {
+        carry[name] = value;
       }
     }
-    // Reload first: opening an entry clears the last message, and the
-    // confirmation must survive it.
-    await open(openFile, carry);
+    const carryRawText =
+      change.field === undefined
+        ? latestText !== submittedValue
+          ? latestText
+          : undefined
+        : latestText !== startEntry.text
+          ? latestText
+          : undefined;
+
+    // Reload first so confirmation survives, then re-persist carried drafts against the fresh hash.
+    const reloaded = await open(targetFile, carry, carryRawText);
+    if (reloaded) {
+      for (const [name, value] of Object.entries(carry)) {
+        keepDraft(name, value, reloaded, targetFile);
+      }
+      if (carryRawText !== undefined) {
+        keepDraft(CONTENT_RAW_TEXT_FIELD, carryRawText, reloaded, targetFile);
+      }
+    }
     setSaved(
       result.conflictCopy
         ? `Saved. The disk version was kept as a copy: ${result.conflictCopy}`
@@ -286,7 +334,7 @@ export function ContentPanel({
 
   const useDisk = async () => {
     if (!openFile || !conflict) return;
-    keepDraft(conflict.field ?? FULL_TEXT_DRAFT_FIELD, null);
+    keepDraft(conflict.field ?? CONTENT_RAW_TEXT_FIELD, null);
     setConflict(null);
     await open(openFile);
   };
@@ -414,8 +462,8 @@ export function ContentPanel({
                   type="button"
                   variant="outline"
                   className="h-8 px-3.5"
-                  pressed={asText === null}
-                  onPressedChange={() => setAsText(null)}
+                  pressed={editorMode === 'form'}
+                  onPressedChange={() => setEditorMode('form')}
                 >
                   Form
                 </Toggle>
@@ -423,8 +471,8 @@ export function ContentPanel({
                   type="button"
                   variant="outline"
                   className="h-8 px-3.5"
-                  pressed={asText !== null}
-                  onPressedChange={() => setAsText(entry.text)}
+                  pressed={editorMode === 'text'}
+                  onPressedChange={() => setEditorMode('text')}
                 >
                   Edit as plain text
                 </Toggle>
@@ -435,14 +483,14 @@ export function ContentPanel({
               {/* Dynamic Entry Heading */}
               <h2 className="entry-large-heading">{displayTitle}</h2>
 
-              {asText !== null ? (
+              {editorMode === 'text' ? (
                 <div className="plain-text-editor-wrap">
                   <Textarea
                     rows={18}
                     value={asText}
                     onChange={(event) => {
                       setAsText(event.target.value);
-                      keepDraft(FULL_TEXT_DRAFT_FIELD, event.target.value);
+                      keepDraft(CONTENT_RAW_TEXT_FIELD, event.target.value);
                     }}
                     className="font-mono text-[13px] leading-relaxed"
                     aria-label="Entry text"
@@ -535,7 +583,7 @@ export function ContentPanel({
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setAsText(entry.text)}
+                              onClick={() => setEditorMode('text')}
                             >
                               Edit as plain text
                             </Button>

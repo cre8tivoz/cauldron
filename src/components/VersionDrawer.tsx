@@ -45,8 +45,15 @@ export function VersionDrawer({
     if (open) onRefresh();
   }, [open, onRefresh]);
 
+  const combinedFilesFor = (run: CauldronRun) => {
+    const present = run.files ?? [];
+    const seen = new Set(present);
+    const removed = (run.deletedFiles ?? []).filter((f) => !seen.has(f));
+    return [...present, ...removed];
+  };
+
   const versions = runs.filter(
-    (run) => run.status === 'finished' && (run.files?.length ?? 0) > 0,
+    (run) => run.status === 'finished' && combinedFilesFor(run).length > 0,
   );
 
   return (
@@ -78,7 +85,9 @@ export function VersionDrawer({
         ) : (
           <ol className="version-list" reversed>
             {versions.map((run) => {
-              const undone = run.note.includes('Undone.');
+              const allFiles = combinedFilesFor(run);
+              const undone =
+                run.note === 'Undone.' || run.note.endsWith(' Undone.');
               return (
                 <li key={run.id} className="version-item">
                   <div className="version-item-head">
@@ -97,9 +106,9 @@ export function VersionDrawer({
                   </div>
                   <p className="version-prompt">{run.prompt}</p>
                   <p className="version-files">
-                    {(run.files?.length ?? 0) === 1
+                    {allFiles.length === 1
                       ? '1 file'
-                      : `${run.files?.length ?? 0} files`}
+                      : `${allFiles.length} files`}
                     {' · '}
                     {run.tool}
                   </p>
