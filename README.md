@@ -80,12 +80,12 @@ Preview your site at Desktop, Tablet (`768px`), and Phone (`375px`) widths — o
 
 ## Download for Mac
 
-Grab the latest build for Apple Silicon Macs from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases/latest) (`Cauldron-darwin-arm64-0.154.0.zip`, ~10 MB).
+Grab the latest build for Apple Silicon Macs from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases/latest) (`Cauldron-darwin-arm64-0.155.0.zip`, ~10 MB).
 
 > **First launch (unsigned Mac app):**
 > Cauldron is free and open source, and we don't pay for an Apple Developer certificate yet, so macOS asks for your okay the very first time you open it:
 >
-> 1. Unzip `Cauldron-darwin-arm64-0.154.0.zip` and drag **`Cauldron.app`** into **Applications**.
+> 1. Unzip `Cauldron-darwin-arm64-0.155.0.zip` and drag **`Cauldron.app`** into **Applications**.
 > 2. Try opening **`Cauldron.app`**. When macOS says it can't verify the developer, close that message.
 > 3. Open **System Settings → Privacy & Security**, scroll down to the Cauldron note, click **Open Anyway**, and confirm **Open**.
 
