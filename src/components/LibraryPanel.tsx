@@ -59,6 +59,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     revision: number;
     hash?: string;
     sections: CauldronPageSection[];
+    error?: string;
   } | null>(null);
   const root = site?.root;
   const activeCatalogue =
@@ -69,6 +70,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
       ? catalogue
       : null;
   const sections = activeCatalogue?.sections ?? [];
+  const sectionsError = activeCatalogue?.error ?? null;
   const catalogueHash = activeCatalogue?.hash;
   const NO_REPLACE_TARGET = '__none__';
   const [replaceTarget, setReplaceTarget] = useState<{
@@ -200,7 +202,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   useEffect(() => {
     if (!root || !page) return;
     let cancelled = false;
-    const update = (sections: CauldronPageSection[], hash?: string) => {
+    const update = (
+      sections: CauldronPageSection[],
+      hash?: string,
+      error?: string,
+    ) => {
       if (cancelled) return;
       const targets = sections.filter((section) => section.libraryReplaceable);
       setCatalogue({
@@ -209,6 +215,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
         revision: catalogueRevision,
         hash,
         sections: targets,
+        error,
       });
       setReplaceTarget((target) =>
         target &&
@@ -227,10 +234,24 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     };
     window.cauldron
       .pageSections(page)
-      .then((result) =>
-        update(result.ok ? (result.sections ?? []) : [], result.hash),
-      )
-      .catch(() => update([], undefined));
+      .then((result) => {
+        if (!result.ok) {
+          const errMsg =
+            result.problem ?? 'Could not load sections for this page.';
+          console.error('[LibraryPanel] Could not load page sections:', errMsg);
+          update([], undefined, errMsg);
+          return;
+        }
+        update(result.sections ?? [], result.hash);
+      })
+      .catch((error: unknown) => {
+        const errMsg =
+          error instanceof Error
+            ? error.message
+            : 'Could not load sections for this page.';
+        console.error('[LibraryPanel] Could not load page sections:', error);
+        update([], undefined, errMsg);
+      });
     return () => {
       cancelled = true;
     };
@@ -479,9 +500,11 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
             >
               <SelectValue
                 placeholder={
-                  sections.length
-                    ? 'Choose a section…'
-                    : 'No replaceable sections'
+                  sectionsError
+                    ? 'Could not load sections'
+                    : sections.length
+                      ? 'Choose a section…'
+                      : 'No replaceable sections'
                 }
               />
             </SelectTrigger>
@@ -522,6 +545,12 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
           </Button>
         ) : null}
       </div>
+
+      {sectionsError ? (
+        <div className="notice bad" role="alert" style={{ margin: '12px 0' }}>
+          Could not load replaceable sections: {sectionsError}
+        </div>
+      ) : null}
 
       {message ? (
         <div

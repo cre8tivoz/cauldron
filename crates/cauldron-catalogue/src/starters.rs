@@ -53,12 +53,12 @@ pub fn starter_templates() -> Vec<StarterTemplate> {
             direction_id: "the-edit".to_string(),
             badge: "Artist".to_string(),
             swatches: vec![
-                "#F7F7F5".to_string(),
                 "#FFFFFF".to_string(),
-                "#18181B".to_string(),
-                "#2563EB".to_string(),
+                "#F7F7F5".to_string(),
+                "#101820".to_string(),
+                "#4A4AF4".to_string(),
             ],
-            fonts: "Plus Jakarta Sans · Inter".to_string(),
+            fonts: "Playfair Display · Jost".to_string(),
             pages: vec!["/".to_string(), "/work".to_string(), "/about".to_string()],
         },
         StarterTemplate {
@@ -1002,7 +1002,10 @@ import Base from '../layouts/Base.astro';
   }}
 
   .work-trigger.is-active .work-title {{
-    color: var(--cauldron-c-primary);
+    color: var(--cauldron-c-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--cauldron-c-primary);
+    text-underline-offset: 0.22em;
   }}
 
   .work-num {{
@@ -1404,13 +1407,17 @@ import Base from '../layouts/Base.astro';
       const now = new Date();
       const day = now.getDay(); // 0 Sun .. 6 Sat
       const mins = now.getHours() * 60 + now.getMinutes();
-      const openDay = day === 0 || day >= 3;
-      if (openDay && mins >= 450 && mins < 690) {{
+      const isWeekdayOpen = day >= 3 && day <= 5;
+      const isWeekendOpen = day === 0 || day === 6;
+      const openMins = isWeekendOpen ? 480 : 450;
+      const closeMins = isWeekendOpen ? 930 : 900;
+      const closeLabel = isWeekendOpen ? '15:30' : '15:00';
+      if ((isWeekdayOpen || isWeekendOpen) && mins >= openMins && mins < 690) {{
         el.textContent = 'Open now · Morning bake & coffee until 11:30';
-      }} else if (openDay && mins >= 690 && mins < 900) {{
-        el.textContent = 'Open now · Lunch service until 15:00';
+      }} else if ((isWeekdayOpen || isWeekendOpen) && mins >= 690 && mins < closeMins) {{
+        el.textContent = `Open now · Lunch service until ${{closeLabel}}`;
       }} else {{
-        el.textContent = 'Wed – Sun · Next morning bake at 07:30';
+        el.textContent = 'Wed – Fri from 07:30 · Sat – Sun from 08:00';
       }}
     }})();
   </script>

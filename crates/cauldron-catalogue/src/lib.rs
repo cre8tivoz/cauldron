@@ -365,4 +365,41 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn penta_metadata_contrast_and_sunday_table_weekend_hours_match_direction() {
+        let penta = starter_templates()
+            .into_iter()
+            .find(|t| t.id == "penta")
+            .expect("penta starter");
+        let the_edit = find_direction("the-edit")
+            .expect("load direction")
+            .expect("the-edit exists");
+        assert_eq!(penta.direction_id, the_edit.id);
+        assert!(penta.fonts.contains(&the_edit.fonts.display.family));
+        assert!(penta.fonts.contains(&the_edit.fonts.body.family));
+        assert_eq!(
+            penta.swatches[3].to_ascii_lowercase(),
+            the_edit
+                .colours
+                .get("primary")
+                .expect("primary colour")
+                .to_ascii_lowercase()
+        );
+
+        let penta_files = starter_files("penta", "Penta Studio");
+        let penta_index = penta_files.get("src/pages/index.astro").expect("index");
+        assert!(
+            penta_index.contains(
+                ".work-trigger.is-active .work-title {\n    color: var(--cauldron-c-ink);"
+            ),
+            "active work title must use high-contrast ink token"
+        );
+
+        let st_files = starter_files("sunday-table", "Sunday Table");
+        let st_index = st_files.get("src/pages/index.astro").expect("index");
+        assert!(st_index.contains("480"));
+        assert!(st_index.contains("930"));
+        assert!(st_index.contains("15:30"));
+    }
 }

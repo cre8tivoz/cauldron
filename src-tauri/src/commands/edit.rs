@@ -1048,15 +1048,38 @@ fn apply_single_draft(
 
     if draft.name == "content" {
         let rel = relative_to_root(site_root, &file_path.to_string_lossy());
-        let field_name = if draft.field == "content:text" || draft.field == "text" {
-            "text".to_string()
-        } else {
-            draft
-                .field
-                .strip_prefix("content:")
-                .unwrap_or(&draft.field)
-                .to_string()
-        };
+        let is_full_text = draft.field == "content:text" || draft.field == "text";
+        if is_full_text {
+            let live_schema = compute_schema_hash(site_root);
+            if let Some(expected_schema) = draft.schema_hash.as_deref().filter(|s| !s.is_empty())
+                && expected_schema != live_schema
+            {
+                return Err(
+                    "The content schema changed on disk. Reload before restoring.".to_string(),
+                );
+            }
+            write_file_atomic(&file_path, &draft.value)
+                .map_err(|err| format!("Could not write restored draft: {err}"))?;
+            let after_hash = hash_of(&draft.value);
+            history.record(NewChange {
+                file: file_path.to_string_lossy().to_string(),
+                before: disk.text,
+                after: draft.value.clone(),
+                before_hash: disk.hash,
+                after_hash: after_hash.clone(),
+                label: "Restore draft".to_string(),
+                run_id: None,
+                created: false,
+                root: Some(site_root.to_string_lossy().to_string()),
+                rollback: None,
+            });
+            return Ok(after_hash);
+        }
+        let field_name = draft
+            .field
+            .strip_prefix("content:")
+            .unwrap_or(&draft.field)
+            .to_string();
         let schema = draft
             .schema_hash
             .clone()
@@ -2256,5 +2279,34 @@ mod tests {
         );
         assert_eq!(text_edit_script("delete"), None);
         assert_eq!(text_edit_script(""), None);
+    }
+
+    #[test]
+    fn restore_content_text_draft_writes_full_entry_and_records_history() {
+        let tmp = TempDirGuard::new("restore-content-text");
+        let entry_path = tmp.path().join("src/content/posts/hello.md");
+        std::fs::create_dir_all(entry_path.parent().unwrap()).unwrap();
+        let original = "---\ntitle: Hello\n---\n\nOriginal body.\n";
+        std::fs::write(&entry_path, original).unwrap();
+        let updated = "---\ntitle: Hello Updated\n---\n\nRestored full body.\n";
+
+        let draft = Draft {
+            key: "content:src/content/posts/hello.md:text".to_string(),
+            file: "src/content/posts/hello.md".to_string(),
+            line: 1,
+            column: 1,
+            name: "content".to_string(),
+            field: "content:text".to_string(),
+            value: updated.to_string(),
+            base_hash: Some(hash_of(original)),
+            schema_hash: Some(compute_schema_hash(tmp.path())),
+            saved_at: "1".to_string(),
+        };
+
+        let mut history = History::new();
+        let after_hash = apply_single_draft(tmp.path(), &mut history, &draft, None).unwrap();
+        assert_eq!(after_hash, hash_of(updated));
+        assert_eq!(std::fs::read_to_string(&entry_path).unwrap(), updated);
+        assert!(history.state().can_undo);
     }
 }

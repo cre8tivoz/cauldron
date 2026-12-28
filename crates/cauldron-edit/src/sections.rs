@@ -29,6 +29,8 @@ pub struct PageSection {
     pub column: usize,
     /// Short plain-text preview snippet.
     pub preview: String,
+    /// True when the section is a `PascalCase` Astro component replaceable via the Library panel.
+    pub library_replaceable: bool,
 }
 
 /// Byte span of a discovered page section.
@@ -122,6 +124,7 @@ fn scan_range(source: &str, start: usize, end: usize, out: &mut Vec<SectionSpan>
                         line,
                         column,
                         preview,
+                        library_replaceable: is_pascal,
                     },
                     start: tag.start,
                     end: block_end,
@@ -374,5 +377,21 @@ mod tests {
         assert_eq!(sections.len(), 2);
         assert!(sections[0].info.preview.contains("Café Menu"));
         assert!(sections[1].info.preview.contains("Hours"));
+    }
+
+    #[test]
+    fn serializes_library_replaceable_only_for_pascal_components() {
+        let page = "<main>\n  <section><h2>Plain</h2></section>\n  <article><p>Post</p></article>\n  <HeroBanner />\n</main>\n";
+        let sections = find_section_blocks(page);
+        assert_eq!(sections.len(), 3);
+        let section_json = serde_json::to_value(&sections[0].info).unwrap();
+        let article_json = serde_json::to_value(&sections[1].info).unwrap();
+        let component_json = serde_json::to_value(&sections[2].info).unwrap();
+        assert_eq!(section_json["libraryReplaceable"], serde_json::json!(false));
+        assert_eq!(article_json["libraryReplaceable"], serde_json::json!(false));
+        assert_eq!(
+            component_json["libraryReplaceable"],
+            serde_json::json!(true)
+        );
     }
 }
