@@ -209,13 +209,29 @@ pub async fn create_hermes_cauldron_profile_in(
     })
     .map_err(|err| format!("Could not start Hermes to create the 'cauldron' profile: {err}"))?;
 
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_end(&mut buf).await;
+        }
+        buf
+    });
+    let stderr_task = tokio::spawn(async move {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe {
+            let _ = pipe.read_to_end(&mut buf).await;
+        }
+        buf
+    });
 
     let wait_res = tokio::time::timeout(HERMES_CREATE_TIMEOUT, child.wait()).await;
     let Ok(exit_res) = wait_res else {
         let _ = child.kill().await;
         let _ = child.wait().await;
+        stdout_task.abort();
+        stderr_task.abort();
         return Err(
             "Timed out waiting for `hermes profile create cauldron` to finish.".to_string(),
         );
@@ -223,14 +239,17 @@ pub async fn create_hermes_cauldron_profile_in(
     let status = exit_res
         .map_err(|err| format!("Could not wait for `hermes profile create cauldron`: {err}"))?;
 
-    let mut stdout_buf = Vec::new();
-    if let Some(ref mut pipe) = stdout_pipe {
-        let _ = pipe.read_to_end(&mut stdout_buf).await;
-    }
-    let mut stderr_buf = Vec::new();
-    if let Some(ref mut pipe) = stderr_pipe {
-        let _ = pipe.read_to_end(&mut stderr_buf).await;
-    }
+    let drain_timeout = Duration::from_secs(2);
+    let stdout_buf = tokio::time::timeout(drain_timeout, stdout_task)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    let stderr_buf = tokio::time::timeout(drain_timeout, stderr_task)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
 
     if !status.success() {
         let stderr_text = String::from_utf8_lossy(&stderr_buf).trim().to_string();
