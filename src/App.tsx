@@ -600,14 +600,36 @@ export function App() {
       if (action.action === 'open-project') openSiteRef.current();
       if (action.action === 'undo') {
         if (action.editorFocused !== false && isTextInputFocused()) {
-          void window.cauldron.textUndo();
+          void window.cauldron
+            .textUndo()
+            .then((ok) => {
+              if (!ok) console.error('Could not run text undo.');
+            })
+            .catch((error: unknown) => {
+              const detail =
+                error instanceof Error ? error.message : String(error);
+              const message = `Could not run text undo: ${detail}`;
+              console.error(message, error);
+              setProblem((current) => mergeProblemMessages(current, message));
+            });
         } else {
           void undoRef.current();
         }
       }
       if (action.action === 'redo') {
         if (action.editorFocused !== false && isTextInputFocused()) {
-          void window.cauldron.textRedo();
+          void window.cauldron
+            .textRedo()
+            .then((ok) => {
+              if (!ok) console.error('Could not run text redo.');
+            })
+            .catch((error: unknown) => {
+              const detail =
+                error instanceof Error ? error.message : String(error);
+              const message = `Could not run text redo: ${detail}`;
+              console.error(message, error);
+              setProblem((current) => mergeProblemMessages(current, message));
+            });
         } else {
           void redoRef.current();
         }

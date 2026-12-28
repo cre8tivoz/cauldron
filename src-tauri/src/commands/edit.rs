@@ -759,7 +759,9 @@ fn run_editor_text_command(app: &AppHandle, command: &str) -> bool {
     match window.eval(script) {
         Ok(()) => true,
         Err(err) => {
-            eprintln!("Could not run text {command}: {err}");
+            let message = format!("Could not run text {command}: {err}");
+            eprintln!("{message}");
+            let _ = app.emit_to("main", "cauldron:problem", message);
             false
         }
     }
