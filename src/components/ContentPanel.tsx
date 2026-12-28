@@ -299,13 +299,11 @@ export function ContentPanel({
     const latestValues = valuesRef.current;
     const latestText = asTextRef.current;
     const carry: Record<string, string> = {};
-    if (change.field !== undefined) {
-      for (const [name, value] of Object.entries(latestValues)) {
-        if (name === change.field) {
-          if (value !== submittedValue) carry[name] = value;
-        } else if (value !== (startEntry.values[name] ?? '')) {
-          carry[name] = value;
-        }
+    for (const [name, value] of Object.entries(latestValues)) {
+      if (change.field !== undefined && name === change.field) {
+        if (value !== submittedValue) carry[name] = value;
+      } else if (value !== (startEntry.values[name] ?? '')) {
+        carry[name] = value;
       }
     }
     const carryRawText =
@@ -585,7 +583,7 @@ export function ContentPanel({
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setAsText(entry.text)}
+                              onClick={() => setEditorMode('text')}
                             >
                               Edit as plain text
                             </Button>
