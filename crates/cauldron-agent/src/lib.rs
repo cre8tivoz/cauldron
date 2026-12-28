@@ -14,8 +14,9 @@ pub use cli::{
 };
 pub use events::{AgentEvent, AgentTool, McpConnection, is_safe_session_id};
 pub use hermes::{
-    HERMES_PICKUP_MS, clear_hermes_connection, hermes_env_file, hermes_pickup_wait_ms,
-    write_hermes_connection,
+    HERMES_PICKUP_MS, HermesProfileStatus, check_hermes_profile_status_in, clear_hermes_connection,
+    create_hermes_cauldron_profile, create_hermes_cauldron_profile_in, hermes_env_file,
+    hermes_pickup_wait_ms, hermes_profile_dir, hermes_profile_status, write_hermes_connection,
 };
 pub use keys::{
     AiProvider, AiSettings, AiStatus, KeyStore, KeyStoreError, KeychainBackend, OsKeychain,

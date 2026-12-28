@@ -74,6 +74,8 @@ export function installTauriBridge(): boolean {
       call('cauldron_ai_key_save', { provider, key }),
     aiRemoveKey: (provider) => call('cauldron_ai_key_remove', { provider }),
     aiTest: () => call('cauldron_ai_test'),
+    hermesStatus: () => call('cauldron_hermes_status'),
+    hermesCreateProfile: () => call('cauldron_hermes_create_profile'),
 
     collections: () => call('cauldron_collections'),
     entry: (file) => call('cauldron_entry', { file }),

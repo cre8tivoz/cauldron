@@ -349,6 +349,16 @@ export type CauldronAiResult =
   | { ok: true; status: CauldronAiStatus }
   | { ok: false; problem: string };
 
+export type CauldronHermesStatus = {
+  installed: boolean;
+  profileExists: boolean;
+  profileDir: string;
+};
+
+export type CauldronHermesSetupResult =
+  | { ok: true; status: CauldronHermesStatus }
+  | { ok: false; problem: string };
+
 export const CAULDRON_EVENTS = [
   'cauldron:site',
   'cauldron:preview',
@@ -453,6 +463,8 @@ export interface CauldronApi {
     failure?: CauldronAiFailureKind | null;
     problem?: string;
   }>;
+  hermesStatus: () => Promise<CauldronHermesStatus>;
+  hermesCreateProfile: () => Promise<CauldronHermesSetupResult>;
   collections: () => Promise<{ collections: CauldronCollection[] }>;
   entry: (file: string) => Promise<CauldronEntry | { problem: string }>;
   saveEntry: (payload: {
