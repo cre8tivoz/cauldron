@@ -42,7 +42,7 @@ Git runs with `GIT_TERMINAL_PROMPT=0`. With changes, Cauldron runs `git add -A` 
 
 Static export and all three host deploys start with `build_site()` (`crates/cauldron-quality/src/build.rs`), which runs the site's own package manager (`pnpm`, `yarn`, or `npm`) with `run build`, `CI=1`, `FORCE_COLOR=0`, `NO_COLOR=1`, and a 300-second timeout (`BUILD_TIMEOUT`).
 
-The output directory comes from a plain, safe `outDir` in Astro config (`resolve_astro_out_dir`), falling back to `dist/` and refusing protected folders (`src`, `public`, `.git`, `node_modules`, `.astro`, `.cauldron`). A build succeeds only with exit status zero and an existing output directory. `export_static_site()` returns `distPath`, and `cauldron_open_dist_folder` opens the folder in Finder. Each host deploy rebuilds first and verifies `index.html` exists so a stale `dist/` cannot be uploaded.
+The output directory comes from a plain, safe `outDir` in Astro config (`resolve_astro_out_dir`), falling back to `dist/` and refusing protected folders (`src`, `public`, `.git`, `node_modules`, `.astro`, `.cauldron`). A build succeeds only with exit status zero and an existing output directory. `export_static_site()` returns `distPath`; `cauldron_export_static` then starts a loopback preview server (`serve_dist`) and opens `previewUrl` in the default browser via `tauri-plugin-opener` (returning `previewUrl`, `opened`, and `openProblem`, and skipping auto-open under `CAULDRON_SMOKE=1` or `CAULDRON_BACKGROUND_TEST=1`). `cauldron_open_dist_folder` opens the built folder in Finder. Each host deploy rebuilds first and verifies `index.html` exists so a stale `dist/` cannot be uploaded.
 
 ## The three one-click hosts
 
@@ -54,7 +54,7 @@ Cauldron stores no host token. Each deploy inherits the person's local environme
 
 ### Vercel
 
-`deploy_vercel()` builds the site, verifies `index.html`, and runs `vercel deploy <dir> --prod --yes` with `VERCEL_TELEMETRY_DISABLED=1` and a 180-second timeout. Authentication comes from `vercel login` or `VERCEL_TOKEN` in the environment.
+`deploy_vercel()` builds the site, verifies `index.html`, stages the output into a unique temp directory `<temp>/cauldron-vercel-<pid>-<nanos>/<slug>` (skipping symlinks, cleaned up via RAII `TempDirCleanup`) so Vercel derives the chosen project name, and runs `vercel deploy <staging_dir> --prod --yes` with `VERCEL_TELEMETRY_DISABLED=1` and a 180-second timeout. Authentication comes from `vercel login` or `VERCEL_TOKEN` in the environment.
 
 ### GitHub Pages
 

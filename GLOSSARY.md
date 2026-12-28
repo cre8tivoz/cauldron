@@ -23,7 +23,7 @@ The always-on rules for good design that every agent run follows, beneath a site
 _Avoid_: Guardrails, mandates
 
 **Agent run**:
-One built-in agent job (Claude Code, Codex, Hermes, or Your AI key) and every change it made, which can be reviewed and undone as a whole.
+One built-in agent job (Antigravity, Codex, Hermes, Claude Code, or Your AI key) and every change it made, which can be reviewed and undone as a whole.
 
 **Your AI key**:
 The built-in chat running on the person's own provider account (OpenRouter, Anthropic, OpenAI, or a local Ollama) instead of an installed agent. The key stays in the Mac's keychain.

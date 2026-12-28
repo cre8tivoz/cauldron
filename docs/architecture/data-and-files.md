@@ -55,7 +55,7 @@ If a person resolves a content-entry conflict with `keepMine: true`, `write_conf
 
 ## How a site becomes a recent project
 
-Opening or creating a project calls `add_recent()` (`crates/cauldron-core/src/projects.rs`), which canonicalises symlinks and moves the entry to the front. `cauldron_projects_home` (`src-tauri/src/commands/site.rs`) reads `recents.json` and adds live `missing` and `prepared` status for each folder. (The Tauri app does not capture JPEG preview thumbnails into app data.)
+Opening or creating a project calls `add_recent()` (`crates/cauldron-core/src/projects.rs`), which canonicalises symlinks and moves the entry to the front. `cauldron_projects_home` (`src-tauri/src/commands/site.rs`) reads `recents.json` and adds live `missing`, `prepared`, and saved `palette` status for each folder (via `read_project_palette()`, reading `cauldron/design.json` or falling back to `cauldron/tokens.css`, keeping `thumbnailUrl: null` with no JPEG preview thumbnails captured into app data).
 
 `load_recents()` treats a missing file as an empty list, but refuses to overwrite an unreadable or malformed `recents.json` — damage is surfaced as an error rather than silently discarded. `remove_recent()` edits only `recents.json` and never deletes a site folder.
 

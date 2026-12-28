@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">Free visual builder for Astro websites, with design taste built in. Mac app.</p>
+<p align="center">A free, friendly Mac app for designing and building real Astro websites — with good design taste built in.</p>
 
 <p align="center">
   <a href="https://github.com/cre8tivoz/cauldron/releases/latest"><img src=".github/readme/btn-download.svg" alt="Download for Mac" height="36"></a>
@@ -13,71 +13,87 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src=".github/readme/badge-licence.svg" alt="MIT licence" height="22"></a>
+  <img src=".github/readme/badge-rust.svg" alt="Built in Rust, 10 MB download" height="22">
   <img src=".github/readme/badge-platform.svg" alt="macOS, Apple Silicon" height="22">
   <a href="https://astro.build"><img src=".github/readme/badge-stack.svg" alt="Astro" height="22"></a>
+  <a href="LICENSE"><img src=".github/readme/badge-licence.svg" alt="MIT licence" height="22"></a>
 </p>
 
 <p align="center">
-  <img src=".github/readme/cauldron-hero.jpg" alt="Cauldron workspace showing the Agent panel with starter prompts, live Sunday Table Astro preview with canvas selection controls, and the visual Inspector" width="900">
+  <img src=".github/readme/cauldron-walkthrough.gif" alt="Short walkthrough of Cauldron showing starter templates, design directions, the 33-piece component library, live editing, and Compare widths" width="900">
 </p>
 
-Cauldron opens or creates an [Astro](https://astro.build) site folder on your Mac and shows the real site live alongside an AI agent and visual inspector. Edit by hand or ask your agent to build; everything is saved as ordinary Astro files in your own folder, with no lock-in.
+Open a website folder on your Mac — or start fresh from a starter template — pick a look, drop in ready-made components, edit right on the page, or ask your AI agent to help. Every page stays ordinary [Astro](https://astro.build) files in your own folder, with no accounts, no subscriptions, and no lock-in.
 
-## Build with agents
+## Now rebuilt in Rust
 
-Drive **Antigravity**, **Codex**, **Hermes**, or **Claude Code** directly from the built-in Agent panel using the tools already installed on your Mac. Agents receive your site's active design direction and tokens, work through Cauldron's checked actions, and every run comes with live progress and per-run undo.
+Cauldron has been rebuilt from the ground up in Rust. A creative Mac app should feel light, quick, and quiet — never like an extra web browser humming away in the background.
 
-No agent installed? Choose **Your AI key** in the Agent panel and paste a key from **OpenRouter**, **Anthropic** or **OpenAI**, or point it at a model running locally in **Ollama**. The chat then runs inside Cauldron with the same checked actions and undo. Your key is encrypted by your Mac's keychain and is only ever sent to the provider you chose.
+- **~12× smaller download:** the Mac download shrank from **123 MB down to ~10 MB** (about **33 MB** once installed).
+- **Opens in a blink:** ready in about a second and goes much easier on memory and battery, using macOS's own built-in web view instead of packing a separate browser.
+- **Same plain Astro files:** everything still lives in your own folder and builds cleanly with or without Cauldron.
 
-## Design taste built in
+## Start with a template, make it yours
 
-Pick from **10 curated design directions** (including Long Lunch, Clear Ground, Solid Ground, Silver Screen, Componine, Niki Studio, and Henry From Online) or measure a reference URL to generate tokens for colour, typography, spacing, and radii. Preview your site at **Desktop**, **Tablet (768px)**, and **Phone (375px)** widths — one at a time, or all three side by side with **Compare widths**, each rendered at its real width so the layout reacts exactly as it will on a phone.
+Kick off a new site with one of **5 starter templates** — **Penta**, **Sunday Table**, **Good Trade**, **The Desk**, or start clean with **Blank Astro Site**. The four themed starters are ready-to-edit multi-page Astro sites with smooth motion and thoughtful layouts, ready for your own words and images.
+
+Pair any starter with **10 design directions** (`Long Lunch`, `Clear Ground`, `Solid Ground`, `Silver Screen`, `The Edit`, `After Hours`, `Open House`, `Componine`, `Niki Studio`, and `Henry From Online`) that pick your colours, fonts, and spacing together so every page feels cohesive.
 
 <p align="center">
-  <img src=".github/readme/cauldron-design.jpg" alt="Design directions screen showing ten miniature page previews, curated palettes, typography pairings, and reference URL matcher" width="840">
+  <img src=".github/readme/cauldron-design.jpg" alt="Design directions screen showing ten curated visual looks with colour palettes, font pairings, and miniature page previews" width="840">
 </p>
 
-## Publish or export
+## Drop in ready-made components
 
-Commit and push through the site's own Git repository, deploy in one click to **Cloudflare Pages**, **Vercel**, or **GitHub Pages**, or export a pure static `dist/` build.
+Browse the **Component library** for **33 ready-to-use components** across 7 categories: Sections, Cards, Navigation, Buttons, Galleries, Text effects, and Backgrounds.
+
+Preview every piece live in your own site's palette before adding it. When you click **Add to page**, Cauldron copies a plain, editable `.astro` file straight into your site folder — completely yours to tweak or keep forever.
 
 <p align="center">
-  <img src=".github/readme/cauldron-publish.jpg" alt="Publishing panel with Git publishing, static build export, and one-click Cloudflare Pages, Vercel, and GitHub Pages deploy" width="840">
+  <img src=".github/readme/cauldron-library.jpg" alt="Component library showing featured interactive components from the 33-piece Astro library alongside a live interactive Pricing Ticket preview" width="840">
 </p>
 
-## Also included
+## Work by hand, or alongside an AI agent
+
+Drive **Antigravity**, **Codex**, **Hermes**, or **Claude Code** right from the built-in Agent panel using the tools already installed on your Mac. Every **Agent run** follows your site's **Design direction** and built-in **Taste rules**, shows live progress, and comes with one-click undo.
+
+Don't have an agent installed? Choose **Your AI key** and connect **OpenRouter**, **Anthropic**, **OpenAI**, or a local **Ollama** model. Your key stays safely locked in your Mac's Keychain and is only sent to the provider you chose.
+
+Preview your site at Desktop, Tablet (`768px`), and Phone (`375px`) widths — one at a time, or all three side by side with **Compare widths** so you can spot layout issues straight away.
+
+<p align="center">
+  <img src=".github/readme/cauldron-hero.jpg" alt="Cauldron workspace showing Antigravity in the Agent panel, live Sunday Table preview with a heading selected, and the visual Inspector on the right" width="840">
+</p>
+
+## Everything else you need to ship
 
 <table>
   <tr>
-    <td width="50%"><img src=".github/readme/cauldron-projects.jpg" alt="Projects home screen showing site cards with live preview snapshots"><br><b>Projects &amp; starters.</b> Five ready-to-go Astro starters and project cards with live snapshots.</td>
-    <td width="50%"><img src=".github/readme/cauldron-library.jpg" alt="Section library showing plain-Astro tokenised components and search"><br><b>Section library.</b> A plain-Astro, tokenised library across seven categories, with live previews and search.</td>
+    <td width="50%"><img src=".github/readme/cauldron-projects.jpg" alt="Projects home screen with the New project dialog showing the five starter templates and ten design directions"><br><b>Projects &amp; starter templates.</b> Switch between your sites with their saved colour palettes at a glance, or spin up a fresh starter in seconds.</td>
+    <td width="50%"><img src=".github/readme/cauldron-quality.jpg" alt="Quality checks report showing a real site build, HTML and SEO checks, taste checks, and an honest note about browser checks not yet run"><br><b>Honest quality checks.</b> Runs a real build of your site and checks page weight, HTML structure, SEO tags, and design tokens — and tells you plainly what still needs a look in a browser.</td>
   </tr>
   <tr>
-    <td><img src=".github/readme/cauldron-quality.jpg" alt="Quality checks report measuring load speed, tokens, headings, and responsive layout"><br><b>Quality &amp; accessibility.</b> Real build checks across 375px, 768px, and 1280px widths, with agent follow-up.</td>
-    <td><img src=".github/readme/cauldron-seo.jpg" alt="SEO panel showing page audit sidebar, title and description fields, and live Google Search and social share previews"><br><b>SEO in your own files.</b> Edit page titles, descriptions, share images, and noindex directly in your Astro and Markdown files with live search and social previews.</td>
+    <td><img src=".github/readme/cauldron-seo.jpg" alt="SEO panel showing page audit sidebar, title and description fields, and live Google Search and social share card previews"><br><b>SEO in your own files.</b> Edit page titles, descriptions, social share images, and search visibility right in your site's files, with live Google and social card previews.</td>
+    <td><img src=".github/readme/cauldron-publish.jpg" alt="Publishing panel with Git publishing, static folder export, and one-click Cloudflare Pages, Vercel, and GitHub Pages deploy"><br><b>Quiet, one-click publishing.</b> Commit and push with Git, export a static folder, or publish straight to Cloudflare Pages, Vercel, or GitHub Pages when you're ready.</td>
   </tr>
 </table>
 
-## Download (unsigned Mac build)
+## Download for Mac
 
-Download the latest macOS release from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases), or build it locally from source (`Node.js` `>=22.23.4` with `26.13.0` in `.nvmrc`, `npm` `>=12.2.2`, and a current stable Rust toolchain with `cargo-tauri`):
+Grab the latest build for Apple Silicon Macs from [GitHub Releases](https://github.com/cre8tivoz/cauldron/releases/latest) (`Cauldron-darwin-arm64-0.154.0.zip`, ~10 MB).
 
-```bash
-npm install
-npm run package   # produces target/release/bundle/macos/Cauldron.app
-```
-
-> **Unsigned macOS app — first launch:**
-> Cauldron is distributed **unsigned and not notarised** (no Apple Developer certificate). On first launch, macOS Gatekeeper may block `Cauldron.app`:
+> **First launch (unsigned Mac app):**
+> Cauldron is free and open source, and we don't pay for an Apple Developer certificate yet, so macOS asks for your okay the very first time you open it:
 >
-> 1. Unzip `Cauldron-darwin-arm64-0.154.0.zip` and move **`Cauldron.app`** into **Applications**.
-> 2. Try opening **`Cauldron.app`**. If macOS says the developer cannot be verified, dismiss the dialog.
-> 3. Open **System Settings → Privacy & Security**, scroll down to the Cauldron notice, click **Open Anyway**, and confirm **Open**.
+> 1. Unzip `Cauldron-darwin-arm64-0.154.0.zip` and drag **`Cauldron.app`** into **Applications**.
+> 2. Try opening **`Cauldron.app`**. When macOS says it can't verify the developer, close that message.
+> 3. Open **System Settings → Privacy & Security**, scroll down to the Cauldron note, click **Open Anyway**, and confirm **Open**.
 
-## Development
+## Help out or dig deeper
 
-Requires **Node.js `>=22.23.4`** (`26.13.0` pinned in `.nvmrc`), **npm `>=12.2.2`**, and a current stable **Rust** toolchain (`rustc` / `cargo`, with `tauri-cli` for `cargo tauri dev` and `cargo tauri build`). `pnpm` is optional and used automatically for shared site dependencies when installed.
+Cauldron is built in the open, and you don't need to be a programmer to pitch in. Share a screenshot of a component you'd love using the **Component suggestion** form in [GitHub Issues](https://github.com/cre8tivoz/cauldron/issues), contribute a plain Astro component, or send a small pull request.
+
+Want to run it from source?
 
 ```bash
 git clone https://github.com/cre8tivoz/cauldron.git
@@ -86,50 +102,19 @@ npm install
 npm start
 ```
 
-Checks:
-
-```bash
-npm run check       # type check, lint, formatting, Clippy, and Rust unit tests
-npm run smoke       # build the Tauri app, open it hidden, confirm it starts
-npm run verify:mac  # run check + local Mac smoke verification
-```
-
-| Folder            | Contents                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `crates/`         | Rust engine crates: catalogue, core site/project ops, Astro/CSS editor, MCP server, agents, and quality       |
-| `src-tauri/`      | Tauri v2 desktop shell, native preview webviews, commands, and macOS bundle configuration                     |
-| `catalogue/`      | Design directions, Astro starter templates, and library pieces as real files                                  |
-| `src/components/` | React editor interface (Agent panel, Inspector, Projects, Library, Design, Content, SEO, Quality, Publishing) |
-| `scripts/`        | Tauri smoke test runner and local Git hook installer                                                          |
-| `docs/`           | Architecture, product, and contributor notes                                                                  |
-
-Want to tinker or send a pull request? See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Documentation
-
-[`docs/`](docs/README.md) is the written record: how the app is built, what it stores on disk, what the agent is allowed to do, the quality bar, and how to test and release it. Start with [the index](docs/README.md) or jump straight to [the architecture overview](docs/architecture/overview.md).
-
-## Contributing
-
-Cauldron wants help, and not only from developers. The place where a contribution lands deepest is the **component library** — the built-in sections and effects you drop into a site.
-
-- **If you don't write code:** a reference URL and a screenshot is a real contribution. Use the **Component suggestion** issue form.
-- **If you write CSS or HTML:** each piece is plain Astro with its own styles, and [CONTRIBUTING.md](CONTRIBUTING.md) sets out the four rules it has to meet.
-- **If you write code:** clone it, run `npm run check`, send a small pull request.
-
-Issues live in [GitHub Issues](https://github.com/cre8tivoz/cauldron/issues) — no ticket or invite needed. Behaviour expectations are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and security reports go through [SECURITY.md](SECURITY.md), never a public issue.
+For setup details, prerequisites, checks, and packaging, see [CONTRIBUTING.md](CONTRIBUTING.md). For how Cauldron works under the bonnet — architecture, files on disk, security, testing, and releasing — browse [`docs/`](docs/README.md). Community guidelines live in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and security reports belong in [SECURITY.md](SECURITY.md) rather than a public issue.
 
 ## Privacy
 
-Your sites, recents list, run history, and preview thumbnails stay on your Mac. Cauldron has **no telemetry, no analytics, and no tracking**.
+Your sites, recents list, and run history stay on your Mac. Cauldron has **no telemetry, no analytics, and no tracking**.
 
-The app only goes online when you ask it to:
+It only goes online when you ask it to:
 
-- load Google Fonts in site previews or the Design directions view;
-- download npm/pnpm packages when you create or prepare an Astro project;
-- send your requests to the AI provider you chose, with your own key, when you use **Your AI key**;
-- run your installed CLI agents (`agy`, `codex`, `hermes`, `claude`) or deploy to a host you choose (Git, Cloudflare Pages, Vercel, or GitHub Pages) using your own local credentials.
+- load Google Fonts inside site previews or Design directions;
+- download site packages when you create or prepare an Astro project;
+- send your message to the AI provider you chose with **Your AI key**;
+- run your installed AI agent tools or publish to Git, Cloudflare Pages, Vercel, or GitHub Pages using your own local sign-in.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. Free to use, remix, and share — see [LICENSE](LICENSE).

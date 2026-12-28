@@ -58,7 +58,7 @@ The 84 Tauri commands live in `src-tauri/src/commands/` and are registered in `s
 
 Backend state updates are emitted via `app.emit_to("main", ...)` on `cauldron:site`, `cauldron:preview`, `cauldron:status`, `cauldron:problem`, `cauldron:selection`, `cauldron:history`, `cauldron:preview-height`, `cauldron:exit-preview`, `cauldron:drafts`, `cauldron:agent-event` (`session` events are scrubbed of raw `sessionId`), `cauldron:agent-done`, and `cauldron:prepare-progress`.
 
-In the other direction, the preview init script (`src-tauri/src/preview.rs`) has no access to `window.cauldron` or Tauri IPC. All DOM listeners check `event.isTrusted`, and only three intent kinds are accepted by `start_intent_receiver` on `http://127.0.0.1:<port>/intent` (after validating the per-session UUID v4 token and matching the active Astro dev-server origin): `pick` (verified with `is_inside(&root, file_path)` before reading source), `height` (main preview only), and `exit-preview` (Escape).
+In the other direction, the preview init script (`src-tauri/src/preview.rs`) has no access to `window.cauldron` or Tauri IPC. All DOM listeners check `event.isTrusted`, and only four intent kinds are accepted by `start_intent_receiver` on `http://127.0.0.1:<port>/intent` (after validating the per-session UUID v4 token and matching the active Astro dev-server origin): `pick` (verified with `is_inside(&root, file_path)` before reading source), `height` (main preview only), `dom-snapshot` (main preview only, capped at `MAX_SNAPSHOT_ELEMENTS` for run diffing), and `exit-preview` (Escape).
 
 ## The site's dev server and build
 
@@ -80,7 +80,7 @@ Builds run through `build_site()` in `crates/cauldron-quality/src/build.rs` with
 
 There is no private working copy of the site. Reads go to disk and writes go back to disk through checked actions. Selection maps back to source through Astro's `data-astro-source-file` and `data-astro-source-loc` attributes, copied to `data-cauldron-*` by the preview init script's `MutationObserver` in `src-tauri/src/preview.rs`. Design directions are embedded from `catalogue/directions/` and written to `cauldron/tokens.css`, `cauldron/DESIGN.md`, and `cauldron/design.json` by `write_direction()` in `crates/cauldron-catalogue/src/directions.rs`. Library pieces are embedded from `catalogue/pieces/` and copied into `src/components/` as standalone `.astro` files by `cauldron_add_piece` (`src-tauri/src/commands/catalogue.rs`).
 
-`History` and `Runs` store before/after text, hashes, and content-addressed blobs solely for undo and run review. `open_site` in `src-tauri/src/commands/site.rs` stops the previous preview, detects and records the new site, resets `History`, loads saved `Runs`, pushes the site snapshot to `"main"`, and starts the preview.
+`History` and `Runs` store before/after text, hashes, and content-addressed blobs solely for undo and run review. When a run finishes, `src-tauri/src/commands/agents.rs` computes changed-element highlights and CSS rule diffs via `compare_snapshots()` and `compare_css_rules()` (`crates/cauldron-mcp/src/compare.rs`), and `cauldron_highlight` toggles highlight overlays inside the live `"preview"` webview. `open_site` in `src-tauri/src/commands/site.rs` stops the previous preview, detects and records the new site, resets `History`, loads saved `Runs`, pushes the site snapshot to `"main"`, and starts the preview.
 
 ## Quality and taste checks
 
