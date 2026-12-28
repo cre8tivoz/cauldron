@@ -378,6 +378,7 @@ where
         });
     }
 
+    drop(ready_tx);
     let ready_result = tokio::time::timeout(STARTUP_TIMEOUT, ready_rx).await;
     match ready_result {
         Ok(Ok(Ok(bound_port))) => Ok(DevServerHandle {

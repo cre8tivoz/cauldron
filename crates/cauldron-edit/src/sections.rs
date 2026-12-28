@@ -1,6 +1,8 @@
 //! Astro page section discovery, reordering, deletion, anchoring, duplication,
 //! and insertion.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::EditError;
@@ -29,6 +31,8 @@ pub struct PageSection {
     pub column: usize,
     /// Short plain-text preview snippet.
     pub preview: String,
+    /// True when the section is a `PascalCase` Astro component replaceable via the Library panel.
+    pub library_replaceable: bool,
 }
 
 /// Byte span of a discovered page section.
@@ -48,8 +52,16 @@ pub fn find_section_blocks(source: &str) -> Vec<SectionSpan> {
     let mut out = Vec::new();
     let fm_end = frontmatter_end(source);
     scan_range(source, fm_end, source.len(), &mut out);
+    let mut tag_counts: HashMap<String, usize> = HashMap::new();
+    for item in &out {
+        *tag_counts.entry(item.info.tag.clone()).or_insert(0) += 1;
+    }
     for (idx, item) in out.iter_mut().enumerate() {
         item.info.index = idx;
+        if item.info.library_replaceable && tag_counts.get(&item.info.tag).copied().unwrap_or(0) > 1
+        {
+            item.info.library_replaceable = false;
+        }
     }
     out
 }
@@ -122,6 +134,7 @@ fn scan_range(source: &str, start: usize, end: usize, out: &mut Vec<SectionSpan>
                         line,
                         column,
                         preview,
+                        library_replaceable: is_pascal,
                     },
                     start: tag.start,
                     end: block_end,
@@ -374,5 +387,32 @@ mod tests {
         assert_eq!(sections.len(), 2);
         assert!(sections[0].info.preview.contains("Café Menu"));
         assert!(sections[1].info.preview.contains("Hours"));
+    }
+
+    #[test]
+    fn serializes_library_replaceable_only_for_pascal_components() {
+        let page = "<main>\n  <section><h2>Plain</h2></section>\n  <article><p>Post</p></article>\n  <HeroBanner />\n</main>\n";
+        let sections = find_section_blocks(page);
+        assert_eq!(sections.len(), 3);
+        let section_json = serde_json::to_value(&sections[0].info).unwrap();
+        let article_json = serde_json::to_value(&sections[1].info).unwrap();
+        let component_json = serde_json::to_value(&sections[2].info).unwrap();
+        assert_eq!(section_json["libraryReplaceable"], serde_json::json!(false));
+        assert_eq!(article_json["libraryReplaceable"], serde_json::json!(false));
+        assert_eq!(
+            component_json["libraryReplaceable"],
+            serde_json::json!(true)
+        );
+    }
+
+    #[test]
+    fn marks_duplicate_component_instances_not_library_replaceable() {
+        let page =
+            "<main>\n  <Hero id=\"top\" />\n  <Hero id=\"bottom\" />\n  <Pricing />\n</main>\n";
+        let sections = find_section_blocks(page);
+        assert_eq!(sections.len(), 3);
+        assert!(!sections[0].info.library_replaceable);
+        assert!(!sections[1].info.library_replaceable);
+        assert!(sections[2].info.library_replaceable);
     }
 }

@@ -25,6 +25,8 @@ use url::Url;
 use crate::preview::start_intent_receiver;
 use crate::state::AppState;
 
+const PREVIEW_PROTOCOL_CSP: &str = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data:; script-src 'unsafe-inline'";
+
 fn handle_preview_protocol(
     request: &tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
@@ -61,10 +63,7 @@ fn handle_preview_protocol(
     tauri::http::Response::builder()
         .status(200)
         .header("Content-Type", "text/html; charset=utf-8")
-        .header(
-            "Content-Security-Policy",
-            "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'",
-        )
+        .header("Content-Security-Policy", PREVIEW_PROTOCOL_CSP)
         .body(html.into_bytes())
         .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
@@ -246,4 +245,28 @@ pub fn run() {
             tauri::async_runtime::block_on(state.shutdown());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_protocol_csp_allows_google_fonts() {
+        let req = tauri::http::Request::builder()
+            .uri("cauldron-preview://localhost/missing-piece")
+            .body(Vec::new());
+        assert!(req.is_ok());
+        let Ok(req) = req else {
+            return;
+        };
+        let resp = handle_preview_protocol(&req);
+        let csp = resp
+            .headers()
+            .get("Content-Security-Policy")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(csp.contains("style-src 'unsafe-inline' https://fonts.googleapis.com"));
+        assert!(csp.contains("font-src https://fonts.gstatic.com data:"));
+    }
 }

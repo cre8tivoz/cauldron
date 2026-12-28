@@ -12,9 +12,9 @@ pub mod runtime;
 pub mod taste_change;
 pub mod tastes;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cauldron_catalogue::DesignDirection;
 use chrono::Utc;
@@ -202,6 +202,32 @@ pub async fn run_static_quality_audit(
         append_missing_page_findings(requested, &seen_routes, &mut findings);
     }
 
+    if let Some(dir_spec) = direction {
+        let mut css_files = Vec::new();
+        collect_css_files(&build.dist, &mut css_files);
+        css_files.sort();
+        for css_path in css_files {
+            if let Ok(css) = fs::read_to_string(&css_path) {
+                let rel_css = css_path.strip_prefix(&build.dist).map_or_else(
+                    |_| "styles.css".to_string(),
+                    |p| p.to_string_lossy().replace('\\', "/"),
+                );
+                for (label, extracted) in changed_style_text(&[ChangedText {
+                    file: rel_css,
+                    before: None,
+                    after: Some(css),
+                }]) {
+                    findings.extend(check_taste_of_css(
+                        &extracted,
+                        dir_spec,
+                        FindingScope::Site,
+                        &label,
+                    ));
+                }
+            }
+        }
+    }
+
     if !seo_pages.is_empty() {
         findings.extend(summarise_seo_checks(&seo_pages));
     }
@@ -303,17 +329,21 @@ fn collect_built_html_checks(
             });
 
             if let Some(dir_spec) = direction {
+                let rel_html = path.strip_prefix(dist_root).map_or_else(
+                    |_| "index.html".to_string(),
+                    |p| p.to_string_lossy().replace('\\', "/"),
+                );
                 for (label, css) in changed_style_text(&[ChangedText {
-                    file: route.clone(),
+                    file: rel_html,
                     before: None,
                     after: Some(html),
                 }]) {
-                    findings.extend(check_taste_of_css(
-                        &css,
-                        dir_spec,
-                        FindingScope::Site,
-                        &label,
-                    ));
+                    for mut finding in
+                        check_taste_of_css(&css, dir_spec, FindingScope::Site, &label)
+                    {
+                        finding.page = Some(route.clone());
+                        findings.push(finding);
+                    }
                 }
             }
         }
@@ -336,6 +366,110 @@ fn route_for_built_html(dist_root: &Path, html_path: &Path) -> String {
     }
 }
 
+fn collect_css_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_css_files(&path, out);
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("css"))
+        {
+            out.push(path);
+        }
+    }
+}
+
+fn unescape_basic_html_entities(input: &str) -> String {
+    input
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+}
+
+fn parse_html_attrs(tag: &str) -> HashMap<String, String> {
+    let mut attrs = HashMap::new();
+    let bytes = tag.as_bytes();
+    let mut i = 0;
+
+    // Skip leading `<tagname`.
+    while i < bytes.len() && bytes[i] != b'<' {
+        i += 1;
+    }
+    if i < bytes.len() {
+        i += 1;
+    }
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/'
+    {
+        i += 1;
+    }
+
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] == b'>' {
+            break;
+        }
+        let name_start = i;
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'='
+            && bytes[i] != b'>'
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        let name = tag[name_start..i].to_ascii_lowercase();
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            if !name.is_empty() {
+                attrs.insert(name, String::new());
+            }
+            continue;
+        }
+        i += 1; // skip '='
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let value = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let quote = bytes[i];
+            i += 1;
+            let val_start = i;
+            while i < bytes.len() && bytes[i] != quote {
+                i += 1;
+            }
+            let val = tag[val_start..i].to_string();
+            if i < bytes.len() {
+                i += 1;
+            }
+            val
+        } else {
+            let val_start = i;
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                i += 1;
+            }
+            tag[val_start..i].to_string()
+        };
+        if !name.is_empty() {
+            attrs.insert(name, unescape_basic_html_entities(&value));
+        }
+    }
+    attrs
+}
+
 fn extract_seo_page(route: &str, html: &str) -> SeoMeasuredPage {
     let title = Regex::new(r"(?is)<title\b[^>]*>(.*?)</title>")
         .ok()
@@ -343,23 +477,36 @@ fn extract_seo_page(route: &str, html: &str) -> SeoMeasuredPage {
         .and_then(|c| c.get(1))
         .map_or_else(String::new, |m| m.as_str().trim().to_string());
 
-    let meta_content = |attr: &str, name: &str| -> String {
-        let pat = format!(
-            r#"(?is)<meta\b[^>]*\b{attr}\s*=\s*["']{name}["'][^>]*\bcontent\s*=\s*["']([^"']*)["']"#
-        );
-        Regex::new(&pat)
-            .ok()
-            .and_then(|re| re.captures(html))
-            .and_then(|c| c.get(1))
-            .map_or_else(String::new, |m| m.as_str().trim().to_string())
-    };
+    let mut description = String::new();
+    let mut og_image = String::new();
+    let mut og_image_alt = String::new();
+
+    if let Ok(meta_re) = Regex::new(r"(?is)<meta\b[^>]*>") {
+        for mat in meta_re.find_iter(html) {
+            let attrs = parse_html_attrs(mat.as_str());
+            let Some(content) = attrs.get("content").map(|v| v.trim()) else {
+                continue;
+            };
+            if let Some(name) = attrs.get("name") {
+                if name.eq_ignore_ascii_case("description") && description.is_empty() {
+                    description = content.to_string();
+                }
+            } else if let Some(prop) = attrs.get("property") {
+                if prop.eq_ignore_ascii_case("og:image") && og_image.is_empty() {
+                    og_image = content.to_string();
+                } else if prop.eq_ignore_ascii_case("og:image:alt") && og_image_alt.is_empty() {
+                    og_image_alt = content.to_string();
+                }
+            }
+        }
+    }
 
     SeoMeasuredPage {
         page: route.to_string(),
         title,
-        description: meta_content("name", "description"),
-        og_image: meta_content("property", "og:image"),
-        og_image_alt: meta_content("property", "og:image:alt"),
+        description,
+        og_image,
+        og_image_alt,
     }
 }
 
@@ -445,5 +592,65 @@ mod tests {
         assert_eq!(seo[0].page, "/about/");
         assert_eq!(findings.len(), 1);
         assert_eq!(measured.len(), 1);
+    }
+
+    #[test]
+    fn parses_meta_tags_regardless_of_attribute_order_and_inner_quotes() {
+        let html = r#"<!doctype html><html lang="en"><head>
+            <title>Test</title>
+            <meta content="We're open every day" name="description" />
+            <meta content="/og.png" property="og:image" />
+            <meta property='og:image:alt' content='A "hero" shot &amp; logo' />
+        </head><body><main>Hi</main></body></html>"#;
+
+        let seo = extract_seo_page("/", html);
+        assert_eq!(seo.description, "We're open every day");
+        assert_eq!(seo.og_image, "/og.png");
+        assert_eq!(seo.og_image_alt, "A \"hero\" shot & logo");
+    }
+
+    #[test]
+    fn collects_dist_css_files_and_audits_inline_html_styles() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dist = tmp.path();
+        fs::create_dir_all(dist.join("_astro")).unwrap();
+        fs::write(
+            dist.join("_astro/page.css"),
+            ".card { border-left: 4px solid #ff0000; }",
+        )
+        .unwrap();
+        fs::write(
+            dist.join("index.html"),
+            r#"<html lang="en"><head><style>.card { border-left: 4px solid #2563eb; padding: 13px; }</style></head><body><main>Hi</main></body></html>"#,
+        )
+        .unwrap();
+
+        let mut css_files = Vec::new();
+        collect_css_files(dist, &mut css_files);
+        assert_eq!(css_files.len(), 1);
+        assert!(css_files[0].ends_with("_astro/page.css"));
+
+        let dir = cauldron_catalogue::find_direction("the-edit")
+            .unwrap()
+            .unwrap();
+        let mut seen = BTreeSet::new();
+        let mut seo = Vec::new();
+        let mut findings = Vec::new();
+        let mut measured = Vec::new();
+        collect_built_html_checks(
+            dist,
+            dist,
+            Some(&dir),
+            None,
+            &mut seen,
+            &mut seo,
+            &mut findings,
+            &mut measured,
+        );
+        // Inline <style> should be extracted using the .html path and tagged with route "/".
+        let inline_taste = findings
+            .iter()
+            .any(|f| f.id != "lang-/" && f.page.as_deref() == Some("/"));
+        assert!(inline_taste, "expected inline style taste finding on /");
     }
 }

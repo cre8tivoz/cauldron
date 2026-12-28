@@ -68,6 +68,9 @@ export function SeoPanel({
   const [conflict, setConflict] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [pendingSwitchFile, setPendingSwitchFile] = useState<string | null>(
+    null,
+  );
 
   const formHeadingId = useId();
   const titleId = useId();
@@ -93,6 +96,7 @@ export function SeoPanel({
       const reqId = ++readRequestIdRef.current;
       setProblem(null);
       setConflict(false);
+      setPendingSwitchFile(null);
       if (!preserveNotice) setSavedNotice(null);
       const res = await window.cauldron.seoRead(file);
       if (readRequestIdRef.current !== reqId) return;
@@ -105,6 +109,18 @@ export function SeoPanel({
       setValues(valuesFromDetail(res));
     },
     [],
+  );
+
+  const selectEntry = useCallback(
+    (file: string) => {
+      if (file === selectedFileRef.current) return;
+      if (dirtyRef.current) {
+        setPendingSwitchFile(file);
+        return;
+      }
+      void openEntry(file);
+    },
+    [openEntry],
   );
 
   const refreshList = useCallback(
@@ -285,6 +301,30 @@ export function SeoPanel({
         </div>
       ) : null}
 
+      {pendingSwitchFile ? (
+        <div className="notice" role="alert">
+          <strong>Unsaved SEO changes.</strong> Discard your changes before
+          opening <code>{pendingSwitchFile}</code>?
+          <div className="notice-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPendingSwitchFile(null)}
+            >
+              Keep editing
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void openEntry(pendingSwitchFile)}
+            >
+              Discard changes
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="seo-status-region" role="status" aria-live="polite">
         {savedNotice ? <div className="notice good">{savedNotice}</div> : null}
       </div>
@@ -322,7 +362,7 @@ export function SeoPanel({
                             ? 'border-violet bg-violet-soft hover:bg-violet-soft'
                             : ''
                         }`}
-                        onClick={() => void openEntry(item.file)}
+                        onClick={() => selectEntry(item.file)}
                       >
                         <div className="seo-audit-item-top">
                           <span className="seo-audit-route mono">
@@ -369,7 +409,7 @@ export function SeoPanel({
                             ? 'border-violet bg-violet-soft hover:bg-violet-soft'
                             : ''
                         }`}
-                        onClick={() => void openEntry(item.file)}
+                        onClick={() => selectEntry(item.file)}
                       >
                         <div className="seo-audit-item-top">
                           <span className="seo-audit-route mono">

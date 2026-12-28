@@ -190,6 +190,7 @@ export function App() {
     file: string;
     reason: string;
     operation: unknown;
+    selectionId: string | null;
   } | null>(null);
   const [picking, setPicking] = useState(true);
   const [view, setView] = useState<WorkspaceView>('projects');
@@ -553,7 +554,13 @@ export function App() {
     const offSelection = window.cauldron.on(
       'cauldron:selection',
       (payload: never) => {
-        setSelection(payload as unknown as CauldronSelection | null);
+        const next = payload as unknown as CauldronSelection | null;
+        setSelection(next);
+        setConflict((current) =>
+          current && current.selectionId !== (next?.id ?? null)
+            ? null
+            : current,
+        );
       },
     );
 
@@ -1132,7 +1139,11 @@ export function App() {
         return;
       }
       if (result.conflict) {
-        setConflict({ ...result.conflict, operation });
+        setConflict({
+          ...result.conflict,
+          operation,
+          selectionId: selection?.id ?? null,
+        });
         return;
       }
       setProblem(result.problem ?? 'That change could not be saved.');
@@ -1166,6 +1177,10 @@ export function App() {
 
   const keepMine = useCallback(async () => {
     if (!conflict) return;
+    if (conflict.selectionId !== (selection?.id ?? null)) {
+      setConflict(null);
+      return;
+    }
     setProblem(null);
     const targetKeys = draftKeysForOperation(selection, conflict.operation);
     const result = await window.cauldron.forceWrite(conflict.operation);

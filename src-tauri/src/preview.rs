@@ -710,6 +710,7 @@ pub fn show_or_navigate_preview(
     );
 
     let app_for_load = app.clone();
+    let state_for_load = state.clone();
     let pick_flag = Arc::clone(&state.pick_mode_flag);
     let load_tx = Arc::clone(&state.preview_load_tx);
     let y = bounds.y.max(0.0) + titlebar_inset_y(app, bounds.viewport_height);
@@ -732,6 +733,18 @@ pub fn show_or_navigate_preview(
                 ));
                 load_tx.send_modify(|seq| *seq = seq.wrapping_add(1));
                 if payload.url().host_str() == Some("127.0.0.1") {
+                    let loaded_url = payload.url().clone();
+                    let state_sync = state_for_load.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let mut guard = state_sync.inner.lock().await;
+                        if guard
+                            .server
+                            .as_ref()
+                            .is_some_and(|srv| loaded_url.port() == Some(srv.port))
+                        {
+                            guard.preview_url = Some(loaded_url.as_str().to_string());
+                        }
+                    });
                     let _ = app_for_load.emit_to(
                         "main",
                         "cauldron:preview",
