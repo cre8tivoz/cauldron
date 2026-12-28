@@ -8,6 +8,7 @@
 //!   Rust catalogue without touching the filesystem.
 
 pub mod commands;
+pub mod menu;
 pub mod preview;
 pub mod state;
 
@@ -85,10 +86,16 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_menu_event(|app, event| {
+            menu::handle_menu_event(app, event.id().as_ref());
+        })
         .register_uri_scheme_protocol("cauldron-preview", |_ctx, req| {
             handle_preview_protocol(&req)
         })
         .setup(move |app| {
+            let app_menu = menu::build_app_menu(app.handle())?;
+            app.set_menu(app_menu)?;
+
             let user_data_dir = app
                 .path()
                 .app_data_dir()
