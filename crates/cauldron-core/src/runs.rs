@@ -166,6 +166,9 @@ pub struct Run {
     pub problems: Vec<String>,
     /// Summary note (includes `" Undone."` once undone).
     pub note: String,
+    /// True once this run has been undone cleanly.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undone: bool,
     /// Files written directly on disk outside Cauldron's checked actions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub direct_edits: Vec<String>,
@@ -181,6 +184,13 @@ pub struct Run {
     /// Changed page routes other than the currently previewed route.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_pages: Vec<OtherChangedPage>,
+}
+
+impl Run {
+    /// Returns `true` if this run has been undone (supporting legacy notes ending in `"Undone."`).
+    pub fn is_undone(&self) -> bool {
+        self.undone || self.note == "Undone." || self.note.ends_with(" Undone.")
+    }
 }
 
 /// Snapshot of all tracked site files and their streaming SHA-256 hashes.
@@ -385,6 +395,7 @@ impl Runs {
             outside: Vec::new(),
             problems: Vec::new(),
             note: String::new(),
+            undone: false,
             direct_edits: Vec::new(),
             unreadable: before.problems.clone(),
             highlighted: Vec::new(),
@@ -566,8 +577,7 @@ impl Runs {
         let Some(run) = self.get(run_id) else {
             return false;
         };
-        if run.status == RunStatus::Running || run.files.is_empty() || run.note.contains("Undone.")
-        {
+        if run.status == RunStatus::Running || run.files.is_empty() || run.is_undone() {
             return false;
         }
         if !run.unreadable.is_empty()
@@ -611,6 +621,7 @@ impl Runs {
         }
 
         if let Some(stored) = self.records.iter_mut().find(|r| r.id == run_id) {
+            stored.undone = true;
             if stored.note.is_empty() {
                 stored.note = "Undone.".to_string();
             } else {
@@ -825,7 +836,7 @@ impl Runs {
         }
         let mut kept_runs = 0_usize;
         for run in self.records.iter().rev() {
-            if run.note.contains("Undone.") {
+            if run.is_undone() {
                 continue;
             }
             if kept_runs >= MAX_UNDOABLE_RUNS {
@@ -1070,5 +1081,34 @@ mod tests {
             after_hash: Some(hash_of(secret_body)),
         };
         assert_eq!(runs.read_change_text(&escape_rf), (None, None));
+    }
+
+    #[test]
+    fn explicit_undone_flag_ignores_note_substring_and_marks_undone_runs() {
+        let site = tempdir().unwrap();
+        let ud = tempdir().unwrap();
+        let page = site.path().join("src/pages/index.astro");
+        fs::create_dir_all(page.parent().unwrap()).unwrap();
+        write_file_atomic(&page, "<h1>Before</h1>").unwrap();
+
+        let mut runs = Runs::new(site.path().to_path_buf(), Some(ud.path()));
+        let active = runs.start("codex", "Edit Undone.md").unwrap();
+        write_file_atomic(&page, "<h1>After</h1>").unwrap();
+        runs.finish(
+            &active.id,
+            FinishOptions {
+                note: "Edited Undone.md successfully.".to_string(),
+                ..FinishOptions::default()
+            },
+        )
+        .unwrap();
+
+        assert!(runs.can_undo(&active.id));
+        assert!(!runs.get(&active.id).unwrap().is_undone());
+
+        assert!(runs.undo(&active.id).ok);
+        assert!(runs.get(&active.id).unwrap().undone);
+        assert!(runs.get(&active.id).unwrap().is_undone());
+        assert!(!runs.can_undo(&active.id));
     }
 }

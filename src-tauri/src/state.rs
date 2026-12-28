@@ -161,7 +161,7 @@ pub enum ActiveAgent {
     /// Spawned CLI agent subprocess (`agy`, `codex`, `hermes`, `claude`).
     Cli(AgentHandle),
     /// Async `OpenRouter` / `Ollama` streaming request task.
-    Task(tokio::task::AbortHandle),
+    Task(tokio::task::JoinHandle<()>),
 }
 
 impl ActiveAgent {
@@ -169,7 +169,7 @@ impl ActiveAgent {
     pub fn cancel(self, immediate: bool) {
         match self {
             Self::Cli(handle) => handle.cancel(immediate),
-            Self::Task(abort) => abort.abort(),
+            Self::Task(join) => join.abort(),
         }
     }
 }

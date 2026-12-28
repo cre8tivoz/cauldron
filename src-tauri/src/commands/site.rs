@@ -234,6 +234,10 @@ pub async fn cauldron_open_site(
     let site_json = site_to_json(&detected, &missing);
     let _ = add_recent(&state.user_data_dir, &site_root_path, &detected.name);
     let drafts = load_drafts(&state.user_data_dir, &detected.root);
+    if let Some(ref problem) = drafts.problem {
+        eprintln!("[drafts] {problem}");
+        let _ = app.emit_to("main", "cauldron:problem", problem);
+    }
     let direction = read_direction_summary(&site_root_path);
 
     let mut site_runs =
@@ -549,7 +553,10 @@ async fn run_cancellable_command(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        command.process_group(0);
     })?;
+    let pid = child.id();
 
     let stdout_handle = child.stdout.take().map(|mut stdout| {
         tokio::spawn(async move {
@@ -572,15 +579,43 @@ async fn run_cancellable_command(
     };
 
     if let Ok(status) = wait_res {
-        if let Some(h) = stdout_handle {
-            let _ = h.await;
-        }
-        let stderr = match stderr_handle {
-            Some(h) => h.await.unwrap_or_default(),
-            None => Vec::new(),
+        let out_abort = stdout_handle
+            .as_ref()
+            .map(tokio::task::JoinHandle::abort_handle);
+        let err_abort = stderr_handle
+            .as_ref()
+            .map(tokio::task::JoinHandle::abort_handle);
+        let drain_fut = async move {
+            if let Some(h) = stdout_handle {
+                let _ = h.await;
+            }
+            match stderr_handle {
+                Some(h) => h.await.unwrap_or_default(),
+                None => Vec::new(),
+            }
         };
-        Ok(CancellableOutput::Completed { status, stderr })
+        let stderr_res = tokio::select! {
+            stderr = drain_fut => Ok(stderr),
+            _ = &mut cancel_rx => Err(()),
+        };
+        if let Ok(stderr) = stderr_res {
+            Ok(CancellableOutput::Completed { status, stderr })
+        } else {
+            if let Some(p) = pid {
+                cauldron_quality::kill_process_group(p, std::time::Duration::from_secs(2)).await;
+            }
+            if let Some(a) = out_abort {
+                a.abort();
+            }
+            if let Some(a) = err_abort {
+                a.abort();
+            }
+            Ok(CancellableOutput::Cancelled)
+        }
     } else {
+        if let Some(p) = pid {
+            cauldron_quality::kill_process_group(p, std::time::Duration::from_secs(2)).await;
+        }
         let _ = child.kill().await;
         let _ = child.wait().await;
         if let Some(h) = stdout_handle {

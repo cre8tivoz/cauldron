@@ -37,6 +37,8 @@ pub struct AstroOutDirInfo {
     pub relative: String,
     /// False if `outDir` is dynamic, conditional, or ambiguous so pre-clean is refused.
     pub can_clean: bool,
+    /// True when `outDir` was absent (default `dist`) or statically resolved to a safe relative path.
+    pub resolved: bool,
 }
 
 /// Output of running `astro build`.
@@ -70,8 +72,27 @@ impl StaticDistServer {
     }
 }
 
+fn normalize_lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(comp);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 fn is_protected_out_dir(root: &Path, candidate: &Path) -> bool {
-    let Ok(rel) = candidate.strip_prefix(root) else {
+    let norm_root = normalize_lexical(root);
+    let norm_candidate = normalize_lexical(candidate);
+    let Ok(rel) = norm_candidate.strip_prefix(&norm_root) else {
         return true;
     };
     let Some(first) = rel.components().next() else {
@@ -121,17 +142,18 @@ pub fn resolve_astro_out_dir(root: &Path) -> AstroOutDirInfo {
     static OUT_DIR_KEY_RE: OnceLock<Regex> = OnceLock::new();
     static LITERAL_RE: OnceLock<Regex> = OnceLock::new();
 
-    let default_info = |can_clean: bool| AstroOutDirInfo {
+    let default_info = |can_clean: bool, resolved: bool| AstroOutDirInfo {
         dist: root.join("dist"),
         relative: "dist".to_string(),
         can_clean,
+        resolved,
     };
 
     let config_raw = ["mjs", "ts", "js", "cjs", "mts"]
         .iter()
         .find_map(|ext| fs::read_to_string(root.join(format!("astro.config.{ext}"))).ok());
     let Some(raw) = config_raw else {
-        return default_info(true);
+        return default_info(true, true);
     };
 
     let cleaned = strip_config_comments(&raw);
@@ -139,35 +161,49 @@ pub fn resolve_astro_out_dir(root: &Path) -> AstroOutDirInfo {
         .get_or_init(|| Regex::new(r"\boutDir\s*:").unwrap_or_else(|_| unreachable!()));
     let key_count = key_re.find_iter(&cleaned).count();
     if key_count == 0 {
-        return default_info(true);
+        return default_info(true, true);
     }
     if key_count > 1 {
-        return default_info(false);
+        return default_info(false, false);
     }
 
     let lit_re = LITERAL_RE.get_or_init(|| {
-        Regex::new(r#"\boutDir\s*:\s*['"]([^'"]+)['"]"#).unwrap_or_else(|_| unreachable!())
+        Regex::new(r#"(?m)\boutDir\s*:\s*(?:'([^']+)'|"([^"]+)")\s*(?:,|}|;|$)"#)
+            .unwrap_or_else(|_| unreachable!())
     });
     let Some(caps) = lit_re.captures(&cleaned) else {
-        return default_info(false);
+        return default_info(false, false);
     };
-    let Some(rel_raw) = caps.get(1).map(|m| m.as_str().trim()) else {
-        return default_info(false);
+    let Some(rel_raw) = caps
+        .get(1)
+        .or_else(|| caps.get(2))
+        .map(|m| m.as_str().trim())
+    else {
+        return default_info(false, false);
     };
     if rel_raw.is_empty() || Path::new(rel_raw).is_absolute() {
-        return default_info(false);
+        return default_info(false, false);
     }
 
-    let cleaned_rel = rel_raw.trim_start_matches("./");
-    let candidate = root.join(cleaned_rel);
-    if !is_inside(root, &candidate) || candidate == root || is_protected_out_dir(root, &candidate) {
-        return default_info(false);
+    let norm_root = normalize_lexical(root);
+    let norm_candidate = normalize_lexical(&root.join(rel_raw));
+    if !norm_candidate.starts_with(&norm_root)
+        || norm_candidate == norm_root
+        || !is_inside(root, &norm_candidate)
+        || is_protected_out_dir(root, &norm_candidate)
+    {
+        return default_info(false, false);
     }
+    let rel_norm = norm_candidate.strip_prefix(&norm_root).map_or_else(
+        |_| rel_raw.trim_start_matches("./").to_string(),
+        |p| p.to_string_lossy().replace('\\', "/"),
+    );
 
     AstroOutDirInfo {
-        dist: candidate,
-        relative: cleaned_rel.to_string(),
+        dist: norm_candidate,
+        relative: rel_norm,
         can_clean: true,
+        resolved: true,
     }
 }
 
@@ -185,6 +221,13 @@ fn tail_chars(input: &str, max_chars: usize) -> String {
 /// Returns an error if the package manager cannot be found or spawned.
 pub async fn build_site(root: &Path) -> Result<BuildResult> {
     let out_info = resolve_astro_out_dir(root);
+    if !out_info.resolved {
+        return Ok(BuildResult {
+            ok: false,
+            log: "Could not statically determine custom outDir from astro.config.*. Use a plain relative string literal for outDir.".to_string(),
+            dist: out_info.dist,
+        });
+    }
     if out_info.can_clean
         && out_info.dist.exists()
         && is_inside(root, &out_info.dist)
@@ -420,6 +463,23 @@ mod tests {
         let info = resolve_astro_out_dir(temp.path());
         assert_eq!(info.relative, "dist");
         assert!(!info.can_clean);
+        assert!(!info.resolved);
+
+        let _ = fs::write(
+            temp.path().join("astro.config.mjs"),
+            "export default { outDir: 'build/../src' };",
+        );
+        let traversal = resolve_astro_out_dir(temp.path());
+        assert!(!traversal.can_clean);
+        assert!(!traversal.resolved);
+
+        let _ = fs::write(
+            temp.path().join("astro.config.mjs"),
+            "export default { outDir: 'dist/' + process.env.MODE };",
+        );
+        let dynamic = resolve_astro_out_dir(temp.path());
+        assert!(!dynamic.can_clean);
+        assert!(!dynamic.resolved);
 
         let _ = fs::write(
             temp.path().join("astro.config.mjs"),
@@ -428,6 +488,7 @@ mod tests {
         let custom = resolve_astro_out_dir(temp.path());
         assert_eq!(custom.relative, "build-out");
         assert!(custom.can_clean);
+        assert!(custom.resolved);
     }
 
     #[tokio::test]

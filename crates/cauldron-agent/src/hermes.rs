@@ -84,13 +84,12 @@ fn write_env_file_atomic_0600(file: &Path, content: &str) -> std::io::Result<()>
     Ok(())
 }
 
-/// Updates `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` inside Hermes's profile `.env`
-/// atomically (`0o600`), preserving all other settings and comments.
+/// Updates `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` inside the given Hermes profile `.env`
+/// file atomically (`0o600`), preserving all other settings and comments.
 ///
 /// Returns `false` (without creating directories or rewriting) if the parent directory
 /// does not exist or if the file already holds the exact same values.
-pub fn write_hermes_connection(url: &str, code: &str) -> bool {
-    let file = hermes_env_file();
+pub fn write_hermes_connection_at(file: &Path, url: &str, code: &str) -> bool {
     let Some(parent) = file.parent() else {
         return false;
     };
@@ -98,7 +97,7 @@ pub fn write_hermes_connection(url: &str, code: &str) -> bool {
         return false;
     }
 
-    let before = fs::read_to_string(&file).unwrap_or_default();
+    let before = fs::read_to_string(file).unwrap_or_default();
     let mut kept: Vec<&str> = before
         .split('\n')
         .filter(|line| {
@@ -121,17 +120,25 @@ pub fn write_hermes_connection(url: &str, code: &str) -> bool {
         return false;
     }
 
-    if write_env_file_atomic_0600(&file, &after).is_ok() {
+    if write_env_file_atomic_0600(file, &after).is_ok() {
         HERMES_CONNECTION_CHANGED_AT.store(now_epoch_ms(), Ordering::SeqCst);
         return true;
     }
     false
 }
 
-/// Removes `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` from Hermes's profile `.env` atomically on quit.
-pub fn clear_hermes_connection() -> bool {
-    let file = hermes_env_file();
-    let Ok(before) = fs::read_to_string(&file) else {
+/// Updates `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` inside Hermes's profile `.env`
+/// atomically (`0o600`), preserving all other settings and comments.
+///
+/// Returns `false` (without creating directories or rewriting) if the parent directory
+/// does not exist or if the file already holds the exact same values.
+pub fn write_hermes_connection(url: &str, code: &str) -> bool {
+    write_hermes_connection_at(&hermes_env_file(), url, code)
+}
+
+/// Removes `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` from the given Hermes profile `.env` atomically.
+pub fn clear_hermes_connection_at(file: &Path) -> bool {
+    let Ok(before) = fs::read_to_string(file) else {
         return false;
     };
     let mut kept: Vec<&str> = before
@@ -151,7 +158,12 @@ pub fn clear_hermes_connection() -> bool {
     if after == before {
         return false;
     }
-    write_env_file_atomic_0600(&file, &after).is_ok()
+    write_env_file_atomic_0600(file, &after).is_ok()
+}
+
+/// Removes `CAULDRON_MCP_URL` and `CAULDRON_MCP_CODE` from Hermes's profile `.env` atomically on quit.
+pub fn clear_hermes_connection() -> bool {
+    clear_hermes_connection_at(&hermes_env_file())
 }
 
 /// Returns the expected Hermes `cauldron` profile directory.

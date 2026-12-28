@@ -779,6 +779,22 @@ pub fn cauldron_text_redo(app: AppHandle) -> bool {
     run_editor_text_command(&app, "redo")
 }
 
+fn load_drafts_checked(
+    app: Option<&AppHandle>,
+    user_data_dir: &Path,
+    site_root: &str,
+) -> Result<Vec<Draft>, String> {
+    let loaded = load_drafts(user_data_dir, site_root);
+    if let Some(problem) = loaded.problem {
+        eprintln!("[drafts] {problem}");
+        if let Some(handle) = app {
+            let _ = handle.emit_to("main", "cauldron:problem", &problem);
+        }
+        return Err(problem);
+    }
+    Ok(loaded.drafts)
+}
+
 /// Saves crash-recovery drafts for the currently open site.
 #[tauri::command]
 pub async fn cauldron_save_drafts(
@@ -798,6 +814,7 @@ pub async fn cauldron_save_drafts(
 /// Merges crash-recovery drafts (refusing stale writes if the active site changed).
 #[tauri::command]
 pub async fn cauldron_merge_drafts(
+    app: AppHandle,
     state: State<'_, AppState>,
     drafts: Vec<Draft>,
     root: Option<String>,
@@ -814,7 +831,9 @@ pub async fn cauldron_merge_drafts(
     {
         return Ok(false);
     }
-    let mut existing = load_drafts(&state.user_data_dir, &active).drafts;
+    let Ok(mut existing) = load_drafts_checked(Some(&app), &state.user_data_dir, &active) else {
+        return Ok(false);
+    };
     for next in drafts {
         if let Some(slot) = existing.iter_mut().find(|d| d.key == next.key) {
             *slot = next;
@@ -828,6 +847,7 @@ pub async fn cauldron_merge_drafts(
 /// Removes specific crash-recovery draft keys (refusing stale writes after project switch).
 #[tauri::command]
 pub async fn cauldron_remove_drafts(
+    app: AppHandle,
     state: State<'_, AppState>,
     keys: Vec<String>,
     root: Option<String>,
@@ -844,7 +864,9 @@ pub async fn cauldron_remove_drafts(
     {
         return Ok(false);
     }
-    let mut existing = load_drafts(&state.user_data_dir, &active).drafts;
+    let Ok(mut existing) = load_drafts_checked(Some(&app), &state.user_data_dir, &active) else {
+        return Ok(false);
+    };
     existing.retain(|d| !keys.contains(&d.key));
     Ok(save_drafts(&state.user_data_dir, &active, &existing).is_ok())
 }
@@ -893,7 +915,9 @@ pub async fn cauldron_content_draft(
         return Ok(false);
     };
     let key = format!("content:{}:{}", payload.file, payload.field);
-    let mut existing = load_drafts(&state.user_data_dir, &active).drafts;
+    let Ok(mut existing) = load_drafts_checked(Some(&app), &state.user_data_dir, &active) else {
+        return Ok(false);
+    };
     existing.retain(|d| d.key != key);
     if let Some(value) = payload.value {
         existing.push(Draft {
@@ -1140,7 +1164,11 @@ pub async fn cauldron_restore_draft(
     };
     match apply_res {
         Ok(active) => {
-            let mut remaining = load_drafts(&state.user_data_dir, &active).drafts;
+            let mut remaining = match load_drafts_checked(Some(&app), &state.user_data_dir, &active)
+            {
+                Ok(list) => list,
+                Err(problem) => return Ok(json!({ "ok": false, "problem": problem })),
+            };
             remaining.retain(|item| item.key != draft.key);
             if remaining.is_empty() {
                 let _ = clear_drafts(&state.user_data_dir, &active);
@@ -1171,7 +1199,17 @@ pub async fn cauldron_restore_all_drafts(
                 "problem": "No site is currently open.",
             }));
         };
-        let queued = load_drafts(&state.user_data_dir, &site_root_str).drafts;
+        let queued = match load_drafts_checked(Some(&app), &state.user_data_dir, &site_root_str) {
+            Ok(list) => list,
+            Err(problem) => {
+                return Ok(json!({
+                    "ok": false,
+                    "restored": 0,
+                    "failed": 0,
+                    "problem": problem,
+                }));
+            }
+        };
         if queued.is_empty() {
             return Ok(json!({ "ok": true, "restored": 0, "failed": 0 }));
         }
@@ -2335,5 +2373,39 @@ mod tests {
         assert_eq!(after_raw_hash, hash_of(updated));
         assert_eq!(std::fs::read_to_string(&entry_path).unwrap(), updated);
         assert!(history.state().can_undo);
+    }
+
+    #[test]
+    fn load_drafts_checked_refuses_corrupt_recovery_file() {
+        let ud = TempDirGuard::new("drafts-ud");
+        let site = TempDirGuard::new("drafts-site");
+        let site_str = site.path().to_string_lossy().to_string();
+        // Seed a non-empty draft so the recovery JSON file is created under `recovery/`.
+        let seed = Draft {
+            key: "k1".to_string(),
+            file: "src/pages/index.astro".to_string(),
+            line: 1,
+            column: 1,
+            name: "h1".to_string(),
+            field: "text".to_string(),
+            value: "Hi".to_string(),
+            base_hash: None,
+            schema_hash: None,
+            saved_at: "1".to_string(),
+        };
+        save_drafts(ud.path(), &site_str, &[seed]).unwrap();
+        let drafts_dir = ud.path().join("recovery");
+        let entry = std::fs::read_dir(&drafts_dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let corrupt = "{ not valid json";
+        std::fs::write(&entry, corrupt).unwrap();
+
+        let err = load_drafts_checked(None, ud.path(), &site_str);
+        assert!(err.is_err());
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), corrupt);
     }
 }

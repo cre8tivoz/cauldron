@@ -550,6 +550,9 @@ pub fn find_tag(text: &str, location: &Location) -> Option<Tag> {
     }
     let anchor = line_col_to_offset(text, location.line, location.column)?;
     let fm_end = frontmatter_end(text);
+    if anchor < fm_end {
+        return None;
+    }
     let mut window_start = anchor.saturating_sub(600).max(fm_end);
     while window_start > 0 && !text.is_char_boundary(window_start) {
         window_start -= 1;
@@ -557,6 +560,9 @@ pub fn find_tag(text: &str, location: &Location) -> Option<Tag> {
     let mut window_end = (anchor + 40).min(text.len());
     while window_end < text.len() && !text.is_char_boundary(window_end) {
         window_end += 1;
+    }
+    if window_start >= window_end {
+        return None;
     }
 
     // Prefer exact match at or nearest to `anchor`.
@@ -957,5 +963,17 @@ mod tests {
         let bom_doc = "\u{feff}---\ntitle: 'Hi'\n---\n<h1>Hello</h1>\n";
         let end = frontmatter_end(bom_doc);
         assert_eq!(&bom_doc[end..], "<h1>Hello</h1>\n");
+    }
+
+    #[test]
+    fn find_tag_returns_none_for_frontmatter_offset() {
+        let doc = "---\nconst a = '<p>hi</p>';\n---\n<h1>Hello</h1>\n";
+        let loc = Location {
+            file: "src/pages/index.astro".to_string(),
+            line: 2,
+            column: 14,
+            name: "p".to_string(),
+        };
+        assert!(find_tag(doc, &loc).is_none());
     }
 }

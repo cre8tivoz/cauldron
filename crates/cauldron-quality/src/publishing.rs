@@ -194,26 +194,29 @@ fn parse_porcelain_z(raw: &str) -> Vec<GitChange> {
     let mut i = 0;
     while i < entries.len() {
         let entry = entries[i];
-        if entry.len() < 4 {
+        let bytes = entry.as_bytes();
+        if bytes.len() < 4 {
             i += 1;
             continue;
         }
-        let status = entry[..2].trim().to_string();
-        let file = &entry[3..];
-        if (entry.starts_with('R') || entry.starts_with('C')) && i + 1 < entries.len() {
+        let x = bytes[0];
+        let y = bytes[1];
+        let status = entry.get(..2).unwrap_or("").trim().to_string();
+        let file = entry.get(3..).unwrap_or("");
+        if (matches!(x, b'R' | b'C') || matches!(y, b'R' | b'C')) && i + 1 < entries.len() {
             let from = entries[i + 1];
             out.push(GitChange {
                 status,
                 file: format!("{from} → {file}"),
             });
             i += 2;
-        } else {
-            out.push(GitChange {
-                status,
-                file: file.to_string(),
-            });
-            i += 1;
+            continue;
         }
+        out.push(GitChange {
+            status,
+            file: file.to_string(),
+        });
+        i += 1;
     }
     out
 }
@@ -257,7 +260,7 @@ pub async fn repo_state(root: &Path) -> RepoState {
         return empty;
     }
 
-    let branch = run_cmd(
+    let branch = match run_cmd(
         &git,
         &["rev-parse", "--abbrev-ref", "HEAD"],
         root,
@@ -265,10 +268,21 @@ pub async fn repo_state(root: &Path) -> RepoState {
         &[],
     )
     .await
-    .ok()
-    .filter(|(ok, _, _)| *ok)
-    .map(|(_, out, _)| out.trim().to_string())
-    .unwrap_or_default();
+    {
+        Ok((true, out, _)) => out.trim().to_string(),
+        _ => run_cmd(
+            &git,
+            &["symbolic-ref", "--short", "HEAD"],
+            root,
+            Duration::from_secs(10),
+            &[],
+        )
+        .await
+        .ok()
+        .filter(|(ok, _, _)| *ok)
+        .map(|(_, out, _)| out.trim().to_string())
+        .unwrap_or_default(),
+    };
 
     let changes = run_cmd(
         &git,
@@ -646,23 +660,78 @@ pub async fn export_static_site(root: &Path) -> StaticExportResult {
     }
 }
 
+fn prefix_root_relative_url(url: &str, base: &str) -> String {
+    if !url.starts_with('/') || url.starts_with("//") {
+        return url.to_string();
+    }
+    if url == base || url.starts_with(&format!("{base}/")) {
+        return url.to_string();
+    }
+    format!("{base}{url}")
+}
+
 /// Rewrites root-relative asset/link paths in HTML/CSS for project-subpath GitHub Pages (`/<repo>/`).
 pub fn rewrite_github_pages_base(content: &str, repo_name: &str, is_css: bool) -> String {
     let base = format!("/{}", repo_name.trim_matches('/'));
+    if base == "/" {
+        return content.to_string();
+    }
     if is_css {
         static CSS_URL_RE: OnceLock<Regex> = OnceLock::new();
         let re = CSS_URL_RE.get_or_init(|| {
-            Regex::new(r#"url\(\s*(['"]?)/([^/])"#).unwrap_or_else(|_| unreachable!())
+            Regex::new(r#"url\(\s*(['"]?)(/[^)'"]*)"#).unwrap_or_else(|_| unreachable!())
         });
-        re.replace_all(content, format!("url($1{base}/$2"))
-            .to_string()
+        re.replace_all(content, |caps: &regex::Captures<'_>| {
+            let quote = caps.get(1).map_or("", |m| m.as_str());
+            let url = caps.get(2).map_or("", |m| m.as_str());
+            format!("url({quote}{}", prefix_root_relative_url(url, &base))
+        })
+        .to_string()
     } else {
         static ATTR_RE: OnceLock<Regex> = OnceLock::new();
-        let re = ATTR_RE.get_or_init(|| {
-            Regex::new(r#"\b(href|src|action|poster)\s*=\s*(["'])/([^/])"#)
+        static SRCSET_RE: OnceLock<Regex> = OnceLock::new();
+        let attr_re = ATTR_RE.get_or_init(|| {
+            Regex::new(r#"\b(href|src|action|poster)\s*=\s*(["'])(/[^"']*)"#)
                 .unwrap_or_else(|_| unreachable!())
         });
-        re.replace_all(content, format!("$1=$2{base}/$3"))
+        let pass1 = attr_re.replace_all(content, |caps: &regex::Captures<'_>| {
+            let attr = caps.get(1).map_or("", |m| m.as_str());
+            let quote = caps.get(2).map_or("", |m| m.as_str());
+            let url = caps.get(3).map_or("", |m| m.as_str());
+            format!("{attr}={quote}{}", prefix_root_relative_url(url, &base))
+        });
+        let srcset_re = SRCSET_RE.get_or_init(|| {
+            Regex::new(r#"\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')"#)
+                .unwrap_or_else(|_| unreachable!())
+        });
+        srcset_re
+            .replace_all(&pass1, |caps: &regex::Captures<'_>| {
+                let (quote, raw) = if let Some(m) = caps.get(1) {
+                    ('"', m.as_str())
+                } else {
+                    ('\'', caps.get(2).map_or("", |m| m.as_str()))
+                };
+                let rewritten = raw
+                    .split(',')
+                    .map(|part| {
+                        let trimmed = part.trim();
+                        if trimmed.is_empty() {
+                            return String::new();
+                        }
+                        if let Some((url, desc)) = trimmed.split_once(char::is_whitespace) {
+                            format!(
+                                "{} {}",
+                                prefix_root_relative_url(url, &base),
+                                desc.trim_start()
+                            )
+                        } else {
+                            prefix_root_relative_url(trimmed, &base)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("srcset={quote}{rewritten}{quote}")
+            })
             .to_string()
     }
 }
@@ -1519,12 +1588,31 @@ mod tests {
 
     #[test]
     fn rewrites_github_pages_root_relative_paths() {
-        let html =
-            r#"<link href="/styles.css"><img src="/images/a.webp"><a href="//cdn.example/x">"#;
+        let html = r#"<link href="/styles.css"><link href="/my-site/already.css"><img src="/images/a.webp" srcset="/img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x"><a href="//cdn.example/x">"#;
         let out = rewrite_github_pages_base(html, "my-site", false);
         assert!(out.contains(r#"href="/my-site/styles.css""#));
+        assert!(out.contains(r#"href="/my-site/already.css""#));
         assert!(out.contains(r#"src="/my-site/images/a.webp""#));
+        assert!(out.contains(
+            r#"srcset="/my-site/img-1x.webp 1x, /my-site/img-2x.webp 2x, //cdn.example/img-3x.webp 3x""#
+        ));
         assert!(out.contains(r#"href="//cdn.example/x""#));
+
+        let css = r"body{background:url('/bg.png');mask:url('/my-site/mask.svg');}";
+        let css_out = rewrite_github_pages_base(css, "my-site", true);
+        assert!(css_out.contains("url('/my-site/bg.png')"));
+        assert!(css_out.contains("url('/my-site/mask.svg')"));
+    }
+
+    #[test]
+    fn parse_porcelain_z_handles_worktree_renames_and_utf8() {
+        let raw = " R new-name.md\0old-name.md\0M  café.astro\0";
+        let changes = parse_porcelain_z(raw);
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0].status, "R");
+        assert_eq!(changes[0].file, "old-name.md → new-name.md");
+        assert_eq!(changes[1].status, "M");
+        assert_eq!(changes[1].file, "café.astro");
     }
 
     #[test]

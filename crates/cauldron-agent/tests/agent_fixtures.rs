@@ -21,9 +21,9 @@ use cauldron_agent::{
     AgentEvent, AgentTool, AiFailureKind, AiProvider, AiSettings, ChatMessage, CliAgentOptions,
     KeyStore, KeyStoreError, KeychainBackend, McpConnection, OpenRouterRequest, PromptContext,
     RETIRED_ANTHROPIC_MESSAGE, ai_failure_copy, build_prompt, check_hermes_profile_status_in,
-    classify_status, clear_hermes_connection, create_hermes_cauldron_profile_in,
+    classify_status, clear_hermes_connection_at, create_hermes_cauldron_profile_in,
     hermes_pickup_wait_ms, is_safe_session_id, run_cli_agent, run_openrouter_agent, test_model,
-    trim_history, write_hermes_connection,
+    trim_history, write_hermes_connection_at,
 };
 use cauldron_catalogue::find_direction;
 use cauldron_mcp::tools_for;
@@ -415,10 +415,6 @@ async fn hermes_protocol_and_env_fixtures_all_pass() {
     let temp = tempfile::tempdir().expect("tempdir");
     let root = temp.path().to_path_buf();
     let env_file = root.join("hermes-profile.env");
-    // SAFETY: test-only env var isolated to this test binary.
-    // Instead of unsafe env mutation, test the Hermes binary env args directly and
-    // verify write_hermes_connection behavior via a temp dir test below.
-    let _ = env_file;
 
     // 20 & 21: Hermes argv, env vars, and --resume
     let bin = write_node_fixture(
@@ -476,10 +472,30 @@ console.log(JSON.stringify({type:'result',subtype:'success',result:'fixture repl
     .await;
     assert!(matches!(evs.last(), Some(AgentEvent::Error { text }) if text.contains("code 3")));
 
-    // 23: hermes_pickup_wait_ms + safe clear/write without creating missing dirs
+    // 23: hermes_pickup_wait_ms + safe clear/write without touching real ~/.hermes
     assert_eq!(hermes_pickup_wait_ms(Some(i64::MAX / 2)), 0);
-    let _ = write_hermes_connection("http://127.0.0.1:9/mcp", "code");
-    let _ = clear_hermes_connection();
+    let missing_env = root.join("missing-dir/.env");
+    assert!(!write_hermes_connection_at(
+        &missing_env,
+        "http://127.0.0.1:9/mcp",
+        "code"
+    ));
+    assert!(!missing_env.exists());
+
+    fs::write(&env_file, "EXISTING=1\n").expect("seed temp hermes env");
+    assert!(write_hermes_connection_at(
+        &env_file,
+        "http://127.0.0.1:9/mcp",
+        "code"
+    ));
+    let written = fs::read_to_string(&env_file).expect("read temp hermes env");
+    assert!(written.contains("EXISTING=1"));
+    assert!(written.contains("CAULDRON_MCP_URL=http://127.0.0.1:9/mcp"));
+    assert!(written.contains("CAULDRON_MCP_CODE=code"));
+
+    assert!(clear_hermes_connection_at(&env_file));
+    let cleared = fs::read_to_string(&env_file).expect("read cleared temp hermes env");
+    assert_eq!(cleared, "EXISTING=1\n");
 }
 
 #[tokio::test]
