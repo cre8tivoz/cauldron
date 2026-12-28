@@ -20,9 +20,10 @@ use axum::routing::post;
 use cauldron_agent::{
     AgentEvent, AgentTool, AiFailureKind, AiProvider, AiSettings, ChatMessage, CliAgentOptions,
     KeyStore, KeyStoreError, KeychainBackend, McpConnection, OpenRouterRequest, PromptContext,
-    RETIRED_ANTHROPIC_MESSAGE, ai_failure_copy, build_prompt, classify_status,
-    clear_hermes_connection, hermes_pickup_wait_ms, is_safe_session_id, run_cli_agent,
-    run_openrouter_agent, test_model, trim_history, write_hermes_connection,
+    RETIRED_ANTHROPIC_MESSAGE, ai_failure_copy, build_prompt, check_hermes_profile_status_in,
+    classify_status, clear_hermes_connection, create_hermes_cauldron_profile_in,
+    hermes_pickup_wait_ms, is_safe_session_id, run_cli_agent, run_openrouter_agent, test_model,
+    trim_history, write_hermes_connection,
 };
 use cauldron_catalogue::find_direction;
 use cauldron_mcp::tools_for;
@@ -914,4 +915,58 @@ async fn retired_anthropic_settings_are_detected_and_migrated_cleanly() {
         ks.read_key(AiProvider::Openrouter).as_deref(),
         Some("sk-or-keep")
     );
+}
+
+#[tokio::test]
+async fn hermes_profile_status_and_opt_in_creation_work_cleanly() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path();
+    let profile_dir = root.join("profiles/cauldron");
+
+    // Missing Hermes CLI reports installed=false without touching disk.
+    let missing_cli = check_hermes_profile_status_in(&profile_dir, None);
+    assert!(!missing_cli.installed);
+    assert!(!missing_cli.profile_exists);
+    assert!(!profile_dir.exists());
+
+    // Fake Hermes binary asserting exact argv and creating profile dir on success.
+    let ok_bin = write_node_fixture(
+        root,
+        "hermes-create-ok",
+        &format!(
+            r#"
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (JSON.stringify(args) !== JSON.stringify(['profile', 'create', 'cauldron'])) {{
+  console.error('unexpected args: ' + JSON.stringify(args));
+  process.exit(2);
+}}
+fs.mkdirSync({}, {{ recursive: true }});
+"#,
+            serde_json::to_string(&profile_dir.to_string_lossy().into_owned()).expect("json")
+        ),
+    );
+    let before = check_hermes_profile_status_in(&profile_dir, Some(&ok_bin));
+    assert!(before.installed);
+    assert!(!before.profile_exists);
+    assert!(!profile_dir.exists());
+
+    let created = create_hermes_cauldron_profile_in(&profile_dir, Some(ok_bin))
+        .await
+        .expect("create profile succeeds");
+    assert!(created.installed);
+    assert!(created.profile_exists);
+    assert!(profile_dir.is_dir());
+
+    // Failing Hermes binary surfaces stderr visibly.
+    let missing_profile_dir = root.join("profiles/cauldron-fail");
+    let fail_bin = write_node_fixture(
+        root,
+        "hermes-create-fail",
+        r#"console.error('permission denied'); process.exit(1);"#,
+    );
+    let err = create_hermes_cauldron_profile_in(&missing_profile_dir, Some(fail_bin))
+        .await
+        .expect_err("create profile should fail");
+    assert!(err.contains("permission denied"), "err={err}");
 }

@@ -229,6 +229,8 @@ pub fn run() {
             commands::agents::cauldron_ai_key_save,
             commands::agents::cauldron_ai_key_remove,
             commands::agents::cauldron_ai_test,
+            commands::agents::cauldron_hermes_status,
+            commands::agents::cauldron_hermes_create_profile,
             commands::site::cauldron_open_external,
         ]);
 

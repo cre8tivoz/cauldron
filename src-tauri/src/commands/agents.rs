@@ -8,7 +8,8 @@ use std::sync::Arc;
 use cauldron_agent::{
     AgentEvent, AgentTool, AiFailureKind, AiProvider, CliAgentOptions, McpConnection,
     ModelTestResult, OpenRouterRequest, PromptContext, RETIRED_ANTHROPIC_MESSAGE, build_prompt,
-    key_history_key, run_cli_agent, run_openrouter_agent, test_model, trim_history,
+    create_hermes_cauldron_profile, hermes_profile_status, key_history_key, run_cli_agent,
+    run_openrouter_agent, test_model, trim_history,
 };
 use cauldron_core::{
     CssRuleChange, FileOwnership, FileStatus, FinishOptions, HighlightedPart, OtherChangedPage,
@@ -1106,6 +1107,24 @@ pub async fn cauldron_ai_test(state: State<'_, AppState>) -> Result<Value, Strin
     };
     let result = test_model(&settings, key.as_deref()).await;
     Ok(ai_test_response_json(&result))
+}
+
+/// Reports whether the Hermes CLI is installed and whether its `cauldron` profile exists.
+#[tauri::command]
+pub async fn cauldron_hermes_status() -> Result<Value, String> {
+    let status = tokio::task::spawn_blocking(hermes_profile_status)
+        .await
+        .map_err(|err| format!("Could not check Hermes status: {err}"))?;
+    serde_json::to_value(status).map_err(|err| format!("Could not serialize Hermes status: {err}"))
+}
+
+/// Creates the Hermes `cauldron` profile after explicit user confirmation.
+#[tauri::command]
+pub async fn cauldron_hermes_create_profile() -> Result<Value, String> {
+    match create_hermes_cauldron_profile(None).await {
+        Ok(status) => Ok(json!({ "ok": true, "status": status })),
+        Err(problem) => Ok(json!({ "ok": false, "problem": problem })),
+    }
 }
 
 #[cfg(test)]

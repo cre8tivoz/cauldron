@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AiKeySettings } from './AiKeySettings';
+import { HermesSetupNotice } from './HermesSetupNotice';
 import { Button } from './ui/button';
 import {
   Bubble,
@@ -321,6 +322,7 @@ export function AgentPanel({
           </div>
         )}
         {tool === 'key' ? <AiKeySettings disabled={running} /> : null}
+        {tool === 'hermes' ? <HermesSetupNotice disabled={running} /> : null}
       </div>
 
       {/* 2. Unified Conversation & Run Stream */}
