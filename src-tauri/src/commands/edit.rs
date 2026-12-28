@@ -18,7 +18,7 @@ use cauldron_edit::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::{
     ActiveSelection, AppState, HistoryFlags, InnerState, SelectionAttribute,
@@ -740,16 +740,43 @@ pub async fn cauldron_redo(app: AppHandle, state: State<'_, AppState>) -> Result
     Ok(json!({ "ok": res.ok, "problem": res.problem }))
 }
 
-/// Host-editor text undo hook.
-#[tauri::command]
-pub fn cauldron_text_undo() -> bool {
-    true
+fn text_edit_script(command: &str) -> Option<&'static str> {
+    match command {
+        "undo" => Some("document.execCommand('undo');"),
+        "redo" => Some("document.execCommand('redo');"),
+        _ => None,
+    }
 }
 
-/// Host-editor text redo hook.
+fn run_editor_text_command(app: &AppHandle, command: &str) -> bool {
+    let Some(script) = text_edit_script(command) else {
+        return false;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        eprintln!("Could not run text {command}: main window is unavailable.");
+        return false;
+    };
+    match window.eval(script) {
+        Ok(()) => true,
+        Err(err) => {
+            let message = format!("Could not run text {command}: {err}");
+            eprintln!("{message}");
+            let _ = app.emit_to("main", "cauldron:problem", message);
+            false
+        }
+    }
+}
+
+/// Runs native webview text undo inside the focused input in the `"main"` editor webview.
 #[tauri::command]
-pub fn cauldron_text_redo() -> bool {
-    true
+pub fn cauldron_text_undo(app: AppHandle) -> bool {
+    run_editor_text_command(&app, "undo")
+}
+
+/// Runs native webview text redo inside the focused input in the `"main"` editor webview.
+#[tauri::command]
+pub fn cauldron_text_redo(app: AppHandle) -> bool {
+    run_editor_text_command(&app, "redo")
 }
 
 /// Saves crash-recovery drafts for the currently open site.
@@ -2215,5 +2242,19 @@ mod tests {
             visit["fields"]["title"]["value"],
             json!("Visit & Hours — Bread & \"Butter\"")
         );
+    }
+
+    #[test]
+    fn text_edit_script_only_allows_undo_and_redo() {
+        assert_eq!(
+            text_edit_script("undo"),
+            Some("document.execCommand('undo');")
+        );
+        assert_eq!(
+            text_edit_script("redo"),
+            Some("document.execCommand('redo');")
+        );
+        assert_eq!(text_edit_script("delete"), None);
+        assert_eq!(text_edit_script(""), None);
     }
 }
