@@ -73,7 +73,18 @@ export function PageOutline({
 
   const pageRef = useRef<string>(page);
   pageRef.current = page;
+  const siteRootRef = useRef<string | null>(site?.root ?? null);
+  siteRootRef.current = site?.root ?? null;
+  const mountedRef = useRef(true);
   const loadRequestRef = useRef(0);
+  const mutationReqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const anchorButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -114,6 +125,11 @@ export function PageOutline({
     const requestId = ++loadRequestRef.current;
     setLoading(true);
     setMessage(null);
+    setSections([]);
+    setCurrentHash(null);
+    setEditingAnchorIndex(null);
+    setAnchorValue('');
+    setInsertingAtIndex(null);
     try {
       const res = await window.cauldron.pageSections(targetPage);
       if (loadRequestRef.current !== requestId) return;
@@ -121,10 +137,14 @@ export function PageOutline({
         setSections(res.sections);
         setCurrentHash(res.hash ?? null);
       } else {
+        setSections([]);
+        setCurrentHash(null);
         setMessage(res.problem ?? 'Could not read page sections.');
       }
     } catch (e) {
       if (loadRequestRef.current !== requestId) return;
+      setSections([]);
+      setCurrentHash(null);
       setMessage(String(e));
     } finally {
       if (loadRequestRef.current === requestId) {
@@ -221,6 +241,9 @@ export function PageOutline({
     if (res.ok && res.sections) {
       setSections(res.sections);
       if (res.hash) setCurrentHash(res.hash);
+      setEditingAnchorIndex(null);
+      setAnchorValue('');
+      setInsertingAtIndex(null);
     } else {
       setMessage(res.problem ?? 'Action failed.');
     }
@@ -239,17 +262,30 @@ export function PageOutline({
       setMessage('Read the page before editing.');
       return false;
     }
+    const originSite = site?.root ?? null;
+    const originPage = pageRef.current;
+    const loadGen = loadRequestRef.current;
+    const mutReq = ++mutationReqRef.current;
+    const isStale = () =>
+      !mountedRef.current ||
+      siteRootRef.current !== originSite ||
+      pageRef.current !== originPage ||
+      loadRequestRef.current !== loadGen;
     setLoading(true);
     setMessage(null);
     try {
       const res = await action(currentHash);
+      if (isStale()) return false;
       await updateAfterMutation(res);
       return res.ok;
     } catch (e) {
+      if (isStale()) return false;
       setMessage(String(e));
       return false;
     } finally {
-      setLoading(false);
+      if (!isStale() && mutationReqRef.current === mutReq) {
+        setLoading(false);
+      }
     }
   };
 

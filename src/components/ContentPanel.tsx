@@ -68,6 +68,9 @@ export function ContentPanel({
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Record<string, string> | null>(null);
+  const [pendingSwitchFile, setPendingSwitchFile] = useState<string | null>(
+    null,
+  );
 
   const loadRequestIdRef = useRef(0);
   const openRequestIdRef = useRef(0);
@@ -93,6 +96,7 @@ export function ContentPanel({
       setProblem(null);
       setSaved(null);
       setConflict(null);
+      setPendingSwitchFile(null);
       const result = await window.cauldron.entry(file);
       if (openRequestIdRef.current !== reqId) return null;
       if ('problem' in result) {
@@ -186,11 +190,13 @@ export function ContentPanel({
           schemaHash: targetEntry.schemaHash,
         })
         .then((saved) => {
-          if (
-            saved &&
-            nextValue === null &&
-            draftWriteGenRef.current.get(key) === gen
-          ) {
+          if (!saved) {
+            const msg = 'That change could not be kept as a draft.';
+            console.error('[ContentPanel] contentDraft returned false:', key);
+            setProblem(msg);
+            return;
+          }
+          if (nextValue === null && draftWriteGenRef.current.get(key) === gen) {
             touchedDraftKeysRef.current.delete(key);
           }
         })
@@ -332,6 +338,36 @@ export function ContentPanel({
     );
   };
 
+  const selectEntry = useCallback(
+    (file: string) => {
+      if (file === openFileRef.current) return;
+      if (dirty) {
+        setPendingSwitchFile(file);
+        return;
+      }
+      void open(file, {}, undefined, true);
+    },
+    [dirty, open],
+  );
+
+  const confirmSwitchEntry = useCallback(async () => {
+    const nextFile = pendingSwitchFile;
+    if (!nextFile) return;
+    if (site?.root && discardDraftsRef?.current) {
+      const res = await discardDraftsRef.current(site.root);
+      if (!res.ok) {
+        const msg =
+          res.problem ?? 'Unsaved content drafts could not be discarded.';
+        console.error('[ContentPanel]', msg);
+        setProblem(msg);
+        setPendingSwitchFile(null);
+        return;
+      }
+    }
+    setPendingSwitchFile(null);
+    await open(nextFile, {}, undefined, true);
+  }, [discardDraftsRef, open, pendingSwitchFile, site?.root]);
+
   const useDisk = async () => {
     if (!openFile || !conflict) return;
     keepDraft(conflict.field ?? CONTENT_RAW_TEXT_FIELD, null);
@@ -374,6 +410,30 @@ export function ContentPanel({
       ) : null}
 
       {saved ? <div className="notice good mt-3">{saved}</div> : null}
+
+      {pendingSwitchFile ? (
+        <div className="notice mt-3" role="alert">
+          <strong>Unsaved content changes.</strong> Discard your changes before
+          opening <code className="mono">{pendingSwitchFile}</code>?
+          <div className="notice-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPendingSwitchFile(null)}
+            >
+              Keep editing
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void confirmSwitchEntry()}
+            >
+              Discard changes
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {conflict ? (
         <div className="notice bad mt-3" role="alert">
@@ -428,7 +488,7 @@ export function ContentPanel({
                             ? 'border-violet bg-violet-soft font-semibold text-violet hover:bg-violet-soft'
                             : ''
                         }`}
-                        onClick={() => void open(item.file)}
+                        onClick={() => selectEntry(item.file)}
                         title={item.id}
                       >
                         {/* The sidebar is a fixed width: a long id truncates,

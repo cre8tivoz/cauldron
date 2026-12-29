@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import {
   ensureSpecimenFontsLoaded,
@@ -29,6 +29,17 @@ export function DesignPanel({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+  const mountedRef = useRef(true);
+  const siteRootRef = useRef<string | null>(site?.root ?? null);
+  siteRootRef.current = site?.root ?? null;
+  const chooseReqIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     void window.cauldron.directions().then(setDirections);
@@ -39,20 +50,47 @@ export function DesignPanel({
   }, []);
 
   const choose = async (direction: CauldronDirectionSummary) => {
+    const originRoot = site?.root ?? null;
+    const reqId = ++chooseReqIdRef.current;
     setNotice(null);
-    const result = await window.cauldron.setDirection(direction.id);
-    if (!result.ok) {
+    try {
+      const result = await window.cauldron.setDirection(direction.id);
+      if (
+        !mountedRef.current ||
+        siteRootRef.current !== originRoot ||
+        chooseReqIdRef.current !== reqId
+      ) {
+        return;
+      }
+      if (!result.ok) {
+        setNotice({
+          ok: false,
+          text: result.problem ?? 'That direction could not be saved.',
+        });
+        return;
+      }
+      setNotice({
+        ok: true,
+        text: `${direction.name} is now this site's design direction.`,
+      });
+      onChosen(direction);
+    } catch (error) {
+      if (
+        !mountedRef.current ||
+        siteRootRef.current !== originRoot ||
+        chooseReqIdRef.current !== reqId
+      ) {
+        return;
+      }
+      console.error('Could not save design direction:', error);
       setNotice({
         ok: false,
-        text: result.problem ?? 'That direction could not be saved.',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'That direction could not be saved.',
       });
-      return;
     }
-    setNotice({
-      ok: true,
-      text: `${direction.name} is now this site's design direction.`,
-    });
-    onChosen(direction);
   };
 
   return (

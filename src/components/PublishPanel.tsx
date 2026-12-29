@@ -232,7 +232,26 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
           isAuthError: Boolean(res.isAuthError),
         });
       }
-      setState(await window.cauldron.repoState());
+      try {
+        setState(await window.cauldron.repoState());
+      } catch (refreshError) {
+        const detail =
+          refreshError instanceof Error
+            ? refreshError.message
+            : String(refreshError);
+        console.error(
+          '[PublishPanel] Failed to refresh repository state after deploy:',
+          refreshError,
+        );
+        setDeployResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                message: `${prev.message} (Could not refresh Git status: ${detail})`,
+              }
+            : prev,
+        );
+      }
     } catch (e) {
       setDeployResult({
         ok: false,
@@ -393,7 +412,7 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
                     To deploy directly to GitHub Pages, install{' '}
                     <code className="mono">gh</code> and run{' '}
                     <code className="mono">gh auth login</code> in your
-                    terminal. Your static site is built and ready locally.
+                    terminal, then deploy again.
                   </>
                 ) : (
                   <>
