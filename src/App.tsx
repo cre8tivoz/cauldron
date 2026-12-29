@@ -666,8 +666,10 @@ export function App() {
     const offAgentDone = window.cauldron.on(
       'cauldron:agent-done',
       (payload: never) => {
-        const result = payload as { note: string };
-        setAgentStream((current) => finishAgentStream(current, result.note));
+        const result = payload as { runId?: string; note: string };
+        setAgentStream((current) =>
+          finishAgentStream(current, result.note, result.runId),
+        );
         void refreshAgentRuns();
         if (currentSiteRootRef.current) void refreshSitePages();
       },

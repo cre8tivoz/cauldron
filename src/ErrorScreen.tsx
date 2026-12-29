@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Button } from './components/ui/button';
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -22,8 +23,12 @@ export class ErrorScreen extends Component<Props, State> {
           <h1>Cauldron hit a problem</h1>
           <p>{this.state.error.message}</p>
           <p className="crash-hint">
-            Reload with ⌘R. If it happens again, the details are in the console.
+            Try reloading Cauldron below, or quit and reopen the app. If it
+            happens again, the details are in the console.
           </p>
+          <Button type="button" onClick={() => window.location.reload()}>
+            Reload Cauldron
+          </Button>
         </main>
       );
     }

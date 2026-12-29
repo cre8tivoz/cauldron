@@ -217,13 +217,16 @@ export function AgentPanel({
   const spent = new Set<AgentTurn>();
 
   const streamFollowKey = `${turns.length}:${lines.length}:${lines.at(-1)?.text.length ?? 0}:${running ? 1 : 0}`;
-  const streamResetKey = `${turns.length}:${activePrompt ?? ''}`;
+  const streamResetKey = stream.requestNonce;
 
   const send = async () => {
     if (!site || request.trim() === '' || running) return;
     const promptText = request.trim();
     setRequest('');
-    await onSend(tool, promptText);
+    const outcome = await onSend(tool, promptText);
+    if (!outcome.ok) {
+      setRequest((current) => (current === '' ? promptText : current));
+    }
   };
 
   const toggle = async (run: CauldronRun) => {
@@ -348,7 +351,7 @@ export function AgentPanel({
           !activePrompt ? (
             <div className="agent-welcome-card">
               <Sparkles
-                className="mx-auto mb-2 size-5 text-accent"
+                className="mx-auto mb-2 size-5 text-violet"
                 aria-hidden="true"
               />
               <h4>Ask Cauldron’s Agent</h4>
@@ -380,9 +383,12 @@ export function AgentPanel({
           ) : null}
 
           {chronologicalRuns.map((run) => {
-            const pairedTurn = turns.find(
-              (turn) => turn.prompt === run.prompt && !spent.has(turn),
-            );
+            const pairedTurn =
+              turns.find((turn) => turn.runId === run.id && !spent.has(turn)) ??
+              turns.find(
+                (turn) =>
+                  !turn.runId && turn.prompt === run.prompt && !spent.has(turn),
+              );
             if (pairedTurn) spent.add(pairedTurn);
             const hasClashes = run.problems && run.problems.length > 0;
             const isFailed = run.status === 'failed' || hasClashes;

@@ -30,6 +30,7 @@ export type AgentStreamLine = {
 };
 
 export type AgentTurn = {
+  runId?: string;
   prompt: string;
   lines: AgentStreamLine[];
 };
@@ -41,6 +42,8 @@ export type AgentStreamState = {
   running: boolean;
   activePrompt: string | null;
   message: string | null;
+  /** Monotonic counter bumped only when a new user request starts. */
+  requestNonce: number;
 };
 
 export const INITIAL_AGENT_STREAM: AgentStreamState = {
@@ -49,6 +52,7 @@ export const INITIAL_AGENT_STREAM: AgentStreamState = {
   running: false,
   activePrompt: null,
   message: null,
+  requestNonce: 0,
 };
 
 /** Resets live stream state when a new agent request starts. */
@@ -62,6 +66,7 @@ export function beginAgentStream(
     running: true,
     activePrompt: promptText,
     message: null,
+    requestNonce: state.requestNonce + 1,
   };
 }
 
@@ -73,6 +78,7 @@ export function failAgentStream(
   return {
     ...state,
     running: false,
+    activePrompt: state.lines.length === 0 ? null : state.activePrompt,
     message: problem,
   };
 }
@@ -131,9 +137,14 @@ export function applyAgentStreamEvent(
 export function finishAgentStream(
   state: AgentStreamState,
   note: string,
+  runId?: string,
 ): AgentStreamState {
   const turn: AgentTurn | null = state.activePrompt
-    ? { prompt: state.activePrompt, lines: state.lines }
+    ? {
+        ...(runId ? { runId } : {}),
+        prompt: state.activePrompt,
+        lines: state.lines,
+      }
     : null;
   return {
     ...state,

@@ -27,7 +27,9 @@
     --accent-border: rgba(91, 60, 196, 0.3);
     --danger: #b3261e;
     --danger-soft: rgba(179, 38, 30, 0.1);
-    --ok: #1f7a45;
+    --ok: #166534;
+    --ok-soft: rgba(22, 101, 52, 0.12);
+    --serp-link: #1a56db;
     /*
      * Space scale (Camillo's rule: the token layer exists before any
      * primitive consumes it). Two-pixel half-steps under an eight-point
@@ -89,6 +91,8 @@
       --danger: #ff8f86;
       --danger-soft: rgba(255, 143, 134, 0.12);
       --ok: #6ee7a0;
+      --ok-soft: rgba(110, 231, 160, 0.14);
+      --serp-link: #8ab4f8;
     }
   }
 
@@ -3645,8 +3649,8 @@
   }
 
   .seo-tag-ok {
-    background: rgba(56, 161, 105, 0.16);
-    color: #38a169;
+    background: var(--ok-soft);
+    color: var(--ok);
   }
 
   .seo-tag-warn {
@@ -3811,7 +3815,7 @@
   .seo-serp-title {
     font-size: 16px;
     font-weight: 600;
-    color: #4c8bf5;
+    color: var(--serp-link);
     line-height: 1.3;
   }
 
