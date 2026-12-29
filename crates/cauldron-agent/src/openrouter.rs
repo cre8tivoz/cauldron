@@ -15,12 +15,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::events::AgentEvent;
-use crate::keys::{AiProvider, AiSettings, RETIRED_ANTHROPIC_MESSAGE};
+use crate::keys::{AiProvider, AiSettings, RETIRED_ANTHROPIC_MESSAGE, validate_base_url};
 
 /// Maximum tool-calling iterations per user turn.
 pub const KEY_AGENT_MAX_STEPS: usize = 24;
 /// Maximum retained conversation messages per `(root, provider)`.
 pub const KEY_HISTORY_LIMIT: usize = 40;
+/// Maximum buffered bytes allowed for a single SSE line before aborting the stream.
+const MAX_SSE_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Failure categories reported to the user and console (never raw provider text).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +173,42 @@ fn build_request(
     req
 }
 
+fn validate_probe_response(val: &Value, provider_label: &str) -> ModelTestResult {
+    if let Some(err_obj) = val.get("error").filter(|e| !e.is_null()) {
+        let code = err_obj
+            .get("code")
+            .and_then(Value::as_u64)
+            .and_then(|c| u16::try_from(c).ok());
+        let kind = code.map_or(AiFailureKind::Unknown, classify_status);
+        return ModelTestResult {
+            ok: false,
+            failure: Some(kind),
+            problem: Some(ai_failure_copy(kind, provider_label)),
+        };
+    }
+    let has_completion = val
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|choices| choices.first())
+        .is_some_and(|first| {
+            first.get("message").is_some_and(Value::is_object)
+                || first.get("text").is_some_and(Value::is_string)
+        });
+    if has_completion {
+        ModelTestResult {
+            ok: true,
+            failure: None,
+            problem: None,
+        }
+    } else {
+        ModelTestResult {
+            ok: false,
+            failure: Some(AiFailureKind::Unknown),
+            problem: Some(ai_failure_copy(AiFailureKind::Unknown, provider_label)),
+        }
+    }
+}
+
 /// Verifies connectivity and auth against the configured provider with a 16-token probe.
 pub async fn test_model(settings: &AiSettings, api_key: Option<&str>) -> ModelTestResult {
     if settings.provider.is_retired() {
@@ -178,6 +216,18 @@ pub async fn test_model(settings: &AiSettings, api_key: Option<&str>) -> ModelTe
             ok: false,
             failure: Some(AiFailureKind::Model),
             problem: Some(RETIRED_ANTHROPIC_MESSAGE.to_string()),
+        };
+    }
+
+    let effective_base = settings
+        .base_url
+        .as_deref()
+        .unwrap_or_else(|| settings.provider.default_base_url());
+    if let Err(msg) = validate_base_url(settings.provider, effective_base) {
+        return ModelTestResult {
+            ok: false,
+            failure: Some(AiFailureKind::Connection),
+            problem: Some(msg),
         };
     }
 
@@ -206,10 +256,16 @@ pub async fn test_model(settings: &AiSettings, api_key: Option<&str>) -> ModelTe
         .send()
         .await
     {
-        Ok(resp) if resp.status().is_success() => ModelTestResult {
-            ok: true,
-            failure: None,
-            problem: None,
+        Ok(resp) if resp.status().is_success() => match resp.json::<Value>().await {
+            Ok(val) => validate_probe_response(&val, settings.provider.label()),
+            Err(_) => ModelTestResult {
+                ok: false,
+                failure: Some(AiFailureKind::Unknown),
+                problem: Some(ai_failure_copy(
+                    AiFailureKind::Unknown,
+                    settings.provider.label(),
+                )),
+            },
         },
         Ok(resp) => {
             let kind = classify_status(resp.status().as_u16());
@@ -281,6 +337,14 @@ where
             text: RETIRED_ANTHROPIC_MESSAGE.to_string(),
         });
         return Err(AiFailureKind::Model);
+    }
+    let effective_base = settings
+        .base_url
+        .as_deref()
+        .unwrap_or_else(|| settings.provider.default_base_url());
+    if let Err(msg) = validate_base_url(settings.provider, effective_base) {
+        on_event(AgentEvent::Error { text: msg });
+        return Err(AiFailureKind::Connection);
     }
     let Ok(client) = reqwest::Client::builder()
         .timeout(Duration::from_secs(120))
@@ -357,6 +421,7 @@ where
         let mut step_text = String::new();
         let mut pending_calls: Vec<(String, String, String)> = Vec::new();
         let mut sse_buf: Vec<u8> = Vec::new();
+        let mut sse_state = SseStreamState::default();
         let mut stream = resp.bytes_stream();
 
         while let Some(chunk_res) = stream.next().await {
@@ -369,82 +434,53 @@ where
             };
             sse_buf.extend_from_slice(&bytes);
             while let Some(raw_line) = take_next_sse_line(&mut sse_buf) {
-                let line = raw_line.trim();
-                let Some(data) = line.strip_prefix("data:") else {
-                    continue;
-                };
-                let trimmed = data.trim();
-                if trimmed.is_empty() || trimmed == "[DONE]" {
-                    continue;
-                }
-                let Ok(val) = serde_json::from_str::<Value>(trimmed) else {
-                    continue;
-                };
-
-                // OpenRouter emits mid-stream failures on an already-committed HTTP 200 SSE stream
-                // as a top-level `error` object and/or `choices[0].finish_reason == "error"`.
-                if let Some(err_obj) = val.get("error") {
-                    let code = err_obj
-                        .get("code")
-                        .and_then(Value::as_u64)
-                        .and_then(|c| u16::try_from(c).ok());
-                    let kind = code.map_or(AiFailureKind::Unknown, classify_status);
+                if let Err(kind) = process_sse_line(
+                    &raw_line,
+                    &mut sse_state,
+                    &mut step_text,
+                    &mut final_reply,
+                    &mut pending_calls,
+                    &on_event,
+                ) {
                     on_event(AgentEvent::Error {
                         text: ai_failure_copy(kind, settings.provider.label()),
                     });
                     return Err(kind);
-                }
-                let first_choice = val.get("choices").and_then(|c| c.get(0));
-                if first_choice
-                    .and_then(|c| c.get("finish_reason"))
-                    .and_then(Value::as_str)
-                    == Some("error")
-                {
-                    let kind = AiFailureKind::Unknown;
-                    on_event(AgentEvent::Error {
-                        text: ai_failure_copy(kind, settings.provider.label()),
-                    });
-                    return Err(kind);
-                }
-                let Some(delta) = first_choice.and_then(|c| c.get("delta")) else {
-                    continue;
-                };
-
-                if let Some(text) = delta.get("content").and_then(Value::as_str)
-                    && !text.is_empty()
-                {
-                    step_text.push_str(text);
-                    final_reply.push_str(text);
-                    on_event(AgentEvent::Text {
-                        text: text.to_string(),
-                        delta: Some(true),
-                    });
-                }
-
-                if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
-                    for tc in calls {
-                        let idx = tc
-                            .get("index")
-                            .and_then(Value::as_u64)
-                            .and_then(|u| usize::try_from(u).ok())
-                            .unwrap_or(0);
-                        while pending_calls.len() <= idx {
-                            pending_calls.push((String::new(), String::new(), String::new()));
-                        }
-                        if let Some(id) = tc.get("id").and_then(Value::as_str) {
-                            pending_calls[idx].0.push_str(id);
-                        }
-                        if let Some(func) = tc.get("function") {
-                            if let Some(name) = func.get("name").and_then(Value::as_str) {
-                                pending_calls[idx].1.push_str(name);
-                            }
-                            if let Some(args) = func.get("arguments").and_then(Value::as_str) {
-                                pending_calls[idx].2.push_str(args);
-                            }
-                        }
-                    }
                 }
             }
+            if sse_buf.len() > MAX_SSE_LINE_BYTES {
+                let kind = AiFailureKind::Connection;
+                on_event(AgentEvent::Error {
+                    text: ai_failure_copy(kind, settings.provider.label()),
+                });
+                return Err(kind);
+            }
+        }
+        if !sse_buf.is_empty() {
+            let trailing = String::from_utf8_lossy(&sse_buf).into_owned();
+            if let Err(kind) = process_sse_line(
+                &trailing,
+                &mut sse_state,
+                &mut step_text,
+                &mut final_reply,
+                &mut pending_calls,
+                &on_event,
+            ) {
+                on_event(AgentEvent::Error {
+                    text: ai_failure_copy(kind, settings.provider.label()),
+                });
+                return Err(kind);
+            }
+        }
+
+        if !sse_state.saw_valid_chunk
+            || !(sse_state.saw_done_sentinel || sse_state.saw_finish_reason)
+        {
+            let kind = AiFailureKind::Connection;
+            on_event(AgentEvent::Error {
+                text: ai_failure_copy(kind, settings.provider.label()),
+            });
+            return Err(kind);
         }
 
         if pending_calls.is_empty() {
@@ -458,13 +494,21 @@ where
             return Ok(trim_history(&conversation, KEY_HISTORY_LIMIT));
         }
 
-        let tool_calls_json: Vec<Value> = pending_calls
+        let Ok(validated_calls) = validate_tool_calls(&pending_calls) else {
+            let kind = AiFailureKind::Unknown;
+            on_event(AgentEvent::Error {
+                text: ai_failure_copy(kind, settings.provider.label()),
+            });
+            return Err(kind);
+        };
+
+        let tool_calls_json: Vec<Value> = validated_calls
             .iter()
-            .map(|(id, name, args)| {
+            .map(|(id, name, raw_args, _)| {
                 json!({
                     "id": id,
                     "type": "function",
-                    "function": { "name": name, "arguments": args }
+                    "function": { "name": name, "arguments": raw_args }
                 })
             })
             .collect();
@@ -480,8 +524,7 @@ where
             tool_call_id: None,
         });
 
-        for (id, name, raw_args) in pending_calls {
-            let parsed_args: Value = serde_json::from_str(&raw_args).unwrap_or_else(|_| json!({}));
+        for (id, name, _raw_args, parsed_args) in validated_calls {
             let paths = parsed_args
                 .get("file")
                 .and_then(Value::as_str)
@@ -505,6 +548,122 @@ where
 
     on_event(AgentEvent::Done { text: final_reply });
     Ok(trim_history(&conversation, KEY_HISTORY_LIMIT))
+}
+
+#[derive(Default)]
+struct SseStreamState {
+    saw_valid_chunk: bool,
+    saw_done_sentinel: bool,
+    saw_finish_reason: bool,
+}
+
+fn process_sse_line<F>(
+    raw_line: &str,
+    state: &mut SseStreamState,
+    step_text: &mut String,
+    final_reply: &mut String,
+    pending_calls: &mut Vec<(String, String, String)>,
+    on_event: &F,
+) -> Result<(), AiFailureKind>
+where
+    F: Fn(AgentEvent) + Send + Sync,
+{
+    let line = raw_line.trim();
+    let Some(data) = line.strip_prefix("data:") else {
+        return Ok(());
+    };
+    let trimmed = data.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    if trimmed == "[DONE]" {
+        state.saw_done_sentinel = true;
+        return Ok(());
+    }
+    let val = serde_json::from_str::<Value>(trimmed).map_err(|_| AiFailureKind::Unknown)?;
+
+    // OpenRouter emits mid-stream failures on an already-committed HTTP 200 SSE stream
+    // as a top-level `error` object and/or `choices[0].finish_reason == "error"`.
+    if let Some(err_obj) = val.get("error").filter(|e| !e.is_null()) {
+        let code = err_obj
+            .get("code")
+            .and_then(Value::as_u64)
+            .and_then(|c| u16::try_from(c).ok());
+        return Err(code.map_or(AiFailureKind::Unknown, classify_status));
+    }
+
+    if val.get("choices").is_some_and(Value::is_array) {
+        state.saw_valid_chunk = true;
+    }
+    let first_choice = val.get("choices").and_then(|c| c.get(0));
+    if let Some(reason) = first_choice
+        .and_then(|c| c.get("finish_reason"))
+        .and_then(Value::as_str)
+    {
+        if reason == "error" {
+            return Err(AiFailureKind::Unknown);
+        }
+        if !reason.is_empty() {
+            state.saw_finish_reason = true;
+        }
+    }
+    let Some(delta) = first_choice.and_then(|c| c.get("delta")) else {
+        return Ok(());
+    };
+
+    if let Some(text) = delta.get("content").and_then(Value::as_str)
+        && !text.is_empty()
+    {
+        step_text.push_str(text);
+        final_reply.push_str(text);
+        on_event(AgentEvent::Text {
+            text: text.to_string(),
+            delta: Some(true),
+        });
+    }
+
+    if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
+        for tc in calls {
+            let idx = tc
+                .get("index")
+                .and_then(Value::as_u64)
+                .and_then(|u| usize::try_from(u).ok())
+                .unwrap_or(0);
+            while pending_calls.len() <= idx {
+                pending_calls.push((String::new(), String::new(), String::new()));
+            }
+            if let Some(id) = tc.get("id").and_then(Value::as_str) {
+                pending_calls[idx].0.push_str(id);
+            }
+            if let Some(func) = tc.get("function") {
+                if let Some(name) = func.get("name").and_then(Value::as_str) {
+                    pending_calls[idx].1.push_str(name);
+                }
+                if let Some(args) = func.get("arguments").and_then(Value::as_str) {
+                    pending_calls[idx].2.push_str(args);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_tool_calls(
+    pending_calls: &[(String, String, String)],
+) -> Result<Vec<(String, String, String, Value)>, ()> {
+    let mut validated = Vec::with_capacity(pending_calls.len());
+    for (id, name, raw_args) in pending_calls {
+        if name.trim().is_empty() {
+            return Err(());
+        }
+        let parsed_args = if raw_args.trim().is_empty() {
+            json!({})
+        } else {
+            serde_json::from_str::<Value>(raw_args).map_err(|_| ())?
+        };
+        validated.push((id.clone(), name.clone(), raw_args.clone(), parsed_args));
+    }
+    Ok(validated)
 }
 
 fn take_next_sse_line(buf: &mut Vec<u8>) -> Option<String> {

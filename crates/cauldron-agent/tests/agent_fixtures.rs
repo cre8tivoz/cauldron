@@ -23,7 +23,7 @@ use cauldron_agent::{
     RETIRED_ANTHROPIC_MESSAGE, ai_failure_copy, build_prompt, check_hermes_profile_status_in,
     classify_status, clear_hermes_connection_at, create_hermes_cauldron_profile_in,
     hermes_pickup_wait_ms, is_safe_session_id, run_cli_agent, run_openrouter_agent, test_model,
-    trim_history, write_hermes_connection_at,
+    trim_history, validate_base_url, write_hermes_connection_at,
 };
 use cauldron_catalogue::find_direction;
 use cauldron_mcp::tools_for;
@@ -985,4 +985,252 @@ fs.mkdirSync({}, {{ recursive: true }});
         .await
         .expect_err("create profile should fail");
     assert!(err.contains("permission denied"), "err={err}");
+}
+
+#[tokio::test]
+async fn cli_buffers_split_multibyte_utf8_across_stdout_and_stderr() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().to_path_buf();
+    let bin = write_node_fixture(
+        &root,
+        "utf8-split",
+        r#"
+const errBytes = Buffer.from('Café 🎉\n', 'utf8');
+const errSplit = errBytes.indexOf(0xC3) + 1;
+const line = Buffer.from(JSON.stringify({ type: 'result', subtype: 'success', result: 'Café 🎉' }) + '\n', 'utf8');
+const outSplit = line.indexOf(0xC3) + 1;
+process.stderr.write(errBytes.subarray(0, errSplit));
+process.stdout.write(line.subarray(0, outSplit));
+setTimeout(() => {
+  process.stderr.write(errBytes.subarray(errSplit));
+  process.stdout.write(line.subarray(outSplit));
+}, 25);
+"#,
+    );
+    let evs = run_fixture(CliAgentOptions {
+        tool: AgentTool::Claude,
+        root,
+        prompt: "utf8 fixture".to_string(),
+        session_id: None,
+        mcp: None,
+        timeout_ms: None,
+        binary_override: Some(bin),
+    })
+    .await;
+
+    let statuses: Vec<_> = evs
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Status { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(statuses, vec!["Café 🎉"]);
+    assert_eq!(
+        evs.last(),
+        Some(&AgentEvent::Done {
+            text: "Café 🎉".to_string()
+        })
+    );
+}
+
+#[tokio::test]
+async fn openrouter_rejects_remote_http_invalid_probes_and_incomplete_streams() {
+    // 1. Base URL validation (#9)
+    assert!(validate_base_url(AiProvider::Openrouter, "https://openrouter.ai/api/v1").is_ok());
+    assert!(validate_base_url(AiProvider::Openrouter, "http://127.0.0.1:8080/v1").is_ok());
+    assert!(validate_base_url(AiProvider::Openrouter, "http://localhost:8080/v1").is_ok());
+    assert!(validate_base_url(AiProvider::Openrouter, "http://[::1]:8080/v1").is_ok());
+    assert!(validate_base_url(AiProvider::Ollama, "http://192.168.1.5:11434/v1").is_ok());
+    assert!(validate_base_url(AiProvider::Openrouter, "http://example.com/v1").is_err());
+    assert!(validate_base_url(AiProvider::Openai, "http://example.com/v1").is_err());
+    assert!(validate_base_url(AiProvider::Ollama, "ftp://127.0.0.1:11434/v1").is_err());
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let backend = Arc::new(MockKeychain {
+        available: true,
+        store: Mutex::new(HashMap::new()),
+    });
+    let ks = KeyStore::new(
+        temp.path().to_path_buf(),
+        Arc::clone(&backend) as Arc<dyn KeychainBackend>,
+    );
+    assert!(matches!(
+        ks.set_settings(
+            AiProvider::Openrouter,
+            "",
+            Some("http://example.com/v1".to_string())
+        ),
+        Err(KeyStoreError::BadProvider(_))
+    ));
+
+    let remote_http = AiSettings {
+        provider: AiProvider::Openrouter,
+        model: "anthropic/claude-sonnet-5.6".to_string(),
+        base_url: Some("http://example.com/v1".to_string()),
+    };
+    let remote_probe = test_model(&remote_http, Some("sk-or-test")).await;
+    assert!(!remote_probe.ok);
+    assert_eq!(remote_probe.failure, Some(AiFailureKind::Connection));
+
+    let remote_events = Arc::new(Mutex::new(Vec::new()));
+    let remote_cb = Arc::clone(&remote_events);
+    let remote_run = run_openrouter_agent(
+        OpenRouterRequest {
+            settings: &remote_http,
+            api_key: Some("sk-or-test"),
+            system_prompt: "System",
+            user_prompt: "Hi",
+            history: &[],
+            tools: &[],
+        },
+        Arc::new(|_, _| Box::pin(async { Ok("{}".to_string()) })),
+        move |ev| remote_cb.lock().expect("lock").push(ev),
+    )
+    .await;
+    assert_eq!(remote_run, Err(AiFailureKind::Connection));
+    assert!(matches!(
+        remote_events.lock().expect("lock").last(),
+        Some(AgentEvent::Error { .. })
+    ));
+
+    // 2. Non-streaming probe validation (#10)
+    let probe_app = Router::new()
+        .route(
+            "/html/chat/completions",
+            post(|| async {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/html")],
+                    "<html><body>proxy error</body></html>",
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/err/chat/completions",
+            post(|| async {
+                (
+                    axum::http::StatusCode::OK,
+                    axum::Json(json!({"error":{"code":401,"message":"bad key"}})),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/empty/chat/completions",
+            post(|| async { (axum::http::StatusCode::OK, axum::Json(json!({}))).into_response() }),
+        )
+        .route(
+            "/sse-empty/chat/completions",
+            post(|| async {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    "",
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/sse-truncated/chat/completions",
+            post(|| async {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\n",
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/sse-malformed/chat/completions",
+            post(|| async {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    "data: {not-json\n\ndata: [DONE]\n\n",
+                )
+                    .into_response()
+            }),
+        )
+        .route(
+            "/sse-bad-tool-args/chat/completions",
+            post(|| async {
+                let sse = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"file\\\":\\\"/ind\"}}]}}]}\n\ndata: [DONE]\n\n";
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    sse,
+                )
+                    .into_response()
+            }),
+        );
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, probe_app).await;
+    });
+
+    for path in ["html", "err", "empty"] {
+        let settings = AiSettings {
+            provider: AiProvider::Openrouter,
+            model: "anthropic/claude-sonnet-5.6".to_string(),
+            base_url: Some(format!("http://127.0.0.1:{port}/{path}")),
+        };
+        let probe = test_model(&settings, Some("sk-or-test")).await;
+        assert!(!probe.ok, "expected probe failure for /{path}");
+        if path == "err" {
+            assert_eq!(probe.failure, Some(AiFailureKind::Authorization));
+        }
+    }
+
+    // 3. Incomplete/malformed SSE streams and truncated tool-call args (#11)
+    for (path, expected_err) in [
+        ("sse-empty", AiFailureKind::Connection),
+        ("sse-truncated", AiFailureKind::Connection),
+        ("sse-malformed", AiFailureKind::Unknown),
+        ("sse-bad-tool-args", AiFailureKind::Unknown),
+    ] {
+        let settings = AiSettings {
+            provider: AiProvider::Openrouter,
+            model: "anthropic/claude-sonnet-5.6".to_string(),
+            base_url: Some(format!("http://127.0.0.1:{port}/{path}")),
+        };
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let events_cb = Arc::clone(&events);
+        let tool_called = Arc::new(Mutex::new(false));
+        let tool_flag = Arc::clone(&tool_called);
+        let res = run_openrouter_agent(
+            OpenRouterRequest {
+                settings: &settings,
+                api_key: Some("sk-or-test"),
+                system_prompt: "System",
+                user_prompt: "Test",
+                history: &[],
+                tools: &tools_for("Demo"),
+            },
+            Arc::new(move |_, _| {
+                let flag = Arc::clone(&tool_flag);
+                Box::pin(async move {
+                    *flag.lock().expect("lock") = true;
+                    Ok("{}".to_string())
+                })
+            }),
+            move |ev| events_cb.lock().expect("lock").push(ev),
+        )
+        .await;
+        assert_eq!(res, Err(expected_err), "unexpected result for /{path}");
+        assert!(
+            !*tool_called.lock().expect("lock"),
+            "tool must not execute for /{path}"
+        );
+        let captured = events.lock().expect("lock").clone();
+        assert!(
+            matches!(captured.last(), Some(AgentEvent::Error { .. })),
+            "expected trailing Error for /{path}, got {captured:?}"
+        );
+        assert!(
+            !captured
+                .iter()
+                .any(|e| matches!(e, AgentEvent::Done { .. })),
+            "must not emit Done for /{path}"
+        );
+    }
 }

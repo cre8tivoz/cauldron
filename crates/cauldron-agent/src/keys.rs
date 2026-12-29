@@ -211,6 +211,40 @@ impl KeychainBackend for OsKeychain {
     }
 }
 
+/// Validates an `OpenAI`-compatible base URL before saving or sending credentials.
+///
+/// Allows `https://` for any host, `http://` for loopback hosts (or keyless `Ollama`),
+/// and rejects missing hosts, non-HTTP(S) schemes, and remote plaintext `http://` URLs
+/// for key-bearing providers.
+///
+/// # Errors
+/// Returns a user-facing error message if `raw_url` is invalid or unsafe.
+pub fn validate_base_url(provider: AiProvider, raw_url: &str) -> Result<String, String> {
+    let trimmed = raw_url.trim();
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|_| "Base URL must be a valid http:// or https:// URL.".to_string())?;
+    let Some(host) = parsed.host() else {
+        return Err("Base URL must include a host name or IP address.".to_string());
+    };
+    let is_loopback = match host {
+        url::Host::Domain(domain) => {
+            let lower = domain.to_ascii_lowercase();
+            lower == "localhost" || lower.ends_with(".localhost")
+        }
+        url::Host::Ipv4(ip) => ip.is_loopback(),
+        url::Host::Ipv6(ip) => ip.is_loopback(),
+    };
+    match parsed.scheme() {
+        "https" => Ok(trimmed.to_string()),
+        "http" if !provider.needs_key() || is_loopback => Ok(trimmed.to_string()),
+        "http" => Err(format!(
+            "{} requires an https:// base URL (or http:// on localhost) so your API key is not sent in plaintext.",
+            provider.label()
+        )),
+        _ => Err("Base URL must use https:// or http://.".to_string()),
+    }
+}
+
 /// Manages non-secret settings on disk and encrypted API keys in the OS Keychain.
 #[derive(Debug, Clone)]
 pub struct KeyStore {
@@ -262,6 +296,15 @@ impl KeyStore {
                 "Model name cannot contain spaces or exceed 200 characters.".to_string(),
             ));
         }
+        let validated_base_url = if let Some(raw) = base_url {
+            if raw.trim().is_empty() {
+                None
+            } else {
+                Some(validate_base_url(provider, &raw).map_err(KeyStoreError::BadProvider)?)
+            }
+        } else {
+            None
+        };
         let next = AiSettings {
             provider,
             model: if trimmed.is_empty() {
@@ -269,7 +312,7 @@ impl KeyStore {
             } else {
                 trimmed.to_string()
             },
-            base_url: base_url.filter(|u| !u.trim().is_empty()),
+            base_url: validated_base_url,
         };
         let _ = fs::create_dir_all(&self.dir);
         let json =
