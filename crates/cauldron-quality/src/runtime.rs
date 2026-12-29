@@ -16,7 +16,11 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 const RESOLUTION_TTL: Duration = Duration::from_secs(30);
-const MIN_NODE_MAJOR: u64 = 20;
+const MIN_NODE_MAJOR: u64 = 22;
+#[cfg(unix)]
+const LOGIN_SHELL_TIMEOUT: Duration = Duration::from_secs(3);
+#[cfg(unix)]
+const MAX_LOGIN_SHELL_OUTPUT_BYTES: u64 = 256 * 1024;
 const PATH_SENTINEL_START: &str = "__CAULDRON_PATH_START__";
 const PATH_SENTINEL_END: &str = "__CAULDRON_PATH_END__";
 
@@ -37,7 +41,7 @@ pub struct ToolLocation {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedRuntime {
-    /// Resolved Node.js binary (`>= 20` preferred), if found.
+    /// Resolved Node.js binary (`>= 22` preferred), if found.
     pub node_path: Option<String>,
     /// Ordered search directories placed at the head of child `PATH`.
     pub executable_dirs: Vec<String>,
@@ -118,9 +122,12 @@ fn major_from_version_dir(name: &str) -> Option<u64> {
     }
 }
 
-fn collect_versioned_node_candidates(versions_dir: &Path, suffix: &str) -> Vec<PathBuf> {
+fn collect_versioned_node_candidates(
+    versions_dir: &Path,
+    suffix: &str,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(versions_dir) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let mut versions: Vec<String> = entries
         .filter_map(std::result::Result::ok)
@@ -142,34 +149,38 @@ fn collect_versioned_node_candidates(versions_dir: &Path, suffix: &str) -> Vec<P
             }
         }
     }
-    compatible.extend(fallback);
-    compatible
+    (compatible, fallback)
 }
 
 fn candidate_node_paths(home: &Path) -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    candidates.extend(collect_versioned_node_candidates(
-        &home.join(".nvm/versions/node"),
-        "bin/node",
-    ));
-    candidates.extend(collect_versioned_node_candidates(
-        &home.join(".local/share/fnm/node-versions"),
-        "installation/bin/node",
-    ));
-    candidates.extend(collect_versioned_node_candidates(
-        &home.join("Library/Application Support/fnm/node-versions"),
-        "installation/bin/node",
-    ));
-    candidates.extend(collect_versioned_node_candidates(
-        &home.join(".local/share/mise/installs/node"),
-        "bin/node",
-    ));
+    let manager_roots = [
+        (".nvm/versions/node", "bin/node"),
+        (".local/share/fnm/node-versions", "installation/bin/node"),
+        (
+            "Library/Application Support/fnm/node-versions",
+            "installation/bin/node",
+        ),
+        (".local/share/mise/installs/node", "bin/node"),
+        (".asdf/installs/nodejs", "bin/node"),
+        (".volta/tools/image/node", "bin/node"),
+    ];
+
+    let mut compatible = Vec::new();
+    let mut fallback = Vec::new();
+    for (rel_dir, suffix) in manager_roots {
+        let (compat, older) = collect_versioned_node_candidates(&home.join(rel_dir), suffix);
+        compatible.extend(compat);
+        fallback.extend(older);
+    }
+
+    let mut candidates = compatible;
     candidates.push(home.join(".volta/bin/node"));
     candidates.push(home.join(".asdf/shims/node"));
     candidates.push(PathBuf::from("/opt/homebrew/bin/node"));
     candidates.push(PathBuf::from("/usr/local/bin/node"));
     candidates.push(home.join(".local/bin/node"));
     candidates.push(home.join(".hermes/node/bin/node"));
+    candidates.extend(fallback);
     candidates
 }
 
@@ -238,13 +249,51 @@ fn login_shell_dirs() -> LoginShellResult {
 #[cfg(unix)]
 fn probe_login_shell() -> LoginShellResult {
     let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    if !Path::new(&shell).exists() {
+    probe_login_shell_with(Path::new(&shell), &home_dir(), LOGIN_SHELL_TIMEOUT)
+}
+
+#[cfg(unix)]
+fn spawn_capped_reader<R: std::io::Read + Send + 'static>(
+    pipe: Option<R>,
+) -> std::sync::mpsc::Receiver<Vec<u8>> {
+    use std::io::Read as _;
+
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(stream) = pipe {
+            let _ = stream
+                .take(MAX_LOGIN_SHELL_OUTPUT_BYTES)
+                .read_to_end(&mut buf);
+        }
+        let _ = tx.send(buf);
+    });
+    rx
+}
+
+#[cfg(unix)]
+fn kill_shell_process_group(child: &mut std::process::Child) {
+    if let Ok(pgid) = i32::try_from(child.id()) {
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(pgid),
+            nix::sys::signal::Signal::SIGKILL,
+        );
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(unix)]
+fn probe_login_shell_with(shell: &Path, home: &Path, timeout: Duration) -> LoginShellResult {
+    use std::os::unix::process::CommandExt as _;
+
+    if !shell.exists() {
         return LoginShellResult {
             dirs: Vec::new(),
             problem: None,
         };
     }
-    let is_fish = Path::new(&shell)
+    let is_fish = shell
         .file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|n| n == "fish");
@@ -254,24 +303,68 @@ fn probe_login_shell() -> LoginShellResult {
         format!("printf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' \"$PATH\"")
     };
 
-    let output = Command::new(&shell)
-        .args(["-l", "-c", &command])
+    let mut cmd = Command::new(shell);
+    cmd.args(["-l", "-c", &command])
         .env_clear()
         .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-        .env("HOME", home_dir())
+        .env("HOME", home)
         .stdin(Stdio::null())
-        .output();
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
 
-    match output {
-        Ok(out) if out.status.success() => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            LoginShellResult {
-                dirs: parse_login_shell_path_output(&stdout),
-                problem: None,
-            }
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            return LoginShellResult {
+                dirs: Vec::new(),
+                problem: Some(format!("A login shell could not be run: {err}")),
+            };
         }
-        Ok(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    };
+
+    let out_rx = spawn_capped_reader(child.stdout.take());
+    let err_rx = spawn_capped_reader(child.stderr.take());
+    let timeout_result = || LoginShellResult {
+        dirs: Vec::new(),
+        problem: Some(format!(
+            "A login shell ({}) timed out after {} ms while reporting its PATH.",
+            shell.display(),
+            timeout.as_millis()
+        )),
+    };
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if Instant::now() >= deadline => {
+                kill_shell_process_group(&mut child);
+                return timeout_result();
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(err) => break Err(err),
+        }
+    };
+
+    let Ok(stdout_bytes) = out_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    else {
+        kill_shell_process_group(&mut child);
+        return timeout_result();
+    };
+    let Ok(stderr_bytes) = err_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    else {
+        kill_shell_process_group(&mut child);
+        return timeout_result();
+    };
+
+    match status {
+        Ok(exit) if exit.success() => LoginShellResult {
+            dirs: parse_login_shell_path_output(&String::from_utf8_lossy(&stdout_bytes)),
+            problem: None,
+        },
+        Ok(_) => {
+            let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
             let suffix = if stderr.is_empty() {
                 String::new()
             } else {
@@ -280,7 +373,8 @@ fn probe_login_shell() -> LoginShellResult {
             LoginShellResult {
                 dirs: Vec::new(),
                 problem: Some(format!(
-                    "A login shell ({shell}) did not report its PATH{suffix}."
+                    "A login shell ({}) did not report its PATH{suffix}.",
+                    shell.display()
                 )),
             }
         }
@@ -604,6 +698,137 @@ mod tests {
     fn version_ordering_sorts_numerically_descending() {
         assert!(parse_version_parts("v26.13.0") > parse_version_parts("v9.8.0"));
         assert!(parse_version_parts("v22.23.4") > parse_version_parts("v20.11.0"));
+    }
+
+    #[test]
+    fn prefers_compatible_node_22_across_version_managers_before_fallbacks() {
+        let make_exec = |path: &Path| {
+            if let Some(parent) = path.parent() {
+                assert!(fs::create_dir_all(parent).is_ok());
+            }
+            assert!(fs::write(path, "#!/bin/sh\n").is_ok());
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                assert!(fs::set_permissions(path, fs::Permissions::from_mode(0o755)).is_ok());
+            }
+        };
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let home = temp.path();
+            let nvm18 = home.join(".nvm/versions/node/v18.20.0/bin/node");
+            let nvm20 = home.join(".nvm/versions/node/v20.19.0/bin/node");
+            let fnm22 = home.join(".local/share/fnm/node-versions/v22.23.4/installation/bin/node");
+            let asdf22 = home.join(".asdf/installs/nodejs/22.14.0/bin/node");
+            make_exec(&nvm18);
+            make_exec(&nvm20);
+            make_exec(&fnm22);
+            make_exec(&asdf22);
+
+            let candidates = candidate_node_paths(home);
+            let idx = |target: &Path| candidates.iter().position(|p| p == target);
+            let (Some(fnm_i), Some(asdf_i), Some(nvm20_i), Some(nvm18_i)) =
+                (idx(&fnm22), idx(&asdf22), idx(&nvm20), idx(&nvm18))
+            else {
+                assert!(idx(&fnm22).is_some(), "missing fnm22");
+                assert!(idx(&asdf22).is_some(), "missing asdf22");
+                assert!(idx(&nvm20).is_some(), "missing nvm20");
+                assert!(idx(&nvm18).is_some(), "missing nvm18");
+                return;
+            };
+            assert!(fnm_i < asdf_i);
+            assert!(asdf_i < nvm20_i);
+            assert!(nvm20_i < nvm18_i);
+            assert_eq!(first_existing(&candidates), Some(fnm22));
+        }
+
+        let fallback_dir = tempfile::tempdir().ok();
+        assert!(fallback_dir.is_some());
+        if let Some(temp) = fallback_dir {
+            let home = temp.path();
+            let nvm18 = home.join(".nvm/versions/node/v18.20.0/bin/node");
+            make_exec(&nvm18);
+            let candidates = candidate_node_paths(home);
+            assert!(candidates.contains(&nvm18));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn login_shell_probe_times_out_and_reaps_hanging_shell() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let script = temp.path().join("hang-shell");
+            assert!(fs::write(&script, "#!/bin/sh\nsleep 10\n").is_ok());
+            assert!(fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let started = Instant::now();
+            let result = probe_login_shell_with(&script, temp.path(), Duration::from_millis(150));
+            assert!(started.elapsed() < Duration::from_secs(2));
+            assert_eq!(result.dirs, Vec::<String>::new());
+            assert!(
+                result
+                    .problem
+                    .as_deref()
+                    .is_some_and(|p| p.contains("timed out"))
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn login_shell_probe_does_not_hang_on_background_child_holding_pipe() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let script = temp.path().join("bg-pipe-shell");
+            let body = format!(
+                "#!/bin/sh\nsleep 10 &\nprintf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' '{}'\n",
+                temp.path().display()
+            );
+            assert!(fs::write(&script, body).is_ok());
+            assert!(fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let started = Instant::now();
+            let result = probe_login_shell_with(&script, temp.path(), Duration::from_millis(150));
+            assert!(started.elapsed() < Duration::from_secs(2));
+            assert_eq!(result.dirs, Vec::<String>::new());
+            assert!(
+                result
+                    .problem
+                    .as_deref()
+                    .is_some_and(|p| p.contains("timed out"))
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn login_shell_probe_parses_path_within_deadline() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let script = temp.path().join("ok-shell");
+            let body = format!(
+                "#!/bin/sh\nprintf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' '{}'\n",
+                temp.path().display()
+            );
+            assert!(fs::write(&script, body).is_ok());
+            assert!(fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let result = probe_login_shell_with(&script, temp.path(), Duration::from_secs(2));
+            assert_eq!(result.dirs, vec![temp.path().to_string_lossy().to_string()]);
+            assert!(result.problem.is_none());
+        }
     }
 
     #[test]
