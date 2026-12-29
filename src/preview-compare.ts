@@ -29,7 +29,13 @@ export const COMPARE_WIDTHS = [
 ] as const;
 
 /** Gap between columns; matches `.stage-compare` in the stylesheet. */
-export const COMPARE_GAP = 12;
+export const COMPARE_GAP = 10;
+
+/** Outer padding around the grid; matches `.stage-compare` in the stylesheet. */
+export const COMPARE_PADDING = 10;
+
+/** Per-side border width; matches `.stage-compare-col` in the stylesheet. */
+export const COMPARE_COL_BORDER = 1;
 
 /**
  * The narrowest stage that can show all three widths truthfully.
@@ -41,10 +47,30 @@ export const COMPARE_GAP = 12;
  * drawing a comparison that isn't one.
  */
 export function minimumStageWidth(): number {
-  return (
-    COMPARE_WIDTHS.reduce((sum, width) => sum + width.width * MIN_ZOOM, 0) +
-    COMPARE_GAP * (COMPARE_WIDTHS.length - 1)
+  const totalCss = COMPARE_WIDTHS.reduce((sum, item) => sum + item.width, 0);
+  const minTracks = Math.max(
+    ...COMPARE_WIDTHS.map(
+      (item) =>
+        ((Math.ceil(item.width * MIN_ZOOM) + COMPARE_COL_BORDER * 2) *
+          totalCss) /
+        item.width,
+    ),
   );
+  return Math.ceil(
+    minTracks + COMPARE_GAP * (COMPARE_WIDTHS.length - 1) + COMPARE_PADDING * 2,
+  );
+}
+
+/** True when every measured slot can hold its breakpoint at or above `MIN_ZOOM`. */
+export function slotsFitCompare(slots: readonly (SlotRect | null)[]): boolean {
+  if (slots.length !== COMPARE_WIDTHS.length) return false;
+  return COMPARE_WIDTHS.every((preset, index) => {
+    const slot = slots[index];
+    return (
+      slot !== null &&
+      Math.floor(slot.width) >= Math.ceil(preset.width * MIN_ZOOM)
+    );
+  });
 }
 
 export type CompareWidth = (typeof COMPARE_WIDTHS)[number];
@@ -85,13 +111,14 @@ export function frameForSlot(
   id: CompareFrameId,
   cssWidth: number,
 ): CompareFrame {
-  const columnWidth = Math.max(0, Math.round(slot.width));
-  const height = Math.max(0, Math.round(slot.height));
-  const zoom =
-    columnWidth > 0
-      ? Math.min(1, Math.max(MIN_ZOOM, columnWidth / cssWidth))
-      : 0;
-  const width = Math.round(cssWidth * zoom);
+  const columnWidth = Math.max(0, Math.floor(slot.width));
+  const height = Math.max(0, Math.floor(slot.height));
+  const minWidth = Math.ceil(cssWidth * MIN_ZOOM);
+  const width =
+    columnWidth > 0 ? Math.min(cssWidth, Math.max(minWidth, columnWidth)) : 0;
+  // Use the exact ratio from the final integer width so `width / zoom` stays
+  // at `cssWidth` and never slips under a breakpoint due to rounding.
+  const zoom = width > 0 ? width / cssWidth : 0;
   // Centre the scaled page in its column; the remainder is the gutter.
   const x = Math.round(slot.left + (columnWidth - width) / 2);
   return {
@@ -101,7 +128,7 @@ export function frameForSlot(
     y: Math.round(slot.top),
     width,
     height,
-    zoom: Math.round(zoom * 1000) / 1000,
+    zoom,
   };
 }
 

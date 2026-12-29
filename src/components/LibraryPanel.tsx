@@ -104,6 +104,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
   const [customPreview, setCustomPreview] = useState<{
     pieceId: string;
     paletteId: string;
+    siteRoot: string;
     directionName: string;
   } | null>(null);
   const [mobile, setMobile] = useState(false);
@@ -321,8 +322,10 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     }
   }, [site?.root, paletteId]);
 
+  const siteRoot = site?.root ?? '';
+
   useEffect(() => {
-    if (!selectedPieceId || paletteId === 'showcase') {
+    if (!selectedPieceId) {
       setCustomPreview(null);
       return;
     }
@@ -335,6 +338,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
           setCustomPreview({
             pieceId: selectedPieceId,
             paletteId,
+            siteRoot,
             directionName: result.directionName,
           });
         } else {
@@ -356,17 +360,22 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [selectedPieceId, paletteId]);
+  }, [selectedPieceId, paletteId, siteRoot]);
 
   const activePreview =
     piece &&
     customPreview &&
     customPreview.pieceId === piece.id &&
-    customPreview.paletteId === paletteId
+    customPreview.paletteId === paletteId &&
+    customPreview.siteRoot === siteRoot
       ? customPreview
       : null;
   const activeDirectionName =
     activePreview?.directionName ?? piece?.directionName ?? '';
+  const siteParam =
+    paletteId === 'site' && siteRoot
+      ? `&site=${encodeURIComponent(siteRoot)}`
+      : '';
 
   return (
     <div
@@ -603,6 +612,7 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
                           width={frame.width}
                           height={frame.height}
                           passive
+                          fitHeight
                         />
                       </span>
                       <span className="library-card-meta">
@@ -761,8 +771,8 @@ export function LibraryPanel({ site, targetPage, onBack }: Props) {
               className={`library-canvas${mobile ? ' library-canvas-phone' : ''}`}
             >
               <LibrarySpecimen
-                key={`${piece.id}-${paletteId}-${replay}`}
-                src={`cauldron-preview://piece/${encodeURIComponent(piece.id)}?palette=${encodeURIComponent(paletteId)}&r=${replay}`}
+                key={`${piece.id}-${paletteId}-${replay}${siteParam}`}
+                src={`cauldron-preview://piece/${encodeURIComponent(piece.id)}?palette=${encodeURIComponent(paletteId)}&r=${replay}${siteParam}`}
                 title={`${piece.name} preview`}
                 width={mobile ? 375 : 960}
                 height={mobile ? 570 : 520}
