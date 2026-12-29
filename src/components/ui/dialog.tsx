@@ -4,6 +4,20 @@ import * as React from 'react';
 import { cn } from '../../lib/utils';
 import { useTrackOverlayOpen } from './preview-overlay';
 
+const DialogFocusContext =
+  React.createContext<React.RefObject<HTMLElement | null> | null>(null);
+
+function captureActiveElement(): HTMLElement | null {
+  if (
+    typeof document !== 'undefined' &&
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement !== document.body
+  ) {
+    return document.activeElement;
+  }
+  return null;
+}
+
 function Dialog({
   onOpenChange,
   hidePreview = true,
@@ -11,18 +25,46 @@ function Dialog({
 }: React.ComponentProps<typeof DialogPrimitive.Root> & {
   hidePreview?: boolean;
 }) {
+  const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const prevOpenRef = React.useRef(false);
+  const defaultOpenInitializedRef = React.useRef(false);
+
+  // Capture focus when a controlled dialog (including always-mounted dialogs
+  // like VersionDrawer and ProjectHome) transitions to open, or when a
+  // conditional dialog mounts already open, before Radix FocusScope steals focus.
+  if (props.open !== undefined) {
+    if (props.open && !prevOpenRef.current) {
+      previousFocusRef.current = captureActiveElement();
+    }
+    prevOpenRef.current = props.open;
+  } else if (!defaultOpenInitializedRef.current) {
+    defaultOpenInitializedRef.current = true;
+    if (props.defaultOpen) {
+      previousFocusRef.current = captureActiveElement();
+      prevOpenRef.current = true;
+    }
+  }
+
   const handleOpenChange = useTrackOverlayOpen({
     open: props.open,
     defaultOpen: props.defaultOpen,
-    onOpenChange,
+    onOpenChange: (nextOpen) => {
+      if (nextOpen && !prevOpenRef.current) {
+        previousFocusRef.current = captureActiveElement();
+      }
+      prevOpenRef.current = nextOpen;
+      onOpenChange?.(nextOpen);
+    },
     enabled: hidePreview,
   });
   return (
-    <DialogPrimitive.Root
-      data-slot="dialog"
-      {...props}
-      onOpenChange={handleOpenChange}
-    />
+    <DialogFocusContext.Provider value={previousFocusRef}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        {...props}
+        onOpenChange={handleOpenChange}
+      />
+    </DialogFocusContext.Provider>
   );
 }
 
@@ -68,15 +110,7 @@ function DialogContent({
   showCloseButton?: boolean;
   side?: 'center' | 'right';
 }) {
-  // Capture the previously focused element before Radix FocusScope moves focus
-  // into the dialog so triggerless dialogs restore focus instead of dropping it to body.
-  const [previousFocus] = React.useState<HTMLElement | null>(() =>
-    typeof document !== 'undefined' &&
-    document.activeElement instanceof HTMLElement &&
-    document.activeElement !== document.body
-      ? document.activeElement
-      : null,
-  );
+  const previousFocusRef = React.useContext(DialogFocusContext);
   const sideClass =
     side === 'right'
       ? 'fixed top-0 right-0 z-50 grid h-full w-full max-w-md gap-4 overflow-y-auto border-l border-border bg-background p-5 text-foreground shadow-lg'
@@ -91,9 +125,11 @@ function DialogContent({
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
           if (event.defaultPrevented) return;
-          if (previousFocus?.isConnected) {
+          const target = previousFocusRef?.current ?? null;
+          if (previousFocusRef) previousFocusRef.current = null;
+          if (target?.isConnected) {
             event.preventDefault();
-            previousFocus.focus();
+            target.focus();
           }
         }}
         {...props}
