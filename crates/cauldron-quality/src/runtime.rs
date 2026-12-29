@@ -255,9 +255,10 @@ fn probe_login_shell() -> LoginShellResult {
 #[cfg(unix)]
 fn spawn_capped_reader<R: std::io::Read + Send + 'static>(
     pipe: Option<R>,
-) -> std::thread::JoinHandle<Vec<u8>> {
+) -> std::sync::mpsc::Receiver<Vec<u8>> {
     use std::io::Read as _;
 
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(stream) = pipe {
@@ -265,8 +266,21 @@ fn spawn_capped_reader<R: std::io::Read + Send + 'static>(
                 .take(MAX_LOGIN_SHELL_OUTPUT_BYTES)
                 .read_to_end(&mut buf);
         }
-        buf
-    })
+        let _ = tx.send(buf);
+    });
+    rx
+}
+
+#[cfg(unix)]
+fn kill_shell_process_group(child: &mut std::process::Child) {
+    if let Ok(pgid) = i32::try_from(child.id()) {
+        let _ = nix::sys::signal::killpg(
+            nix::unistd::Pid::from_raw(pgid),
+            nix::sys::signal::Signal::SIGKILL,
+        );
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[cfg(unix)]
@@ -309,49 +323,46 @@ fn probe_login_shell_with(shell: &Path, home: &Path, timeout: Duration) -> Login
         }
     };
 
-    let out_reader = spawn_capped_reader(child.stdout.take());
-    let err_reader = spawn_capped_reader(child.stderr.take());
+    let out_rx = spawn_capped_reader(child.stdout.take());
+    let err_rx = spawn_capped_reader(child.stderr.take());
+    let timeout_result = || LoginShellResult {
+        dirs: Vec::new(),
+        problem: Some(format!(
+            "A login shell ({}) timed out after {} ms while reporting its PATH.",
+            shell.display(),
+            timeout.as_millis()
+        )),
+    };
 
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) if Instant::now() >= deadline => {
-                if let Ok(pgid) = i32::try_from(child.id()) {
-                    let _ = nix::sys::signal::killpg(
-                        nix::unistd::Pid::from_raw(pgid),
-                        nix::sys::signal::Signal::SIGKILL,
-                    );
-                }
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = out_reader.join();
-                let _ = err_reader.join();
-                return LoginShellResult {
-                    dirs: Vec::new(),
-                    problem: Some(format!(
-                        "A login shell ({}) timed out after {} ms while reporting its PATH.",
-                        shell.display(),
-                        timeout.as_millis()
-                    )),
-                };
+                kill_shell_process_group(&mut child);
+                return timeout_result();
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
             Err(err) => break Err(err),
         }
     };
 
-    let stdout_bytes = out_reader.join().unwrap_or_default();
-    let stderr_bytes = err_reader.join().unwrap_or_default();
+    let Ok(stdout_bytes) = out_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    else {
+        kill_shell_process_group(&mut child);
+        return timeout_result();
+    };
+    let Ok(stderr_bytes) = err_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    else {
+        kill_shell_process_group(&mut child);
+        return timeout_result();
+    };
 
     match status {
-        Ok(exit) if exit.success() => {
-            let stdout = String::from_utf8_lossy(&stdout_bytes);
-            LoginShellResult {
-                dirs: parse_login_shell_path_output(&stdout),
-                problem: None,
-            }
-        }
+        Ok(exit) if exit.success() => LoginShellResult {
+            dirs: parse_login_shell_path_output(&String::from_utf8_lossy(&stdout_bytes)),
+            problem: None,
+        },
         Ok(_) => {
             let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
             let suffix = if stderr.is_empty() {
@@ -754,6 +765,35 @@ mod tests {
         if let Some(temp) = dir {
             let script = temp.path().join("hang-shell");
             assert!(fs::write(&script, "#!/bin/sh\nsleep 10\n").is_ok());
+            assert!(fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).is_ok());
+
+            let started = Instant::now();
+            let result = probe_login_shell_with(&script, temp.path(), Duration::from_millis(150));
+            assert!(started.elapsed() < Duration::from_secs(2));
+            assert_eq!(result.dirs, Vec::<String>::new());
+            assert!(
+                result
+                    .problem
+                    .as_deref()
+                    .is_some_and(|p| p.contains("timed out"))
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn login_shell_probe_does_not_hang_on_background_child_holding_pipe() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().ok();
+        assert!(dir.is_some());
+        if let Some(temp) = dir {
+            let script = temp.path().join("bg-pipe-shell");
+            let body = format!(
+                "#!/bin/sh\nsleep 10 &\nprintf '{PATH_SENTINEL_START}%s{PATH_SENTINEL_END}' '{}'\n",
+                temp.path().display()
+            );
+            assert!(fs::write(&script, body).is_ok());
             assert!(fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).is_ok());
 
             let started = Instant::now();
