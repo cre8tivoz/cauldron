@@ -560,15 +560,27 @@ function renderInline(text: string): ReactNode[] {
 }
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>(
+    'idle',
+  );
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const copyCode = async () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
+      setCopyState('copied');
+      timerRef.current = setTimeout(() => setCopyState('idle'), 1600);
+    } catch (error) {
+      console.error('Could not copy code block to clipboard:', error);
+      setCopyState('failed');
+      timerRef.current = setTimeout(() => setCopyState('idle'), 2500);
     }
   };
 
@@ -587,10 +599,18 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Copy code"
         >
-          {copied ? (
+          {copyState === 'copied' ? (
             <>
               <Check className="size-3 text-[#38a169]" aria-hidden="true" />
               <span>Copied</span>
+            </>
+          ) : copyState === 'failed' ? (
+            <>
+              <AlertCircle
+                className="size-3 text-[var(--danger)]"
+                aria-hidden="true"
+              />
+              <span>Copy failed</span>
             </>
           ) : (
             <>

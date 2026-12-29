@@ -142,9 +142,6 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
     if (!current || current.settings.provider !== targetProvider) {
       return Promise.resolve(false);
     }
-    if (trimmed === current.settings.model) {
-      return Promise.resolve(true);
-    }
     const existing = pendingModelSaveRef.current;
     if (
       existing &&
@@ -153,9 +150,25 @@ export function AiKeySettings({ disabled }: { disabled: boolean }) {
     ) {
       return existing.promise;
     }
+    if (!existing && trimmed === current.settings.model) {
+      return Promise.resolve(true);
+    }
 
+    const prior = existing?.promise ?? null;
     const promise = (async () => {
       try {
+        if (prior) {
+          await prior.catch(() => false);
+        }
+        if (
+          !mountedRef.current ||
+          statusRef.current?.settings.provider !== targetProvider
+        ) {
+          return false;
+        }
+        if (statusRef.current.settings.model === trimmed) {
+          return true;
+        }
         const result = await window.cauldron.aiSettings({
           provider: targetProvider,
           model: rawModel,

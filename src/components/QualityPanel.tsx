@@ -210,8 +210,10 @@ export function QualityPanel({
             </pre>
           ) : null}
         </div>
-      ) : message ? (
-        <div className="notice" style={{ marginTop: 12 }}>
+      ) : null}
+
+      {message ? (
+        <div className="notice" role="status" style={{ marginTop: 12 }}>
           {message}
         </div>
       ) : null}

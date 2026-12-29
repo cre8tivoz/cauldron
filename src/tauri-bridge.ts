@@ -18,6 +18,14 @@ export function installTauriBridge(): boolean {
   if ('cauldron' in window && window.cauldron) return false;
   if (!('__TAURI_INTERNALS__' in window)) return false;
 
+  const problemListeners = new Set<(message: string) => void>();
+  const reportProblem = (message: string) => {
+    console.error(message);
+    for (const listener of problemListeners) {
+      listener(message);
+    }
+  };
+
   const api: CauldronApi = {
     openSiteDialog: () => call('cauldron_open_site_dialog'),
     openSite: (root) => call('cauldron_open_site', { root }),
@@ -160,6 +168,10 @@ export function installTauriBridge(): boolean {
       if (!CAULDRON_EVENTS.includes(channel)) {
         throw new Error(`Unknown event: ${channel}`);
       }
+      if (channel === 'cauldron:problem') {
+        const listener = callback as unknown as (message: string) => void;
+        problemListeners.add(listener);
+      }
       let unlisten: (() => void) | null = null;
       let disposed = false;
       void listen<unknown>(channel, (event) => {
@@ -175,6 +187,11 @@ export function installTauriBridge(): boolean {
       });
       return () => {
         disposed = true;
+        if (channel === 'cauldron:problem') {
+          problemListeners.delete(
+            callback as unknown as (message: string) => void,
+          );
+        }
         if (unlisten) {
           unlisten();
           unlisten = null;
@@ -197,7 +214,20 @@ export function installTauriBridge(): boolean {
     const href = anchor.getAttribute('href') ?? '';
     if (!/^https?:\/\//i.test(href)) return;
     event.preventDefault();
-    void call('cauldron_open_external', { url: href });
+    void call<{ ok?: boolean; problem?: string }>('cauldron_open_external', {
+      url: href,
+    })
+      .then((res) => {
+        if (res && res.ok === false) {
+          reportProblem(
+            res.problem ?? `Could not open ${href} in your browser.`,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        const detail = error instanceof Error ? error.message : String(error);
+        reportProblem(`Could not open ${href} in your browser: ${detail}`);
+      });
   });
 
   return true;

@@ -35,7 +35,10 @@ type Props = {
   /** The page menu opens over the native preview, which must hide meanwhile. */
   onCompareChange: (compare: boolean) => void;
   onOpenPage: (pageRoute: string) => void;
-  onNewPage: (page: { path: string; title: string }) => void;
+  onNewPage: (page: {
+    path: string;
+    title: string;
+  }) => Promise<boolean> | boolean;
   onReload: () => void;
   onOpen: () => void;
 };
@@ -73,6 +76,7 @@ export function PreviewStage({
   const [makingPage, setMakingPage] = useState(false);
   const [pagePath, setPagePath] = useState('');
   const [pageTitle, setPageTitle] = useState('');
+  const [creatingPage, setCreatingPage] = useState(false);
   const pagePathRef = useRef<HTMLInputElement | null>(null);
   const aliveRef = useRef(true);
 
@@ -94,12 +98,23 @@ export function PreviewStage({
     if (makingPage) pagePathRef.current?.focus();
   }, [makingPage]);
 
-  const addPage = () => {
-    if (pagePath.trim() === '') return;
-    onNewPage({ path: pagePath.trim(), title: pageTitle.trim() });
-    setMakingPage(false);
-    setPagePath('');
-    setPageTitle('');
+  const addPage = async () => {
+    const trimmedPath = pagePath.trim();
+    if (creatingPage || trimmedPath === '') return;
+    setCreatingPage(true);
+    try {
+      const ok = await onNewPage({
+        path: trimmedPath,
+        title: pageTitle.trim(),
+      });
+      if (ok && aliveRef.current) {
+        setMakingPage(false);
+        setPagePath('');
+        setPageTitle('');
+      }
+    } finally {
+      if (aliveRef.current) setCreatingPage(false);
+    }
   };
 
   // A ref, not state in reportFrames' deps: a new reportFrames would re-run
@@ -348,8 +363,11 @@ export function PreviewStage({
                 onChange={(event) => setPageTitle(event.target.value)}
                 aria-label="Page title"
               />
-              <Button type="submit" disabled={pagePath.trim() === ''}>
-                Add page
+              <Button
+                type="submit"
+                disabled={creatingPage || pagePath.trim() === ''}
+              >
+                {creatingPage ? 'Adding…' : 'Add page'}
               </Button>
               <Button
                 variant="ghost"

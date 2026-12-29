@@ -925,13 +925,28 @@ export function App() {
       draftSchedule.current = next;
       draftTimer.current = setTimeout(() => {
         const originatingRoot = draftSiteRoot.current ?? targetRoot;
+        const snapshot = [...draftValues.current.values()];
         draftTimer.current = null;
         draftSchedule.current = clearDraftSchedule();
         if (originatingRoot) {
-          void window.cauldron.mergeDrafts(
-            [...draftValues.current.values()],
-            originatingRoot,
-          );
+          void window.cauldron
+            .mergeDrafts(snapshot, originatingRoot)
+            .then((saved) => {
+              if (!saved && currentSiteRootRef.current === originatingRoot) {
+                const msg =
+                  'Could not save crash-recovery drafts. Your edits are still in this window.';
+                console.error('[drafts] mergeDrafts returned false');
+                setProblem(msg);
+              }
+            })
+            .catch((error: unknown) => {
+              if (currentSiteRootRef.current === originatingRoot) {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                console.error('[drafts] mergeDrafts failed:', error);
+                setProblem(`Could not save crash-recovery drafts: ${detail}`);
+              }
+            });
         }
       }, DRAFT_SAVE_DELAY_MS);
     },
@@ -1054,13 +1069,47 @@ export function App() {
     const target = confirmOpen;
     setConfirmOpen(null);
     if (target?.clearStoredDrafts) {
-      if (draftTimer.current) clearTimeout(draftTimer.current);
-      draftTimer.current = null;
-      draftSchedule.current = clearDraftSchedule();
+      if (draftTimer.current) {
+        clearTimeout(draftTimer.current);
+        draftTimer.current = null;
+        draftSchedule.current = clearDraftSchedule();
+      }
+      const originRoot = currentSiteRootRef.current;
+      if (originRoot && contentDiscardDraftsRef.current) {
+        const contentRes = await contentDiscardDraftsRef.current(originRoot);
+        if (!contentRes.ok) {
+          const msg =
+            contentRes.problem ??
+            'Unsaved content drafts could not be discarded.';
+          console.error('[drafts]', msg);
+          setProblem(msg);
+          return;
+        }
+      }
+      let discarded = false;
+      try {
+        discarded = await window.cauldron.discardDrafts();
+      } catch (error) {
+        console.error('[drafts] discardDrafts failed:', error);
+        setProblem(
+          `Could not discard saved recovery drafts: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        return;
+      }
+      if (!discarded) {
+        console.error('[drafts] discardDrafts returned false');
+        setProblem(
+          'Could not discard saved recovery drafts. Nothing was cleared.',
+        );
+        return;
+      }
       draftValues.current.clear();
       draftSiteRoot.current = null;
+      recoveryDraftKeys.current.clear();
       setUnsavedEdits(0);
-      await window.cauldron.discardDrafts();
+      setContentUnsaved(false);
       setDrafts([]);
     }
     if (target?.root) void beginOpenRef.current(target.root, true);
@@ -1241,15 +1290,20 @@ export function App() {
   redoRef.current = redo;
 
   const newPage = useCallback(
-    async (page: { path: string; title: string }) => {
+    async (page: { path: string; title: string }): Promise<boolean> => {
       try {
         const result = await window.cauldron.newPage(page);
-        if ('problem' in result && result.problem) setProblem(result.problem);
-        else void refreshSitePages();
+        if ('problem' in result && result.problem) {
+          setProblem(result.problem);
+          return false;
+        }
+        void refreshSitePages();
+        return true;
       } catch (error) {
         setProblem(
           error instanceof Error ? error.message : 'Could not create the page.',
         );
+        return false;
       }
     },
     [refreshSitePages],
@@ -1318,15 +1372,47 @@ export function App() {
 
   const discardConfirmedDrafts = useCallback(async () => {
     setConfirmDiscardDrafts(false);
-    if (draftTimer.current) clearTimeout(draftTimer.current);
-    draftTimer.current = null;
-    draftSchedule.current = clearDraftSchedule();
+    if (draftTimer.current) {
+      clearTimeout(draftTimer.current);
+      draftTimer.current = null;
+      draftSchedule.current = clearDraftSchedule();
+    }
+    const originRoot = currentSiteRootRef.current;
+    if (originRoot && contentDiscardDraftsRef.current) {
+      const contentRes = await contentDiscardDraftsRef.current(originRoot);
+      if (!contentRes.ok) {
+        const msg =
+          contentRes.problem ??
+          'Unsaved content drafts could not be discarded.';
+        console.error('[drafts]', msg);
+        setProblem(msg);
+        return;
+      }
+    }
+    let discarded = false;
+    try {
+      discarded = await window.cauldron.discardDrafts();
+    } catch (error) {
+      console.error('[drafts] discardDrafts failed:', error);
+      setProblem(
+        `Could not discard saved recovery drafts: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return;
+    }
+    if (!discarded) {
+      console.error('[drafts] discardDrafts returned false');
+      setProblem(
+        'Could not discard saved recovery drafts. Nothing was cleared.',
+      );
+      return;
+    }
     draftValues.current.clear();
     draftSiteRoot.current = null;
     recoveryDraftKeys.current.clear();
     setUnsavedEdits(0);
     setContentUnsaved(false);
-    await window.cauldron.discardDrafts();
     setDrafts([]);
     setDraftResetVersion((version) => version + 1);
     const next = await window.cauldron.refreshSelection();
@@ -1795,7 +1881,7 @@ export function App() {
                   modalBlocking={modalBlockingPreview}
                   onCompareChange={setCompareWidths}
                   onOpenPage={(route) => void openPreviewPage(route)}
-                  onNewPage={(page) => void newPage(page)}
+                  onNewPage={newPage}
                   onReload={() => void window.cauldron.reloadPreview()}
                   onOpen={openSite}
                 />
