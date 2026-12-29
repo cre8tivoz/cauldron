@@ -355,6 +355,7 @@ export function ProjectHome({
   focusNewForm,
 }: Props) {
   const [recents, setRecents] = useState<Recent[]>([]);
+  const [recentsLoaded, setRecentsLoaded] = useState(false);
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -382,19 +383,28 @@ export function ProjectHome({
   }, []);
 
   const hasRecents = recents.length > 0;
+  const lastConsumedFocusSignalRef = useRef(0);
 
   // The File > New Project item (⌘N) opens the creation modal when projects
-  // already exist, or focuses the inline form on first launch.
+  // already exist, or focuses the inline form on first launch. Wait until
+  // recents load and consume each signal once so creating the first project
+  // never replays the prompt over the install progress.
   useEffect(() => {
-    if (focusNewForm > 0) {
-      if (hasRecents) {
-        setNewDialogOpen(true);
-      } else {
-        nameInput.current?.scrollIntoView({ block: 'nearest' });
-        nameInput.current?.focus();
-      }
+    if (
+      !recentsLoaded ||
+      focusNewForm <= 0 ||
+      focusNewForm === lastConsumedFocusSignalRef.current
+    ) {
+      return;
     }
-  }, [focusNewForm, hasRecents]);
+    lastConsumedFocusSignalRef.current = focusNewForm;
+    if (hasRecents) {
+      setNewDialogOpen(true);
+    } else {
+      nameInput.current?.scrollIntoView({ block: 'nearest' });
+      nameInput.current?.focus();
+    }
+  }, [focusNewForm, recentsLoaded, hasRecents]);
 
   const refresh = useCallback(() => {
     window.cauldron
@@ -403,6 +413,7 @@ export function ProjectHome({
         if (!alive.current) return;
         setRecents(result.projects);
         setLibraryProblem(result.problem);
+        setRecentsLoaded(true);
       })
       .catch((error: unknown) => {
         if (!alive.current) return;
@@ -411,6 +422,7 @@ export function ProjectHome({
             error instanceof Error ? error.message : String(error)
           }`,
         );
+        setRecentsLoaded(true);
       });
   }, []);
   useEffect(() => {

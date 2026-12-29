@@ -1,6 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import type * as React from 'react';
+import * as React from 'react';
 import { cn } from '../../lib/utils';
 import { useTrackOverlayOpen } from './preview-overlay';
 
@@ -62,11 +62,21 @@ function DialogContent({
   children,
   showCloseButton = true,
   side = 'center',
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   side?: 'center' | 'right';
 }) {
+  // Capture the previously focused element before Radix FocusScope moves focus
+  // into the dialog so triggerless dialogs restore focus instead of dropping it to body.
+  const [previousFocus] = React.useState<HTMLElement | null>(() =>
+    typeof document !== 'undefined' &&
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement !== document.body
+      ? document.activeElement
+      : null,
+  );
   const sideClass =
     side === 'right'
       ? 'fixed top-0 right-0 z-50 grid h-full w-full max-w-md gap-4 overflow-y-auto border-l border-border bg-background p-5 text-foreground shadow-lg'
@@ -78,6 +88,14 @@ function DialogContent({
         data-slot="dialog-content"
         data-side={side}
         className={cn(sideClass, className)}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          if (previousFocus?.isConnected) {
+            event.preventDefault();
+            previousFocus.focus();
+          }
+        }}
         {...props}
       >
         {children}

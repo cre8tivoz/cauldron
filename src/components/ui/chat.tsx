@@ -180,8 +180,8 @@ export function MessageAvatar({
       className={cn(
         'inline-flex size-5 shrink-0 items-center justify-center rounded-md',
         from === 'user'
-          ? 'bg-accent/15 text-accent'
-          : 'bg-secondary text-accent',
+          ? 'bg-violet-soft text-violet'
+          : 'bg-secondary text-violet',
         className,
       )}
       {...props}
@@ -544,7 +544,7 @@ function renderInline(text: string): ReactNode[] {
           href={match[3]}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-accent underline underline-offset-2 hover:opacity-85"
+          className="text-violet underline underline-offset-2 hover:opacity-85"
         >
           {match[2]}
         </a>,
