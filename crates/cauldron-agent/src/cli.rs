@@ -849,7 +849,7 @@ where
                 };
                 let mut reader = BufReader::new(out);
                 let mut chunk = [0u8; 4096];
-                let mut buf = String::new();
+                let mut buf: Vec<u8> = Vec::new();
                 let consume_line = |line: &str| {
                     let trimmed = line.trim();
                     if trimmed.is_empty() {
@@ -885,15 +885,18 @@ where
                     if n == 0 {
                         break;
                     }
-                    buf.push_str(&String::from_utf8_lossy(&chunk[..n]));
-                    while let Some(pos) = buf.find('\n') {
-                        let line = buf[..pos].to_string();
-                        buf.drain(..=pos);
+                    buf.extend_from_slice(&chunk[..n]);
+                    while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                        let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
+                        let line = String::from_utf8_lossy(&line_bytes[..pos]);
                         consume_line(&line);
                     }
                 }
-                if !buf.trim().is_empty() {
-                    consume_line(&buf);
+                if !buf.is_empty() {
+                    let line = String::from_utf8_lossy(&buf);
+                    if !line.trim().is_empty() {
+                        consume_line(&line);
+                    }
                 }
             })
         };
@@ -907,13 +910,11 @@ where
                 };
                 let mut reader = BufReader::new(err_stream);
                 let mut chunk = [0u8; 4096];
-                while let Ok(n) = reader.read(&mut chunk).await {
-                    if n == 0 {
-                        break;
-                    }
-                    let text = String::from_utf8_lossy(&chunk[..n]).to_string();
+                let mut buf: Vec<u8> = Vec::new();
+                let consume_stderr = |line: &str| {
                     if let Ok(mut tail) = stderr_tail.lock() {
-                        tail.push_str(&text);
+                        tail.push_str(line);
+                        tail.push('\n');
                         if tail.len() > 2000 {
                             let mut safe_start = tail.len() - 2000;
                             while safe_start < tail.len() && !tail.is_char_boundary(safe_start) {
@@ -922,10 +923,28 @@ where
                             tail.drain(..safe_start);
                         }
                     }
-                    if !text.trim().is_empty() {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
                         on_event(AgentEvent::Status {
-                            text: text.trim().to_string(),
+                            text: trimmed.to_string(),
                         });
+                    }
+                };
+                while let Ok(n) = reader.read(&mut chunk).await {
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+                        let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
+                        let line = String::from_utf8_lossy(&line_bytes[..pos]);
+                        consume_stderr(&line);
+                    }
+                }
+                if !buf.is_empty() {
+                    let line = String::from_utf8_lossy(&buf);
+                    if !line.trim().is_empty() {
+                        consume_stderr(&line);
                     }
                 }
             })

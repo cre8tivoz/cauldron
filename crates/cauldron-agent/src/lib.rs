@@ -21,7 +21,7 @@ pub use hermes::{
 };
 pub use keys::{
     AiProvider, AiSettings, AiStatus, KeyStore, KeyStoreError, KeychainBackend, OsKeychain,
-    RETIRED_ANTHROPIC_MESSAGE,
+    RETIRED_ANTHROPIC_MESSAGE, validate_base_url,
 };
 pub use openrouter::{
     AiFailureKind, ChatMessage, KEY_AGENT_MAX_STEPS, KEY_HISTORY_LIMIT, ModelTestResult,
