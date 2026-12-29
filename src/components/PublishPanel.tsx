@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GitBranch, RefreshCw } from 'lucide-react';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
@@ -25,6 +25,7 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deployingHost, setDeployingHost] = useState<
     'cloudflare' | 'vercel' | 'github' | null
@@ -40,35 +41,90 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
     isAuthError?: boolean;
   } | null>(null);
 
+  const mountedRef = useRef(true);
+  const activeRootRef = useRef<string | null>(site?.root ?? null);
+  const requestIdRef = useRef(0);
+  const inFlightActionRef = useRef(false);
+
+  activeRootRef.current = site?.root ?? null;
+  inFlightActionRef.current = busy || exporting || deploying;
+
   useEffect(() => {
-    let cancelled = false;
-    setResult(null);
-    setDeployResult(null);
-    if (!site?.root) {
-      setState(null);
-      return;
-    }
-    setState(null);
-    window.cauldron
-      .repoState()
-      .then((next) => {
-        if (!cancelled) setState(next);
-      })
-      .catch((error: unknown) => {
-        console.error('Could not read repository state:', error);
-        if (!cancelled) {
-          setResult({
-            ok: false,
-            text: `Could not read repository state: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          });
-        }
-      });
+    mountedRef.current = true;
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
     };
-  }, [site?.root]);
+  }, []);
+
+  const refreshRepoState = useCallback(
+    async ({ clearNotices = false }: { clearNotices?: boolean } = {}) => {
+      const targetRoot = activeRootRef.current;
+      const reqId = ++requestIdRef.current;
+      if (clearNotices) {
+        setResult(null);
+        setDeployResult(null);
+      }
+      if (!targetRoot) {
+        setState(null);
+        setRefreshing(false);
+        return;
+      }
+      setRefreshing(true);
+      try {
+        const next = await window.cauldron.repoState();
+        if (
+          !mountedRef.current ||
+          requestIdRef.current !== reqId ||
+          activeRootRef.current !== targetRoot
+        ) {
+          return;
+        }
+        setState(next);
+      } catch (error: unknown) {
+        console.error('Could not read repository state:', error);
+        if (
+          !mountedRef.current ||
+          requestIdRef.current !== reqId ||
+          activeRootRef.current !== targetRoot
+        ) {
+          return;
+        }
+        setResult({
+          ok: false,
+          text: `Could not read repository state: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        });
+      } finally {
+        if (mountedRef.current && requestIdRef.current === reqId) {
+          setRefreshing(false);
+        }
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    setState(null);
+    void refreshRepoState({ clearNotices: true });
+  }, [site?.root, refreshRepoState]);
+
+  useEffect(() => {
+    const refreshIfIdle = () => {
+      if (activeRootRef.current && !inFlightActionRef.current) {
+        void refreshRepoState();
+      }
+    };
+    const offAgentDone = window.cauldron.on(
+      'cauldron:agent-done',
+      refreshIfIdle,
+    );
+    window.addEventListener('focus', refreshIfIdle);
+    return () => {
+      offAgentDone();
+      window.removeEventListener('focus', refreshIfIdle);
+    };
+  }, [refreshRepoState]);
 
   const send = async (push: boolean) => {
     setBusy(true);
@@ -445,9 +501,21 @@ export function PublishPanel({ site, unsavedBuffers, onBack }: Props) {
             you ask.
           </span>
         </div>
-        <Button variant="ghost" size="sm" type="button" onClick={onBack}>
-          ← Back to Editor
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            disabled={!site || refreshing || busy || deploying || exporting}
+            onClick={() => void refreshRepoState()}
+          >
+            <RefreshCw size={13} />
+            <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
+          </Button>
+          <Button variant="ghost" size="sm" type="button" onClick={onBack}>
+            ← Back to Editor
+          </Button>
+        </div>
       </div>
 
       {!site ? (

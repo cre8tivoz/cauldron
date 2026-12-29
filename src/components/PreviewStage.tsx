@@ -5,6 +5,7 @@ import {
   COMPARE_WIDTHS,
   computeCompareFrames,
   minimumStageWidth,
+  slotsFitCompare,
 } from '../preview-compare';
 import { Plus, RotateCw } from 'lucide-react';
 import { Button } from './ui/button';
@@ -158,22 +159,26 @@ export function PreviewStage({
       syncFrames([], false);
       return;
     }
-    const slots = slotRefs.current.map((slot) =>
-      slot ? slot.getBoundingClientRect() : null,
-    );
+    const measuredSlots = slotRefs.current.map((slot) => {
+      if (!slot) return null;
+      const rect = slot.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      };
+    });
+    if (
+      measuredSlots.every((slot) => slot !== null) &&
+      !slotsFitCompare(measuredSlots)
+    ) {
+      setTooNarrow(true);
+      syncFrames([], false);
+      return;
+    }
     syncFrames(
-      computeCompareFrames(
-        slots.map((rect) =>
-          rect
-            ? {
-                left: rect.left,
-                top: rect.top,
-                width: rect.width,
-                height: rect.height,
-              }
-            : null,
-        ),
-      ).map((frame) =>
+      computeCompareFrames(measuredSlots).map((frame) =>
         overlayOpenRef.current ? { ...frame, hidden: true } : frame,
       ),
       true,

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
 use cauldron_catalogue::{
-    find_direction, find_piece, load_directions, load_links_shelf, load_pieces,
-    load_showcase_config, piece_preview, showcase_direction_by_id,
+    DesignDirection, demo_direction_for, find_direction, find_piece, load_directions,
+    load_links_shelf, load_pieces, load_showcase_config, piece_preview, showcase_direction_by_id,
 };
 use cauldron_core::{
     NewChange, hash_of, is_inside, read_direction, read_file, resolve_page_file, write_direction,
@@ -126,25 +126,61 @@ pub struct LibraryPreviewPayload {
     pub palette_id: String,
 }
 
+/// Resolves the design direction used to preview a library piece for a palette selector.
+///
+/// Handles the two special selectors (`"site"` and `"showcase"`), explicit showcase palette IDs,
+/// explicit direction IDs, and falls back to `"clear-ground"`.
+pub(crate) fn resolve_preview_direction(
+    piece_id: &str,
+    palette_id: &str,
+    site_direction: Option<&DesignDirection>,
+) -> Option<DesignDirection> {
+    match palette_id {
+        "site" => site_direction
+            .cloned()
+            .or_else(|| demo_direction_for(piece_id).ok())
+            .or_else(|| find_direction("clear-ground").ok().flatten()),
+        "" | "showcase" => demo_direction_for(piece_id)
+            .ok()
+            .or_else(|| find_direction("clear-ground").ok().flatten()),
+        other => showcase_direction_by_id(other)
+            .ok()
+            .flatten()
+            .or_else(|| find_direction(other).ok().flatten())
+            .or_else(|| find_direction("clear-ground").ok().flatten()),
+    }
+}
+
 /// Renders isolated preview HTML for a library piece + showcase palette pair.
 #[tauri::command]
-pub fn cauldron_library_preview(payload: LibraryPreviewPayload) -> Value {
+pub async fn cauldron_library_preview(
+    state: State<'_, AppState>,
+    payload: LibraryPreviewPayload,
+) -> Result<Value, String> {
     let Ok(Some(piece)) = find_piece(&payload.piece_id) else {
-        return json!({ "ok": false, "problem": format!("Unknown piece: {}", payload.piece_id) });
+        return Ok(
+            json!({ "ok": false, "problem": format!("Unknown piece: {}", payload.piece_id) }),
+        );
     };
-    let dir = showcase_direction_by_id(&payload.palette_id)
-        .ok()
-        .flatten()
-        .or_else(|| find_direction(&payload.palette_id).ok().flatten())
-        .or_else(|| find_direction("clear-ground").ok().flatten());
-    let Some(direction) = dir else {
-        return json!({ "ok": false, "problem": "No design direction available for preview." });
+    let site_dir = if payload.palette_id == "site" {
+        let root = {
+            let guard = state.inner.lock().await;
+            guard.site.as_ref().map(|s| PathBuf::from(&s.root))
+        };
+        root.and_then(|r| read_direction(&r).direction)
+    } else {
+        None
     };
-    json!({
+    let Some(direction) =
+        resolve_preview_direction(&payload.piece_id, &payload.palette_id, site_dir.as_ref())
+    else {
+        return Ok(json!({ "ok": false, "problem": "No design direction available for preview." }));
+    };
+    Ok(json!({
         "ok": true,
         "html": piece_preview(&piece, &direction, true),
         "directionName": direction.name,
-    })
+    }))
 }
 
 fn default_add_mode() -> String {
@@ -869,5 +905,40 @@ mod tests {
             .expect("updated page");
         assert!(!updated.contains("<OldHero"));
         assert!(!updated.contains("import OldHero"));
+    }
+
+    #[test]
+    fn resolve_preview_direction_handles_special_and_explicit_palettes() {
+        let piece_id = "gradient-headline";
+        let expected_demo = demo_direction_for(piece_id).expect("demo direction");
+        assert_ne!(expected_demo.id, "clear-ground");
+
+        let showcase_dir =
+            resolve_preview_direction(piece_id, "showcase", None).expect("showcase dir");
+        assert_eq!(showcase_dir.id, expected_demo.id);
+        assert_eq!(showcase_dir.name, expected_demo.name);
+
+        let empty_dir = resolve_preview_direction(piece_id, "", None).expect("empty dir");
+        assert_eq!(empty_dir.id, expected_demo.id);
+
+        let site_fallback =
+            resolve_preview_direction(piece_id, "site", None).expect("site fallback");
+        assert_eq!(site_fallback.id, expected_demo.id);
+
+        let site_dir_fixture = find_direction("long-lunch")
+            .expect("direction lookup")
+            .expect("long-lunch exists");
+        let resolved_site = resolve_preview_direction(piece_id, "site", Some(&site_dir_fixture))
+            .expect("site direction");
+        assert_eq!(resolved_site.id, "long-lunch");
+        assert_eq!(resolved_site.name, site_dir_fixture.name);
+
+        let explicit_palette = resolve_preview_direction(piece_id, "obsidian-violet", None)
+            .expect("explicit showcase palette");
+        assert_eq!(explicit_palette.id, "demo-obsidian-violet");
+
+        let explicit_direction =
+            resolve_preview_direction(piece_id, "after-hours", None).expect("explicit direction");
+        assert_eq!(explicit_direction.id, "after-hours");
     }
 }

@@ -9,6 +9,7 @@ export function LibrarySpecimen({
   height = 420,
   passive = false,
   interactive = false,
+  fitHeight = false,
 }: {
   html?: string;
   src?: string;
@@ -17,27 +18,34 @@ export function LibrarySpecimen({
   height?: number;
   passive?: boolean;
   interactive?: boolean;
+  fitHeight?: boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
-    // Fit width *and* height. Fitting width alone let the stage clip the bottom
-    // of a 520px-tall frame whenever the canvas was shorter, cutting a card in
-    // half and leaving dead space below it.
+    // Only fit height when the parent has a fixed frame (such as grid cards).
+    // In an auto-height detail canvas, reading parentElement.clientHeight feeds
+    // back the specimen's own previous height and prevents widening from scaling back up.
     const resize = () => {
-      const available = element.parentElement?.clientHeight ?? 0;
       const byWidth = element.clientWidth / width;
-      const byHeight = available > 0 ? available / height : 1;
-      setScale(Math.max(0.1, Math.min(1, byWidth, byHeight)));
+      if (fitHeight) {
+        const available = element.parentElement?.clientHeight ?? 0;
+        const byHeight = available > 0 ? available / height : 1;
+        setScale(Math.max(0.1, Math.min(1, byWidth, byHeight)));
+      } else {
+        setScale(Math.max(0.1, Math.min(1, byWidth)));
+      }
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(element);
-    if (element.parentElement) observer.observe(element.parentElement);
+    if (fitHeight && element.parentElement) {
+      observer.observe(element.parentElement);
+    }
     return () => observer.disconnect();
-  }, [width, height]);
+  }, [width, height, fitHeight]);
   return (
     <div
       className="library-specimen"

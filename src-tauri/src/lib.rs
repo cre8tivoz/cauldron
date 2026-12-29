@@ -12,12 +12,13 @@ pub mod menu;
 pub mod preview;
 pub mod state;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use cauldron_catalogue::{
-    find_direction, find_piece, load_directions, load_pieces, piece_preview,
-    showcase_direction_by_id,
+    DesignDirection, find_piece, load_directions, load_pieces, piece_preview,
 };
+use cauldron_core::read_direction;
 use cauldron_quality::{TASTE_RULES, cleanup_orphaned_dev_servers};
 use tauri::{Manager, RunEvent};
 use url::Url;
@@ -27,15 +28,14 @@ use crate::state::AppState;
 
 const PREVIEW_PROTOCOL_CSP: &str = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data:; script-src 'unsafe-inline'";
 
-fn handle_preview_protocol(
-    request: &tauri::http::Request<Vec<u8>>,
-) -> tauri::http::Response<Vec<u8>> {
+fn parse_preview_request(request: &tauri::http::Request<Vec<u8>>) -> (String, String) {
     let uri = request.uri().to_string();
     let parsed = Url::parse(&uri).ok();
     let piece_id = parsed
         .as_ref()
         .and_then(|u| u.path_segments().and_then(|mut s| s.next_back()))
-        .unwrap_or("");
+        .unwrap_or("")
+        .to_string();
     let palette_id = parsed
         .as_ref()
         .and_then(|u| {
@@ -43,17 +43,24 @@ fn handle_preview_protocol(
                 .find(|(k, _)| k == "palette")
                 .map(|(_, v)| v.to_string())
         })
-        .unwrap_or_else(|| "clear-ground".to_string());
+        .unwrap_or_else(|| "showcase".to_string());
+    (piece_id, palette_id)
+}
 
+fn build_preview_response(
+    piece_id: &str,
+    palette_id: &str,
+    site_direction: Option<&DesignDirection>,
+) -> tauri::http::Response<Vec<u8>> {
     let html = find_piece(piece_id)
         .ok()
         .flatten()
         .and_then(|piece| {
-            let dir = showcase_direction_by_id(&palette_id)
-                .ok()
-                .flatten()
-                .or_else(|| find_direction(&palette_id).ok().flatten())
-                .or_else(|| find_direction("clear-ground").ok().flatten())?;
+            let dir = commands::catalogue::resolve_preview_direction(
+                piece_id,
+                palette_id,
+                site_direction,
+            )?;
             Some(piece_preview(&piece, &dir, true))
         })
         .unwrap_or_else(|| {
@@ -88,8 +95,24 @@ pub fn run() {
         .on_menu_event(|app, event| {
             menu::handle_menu_event(app, event.id().as_ref());
         })
-        .register_uri_scheme_protocol("cauldron-preview", |_ctx, req| {
-            handle_preview_protocol(&req)
+        .register_asynchronous_uri_scheme_protocol("cauldron-preview", |ctx, req, responder| {
+            let (piece_id, palette_id) = parse_preview_request(&req);
+            let app_handle = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let site_dir = if palette_id == "site" {
+                    let root = if let Some(state) = app_handle.try_state::<AppState>() {
+                        let guard = state.inner.lock().await;
+                        guard.site.as_ref().map(|s| PathBuf::from(&s.root))
+                    } else {
+                        None
+                    };
+                    root.and_then(|r| read_direction(&r).direction)
+                } else {
+                    None
+                };
+                let resp = build_preview_response(&piece_id, &palette_id, site_dir.as_ref());
+                responder.respond(resp);
+            });
         })
         .setup(move |app| {
             let app_menu = menu::build_app_menu(app.handle())?;
@@ -260,7 +283,8 @@ mod tests {
         let Ok(req) = req else {
             return;
         };
-        let resp = handle_preview_protocol(&req);
+        let (piece_id, palette_id) = parse_preview_request(&req);
+        let resp = build_preview_response(&piece_id, &palette_id, None);
         let csp = resp
             .headers()
             .get("Content-Security-Policy")
