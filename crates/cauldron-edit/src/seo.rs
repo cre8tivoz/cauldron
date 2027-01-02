@@ -901,26 +901,91 @@ fn contains_direct_astro_prop_access(expr: &str, prop: &str) -> bool {
     false
 }
 
+fn consumed_layout_prop_name<'a>(
+    layout_text: &str,
+    head_tag: Option<&HeadTagMatch>,
+    prop_names: &[&'a str],
+) -> Option<&'a str> {
+    let tag = head_tag?;
+    if !tag.is_dynamic {
+        return None;
+    }
+    let expr = tag.expr_text.as_deref().unwrap_or(&tag.value);
+    if let Some(&prop) = prop_names
+        .iter()
+        .find(|prop| contains_direct_astro_prop_access(expr, prop))
+    {
+        return Some(prop);
+    }
+    let fm_end = frontmatter_end(layout_text);
+    if fm_end == 0 {
+        return None;
+    }
+    let fm = &layout_text[..fm_end];
+    prop_names
+        .iter()
+        .copied()
+        .find(|prop| contains_standalone_ident(expr, prop) && contains_standalone_ident(fm, prop))
+}
+
 fn layout_tag_consumes_prop(
     layout_text: &str,
     head_tag: &HeadTagMatch,
     prop_names: &[&str],
 ) -> bool {
-    let expr = head_tag.expr_text.as_deref().unwrap_or(&head_tag.value);
-    if prop_names
-        .iter()
-        .any(|prop| contains_direct_astro_prop_access(expr, prop))
-    {
+    consumed_layout_prop_name(layout_text, Some(head_tag), prop_names).is_some()
+}
+
+fn source_defaults_noindex_true(src: &str) -> bool {
+    let bytes = src.as_bytes();
+    let mut cursor = 0;
+    while let Some(rel) = src.get(cursor..).and_then(|s| s.find("noindex")) {
+        let start = cursor + rel;
+        let end = start + "noindex".len();
+        let before_ok = start == 0 || !is_js_ident_byte(bytes[start - 1]);
+        let after_ok = end == bytes.len() || !is_js_ident_byte(bytes[end]);
+        if before_ok && after_ok {
+            let mut i = skip_ascii_ws(bytes, end);
+            if bytes.get(i) == Some(&b':') {
+                i = skip_ascii_ws(bytes, i + 1);
+                while i < bytes.len() && is_js_ident_byte(bytes[i]) {
+                    i += 1;
+                }
+                i = skip_ascii_ws(bytes, i);
+            }
+            let operator_end = if bytes.get(i) == Some(&b'=')
+                && bytes.get(i + 1) != Some(&b'=')
+                && bytes.get(i + 1) != Some(&b'>')
+            {
+                Some(i + 1)
+            } else if bytes.get(i) == Some(&b'?') && bytes.get(i + 1) == Some(&b'?') {
+                Some(i + 2)
+            } else {
+                None
+            };
+            if let Some(op_end) = operator_end {
+                let val_start = skip_ascii_ws(bytes, op_end);
+                if src.get(val_start..).is_some_and(|s| s.starts_with("true")) {
+                    let val_end = val_start + "true".len();
+                    if val_end == bytes.len() || !is_js_ident_byte(bytes[val_end]) {
+                        return true;
+                    }
+                }
+            }
+        }
+        cursor = end;
+    }
+    false
+}
+
+fn layout_defaults_noindex_true(layout_text: &str, head_tag: Option<&HeadTagMatch>) -> bool {
+    let fm_end = frontmatter_end(layout_text);
+    if fm_end > 0 && source_defaults_noindex_true(&strip_js_comments(&layout_text[..fm_end])) {
         return true;
     }
-    let fm_end = frontmatter_end(layout_text);
-    if fm_end == 0 {
-        return false;
-    }
-    let fm = &layout_text[..fm_end];
-    prop_names
-        .iter()
-        .any(|prop| contains_standalone_ident(expr, prop) && contains_standalone_ident(fm, prop))
+    head_tag
+        .and_then(|tag| tag.expr_text.as_deref())
+        .is_some_and(source_defaults_noindex_true)
 }
 
 fn strip_js_comments(source: &str) -> String {
@@ -1098,7 +1163,7 @@ fn find_layout_usage(root: &Path, page_abs: &Path, page_text: &str) -> Option<La
             continue;
         };
         let lower = layout_snap.text.to_ascii_lowercase();
-        if !lower.contains("<head") && !lower.contains("<!doctype html") {
+        if !has_html_tag_ci(&layout_snap.text, "head") && !lower.contains("<!doctype html") {
             continue;
         }
         let Some(tag) = find_named_tag_in_body(page_text, &ident) else {
@@ -1182,21 +1247,26 @@ fn resolve_layout_string_field(
     head_tag: Option<&HeadTagMatch>,
 ) -> SeoStringFieldState {
     let prop = read_tag_prop(page_text, page_rel, &layout.tag, prop_names);
-    if let Some(tag) = head_tag {
-        if !tag.is_dynamic {
-            return SeoStringFieldState {
-                value: prop.value,
-                inherited: Some(tag.value.clone()),
-                locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
-            };
-        }
-        if !layout_tag_consumes_prop(&layout.layout_text, tag, prop_names) {
-            return SeoStringFieldState {
-                value: prop.value,
-                inherited: None,
-                locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
-            };
-        }
+    let Some(tag) = head_tag else {
+        return SeoStringFieldState {
+            value: prop.value,
+            inherited: None,
+            locked: Some(format!("not emitted by {}", layout.layout_rel)),
+        };
+    };
+    if !tag.is_dynamic {
+        return SeoStringFieldState {
+            value: prop.value,
+            inherited: Some(tag.value.clone()),
+            locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
+        };
+    }
+    if !layout_tag_consumes_prop(&layout.layout_text, tag, prop_names) {
+        return SeoStringFieldState {
+            value: prop.value,
+            inherited: None,
+            locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
+        };
     }
     SeoStringFieldState {
         value: prop.value,
@@ -1212,25 +1282,33 @@ fn resolve_layout_bool_field(
     head_tag: Option<&HeadTagMatch>,
 ) -> SeoBooleanFieldState {
     let prop = read_tag_prop(page_text, page_rel, &layout.tag, &["noindex"]);
-    if let Some(tag) = head_tag {
-        if !tag.is_dynamic {
-            return SeoBooleanFieldState {
-                value: prop.bool_value,
-                inherited: Some(contains_noindex(&tag.value)),
-                locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
-            };
-        }
-        if !layout_tag_consumes_prop(&layout.layout_text, tag, &["noindex"]) {
-            return SeoBooleanFieldState {
-                value: prop.bool_value,
-                inherited: None,
-                locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
-            };
-        }
+    let Some(tag) = head_tag else {
+        return SeoBooleanFieldState {
+            value: prop.bool_value,
+            inherited: None,
+            locked: Some(format!("not emitted by {}", layout.layout_rel)),
+        };
+    };
+    if !tag.is_dynamic {
+        return SeoBooleanFieldState {
+            value: prop.bool_value,
+            inherited: Some(contains_noindex(&tag.value)),
+            locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
+        };
     }
+    if !layout_tag_consumes_prop(&layout.layout_text, tag, &["noindex"]) {
+        return SeoBooleanFieldState {
+            value: prop.bool_value,
+            inherited: None,
+            locked: Some(format!("set by code in {}:{}", layout.layout_rel, tag.line)),
+        };
+    }
+    let has_prop = layout.tag.attributes.iter().any(|a| a.name == "noindex");
+    let inherited =
+        (!has_prop && layout_defaults_noindex_true(&layout.layout_text, Some(tag))).then_some(true);
     SeoBooleanFieldState {
         value: prop.bool_value,
-        inherited: None,
+        inherited,
         locked: prop.locked,
     }
 }
@@ -1273,9 +1351,42 @@ fn from_head_bool_tag(page_rel: &str, tag: Option<&HeadTagMatch>) -> SeoBooleanF
     }
 }
 
+fn has_html_tag_ci(text: &str, name: &str) -> bool {
+    let mut cursor = frontmatter_end(text);
+    while cursor < text.len() {
+        let Some(rel) = text.get(cursor..).and_then(|s| s.find('<')) else {
+            break;
+        };
+        let lt = cursor + rel;
+        if text.get(lt..).is_some_and(|s| s.starts_with("<!--")) {
+            let Some(after) = skip_html_comment(text, lt) else {
+                break;
+            };
+            cursor = after;
+            continue;
+        }
+        if text.as_bytes().get(lt + 1) == Some(&b'/') {
+            cursor = text
+                .get(lt..)
+                .and_then(|s| s.find('>'))
+                .map_or(text.len(), |i| lt + i + 1);
+            continue;
+        }
+        if let Some(tag) = parse_tag(text, lt) {
+            if tag.name.eq_ignore_ascii_case(name) {
+                return true;
+            }
+            cursor = tag.tag_end;
+            continue;
+        }
+        cursor = lt + 1;
+    }
+    false
+}
+
 fn detect_astro_seo_storage(text: &str) -> SeoStorage {
     let lower = text.to_ascii_lowercase();
-    if lower.contains("<head") || lower.contains("<!doctype html") {
+    if has_html_tag_ci(text, "head") || lower.contains("<!doctype html") {
         SeoStorage::PageHead
     } else {
         SeoStorage::LayoutProps
@@ -1286,14 +1397,22 @@ fn find_layout_wrapper_tag(text: &str) -> Option<Tag> {
     let mut cursor = frontmatter_end(text);
     let mut fallback: Option<Tag> = None;
     while cursor < text.len() {
-        let rel_lt = text.get(cursor..)?.find('<')?;
+        let Some(rel_lt) = text.get(cursor..).and_then(|s| s.find('<')) else {
+            break;
+        };
         let lt = cursor + rel_lt;
         if text.get(lt..).is_some_and(|s| s.starts_with("<!--")) {
-            cursor = skip_html_comment(text, lt)?;
+            let Some(after) = skip_html_comment(text, lt) else {
+                break;
+            };
+            cursor = after;
             continue;
         }
         if text.as_bytes().get(lt + 1) == Some(&b'/') {
-            cursor = text.get(lt..)?.find('>').map_or(text.len(), |i| lt + i + 1);
+            cursor = text
+                .get(lt..)
+                .and_then(|s| s.find('>'))
+                .map_or(text.len(), |i| lt + i + 1);
             continue;
         }
         let Some(tag) = parse_tag(text, lt) else {
@@ -1331,7 +1450,7 @@ fn extract_frontmatter_seo(text: &str) -> SeoValues {
             continue;
         };
         let key = k.trim();
-        let val = v.trim().trim_matches(['"', '\'']).to_string();
+        let val = crate::content::decode_yaml_scalar(v).unwrap_or_else(|| v.trim().to_string());
         match key {
             "title" => vals.title = val,
             "description" => vals.description = val,
@@ -1732,18 +1851,20 @@ pub fn write_page_seo_changes(
     let next = match detail.storage {
         SeoStorage::PageHead => {
             let lower = snap.text.to_ascii_lowercase();
-            if !lower.contains("<title") && !lower.contains("<head") && !lower.contains("</head>") {
+            if !has_html_tag_ci(&snap.text, "title")
+                && !has_html_tag_ci(&snap.text, "head")
+                && !lower.contains("</head>")
+            {
                 return Err(EditError::Rejected(
                     "Could not find a <head> section or <title> tag to store SEO metadata."
                         .to_string(),
                 ));
             }
-            apply_head_seo_changes(&snap.text, changes)
+            apply_head_seo_changes(&snap.text, changes)?
         }
         SeoStorage::LayoutProps => {
-            let preferred_tag =
-                find_layout_usage(root, &full, &snap.text).map(|usage| usage.tag_name);
-            apply_layout_prop_seo_changes(&snap.text, changes, preferred_tag.as_deref())?
+            let layout_usage = find_layout_usage(root, &full, &snap.text);
+            apply_layout_prop_seo_changes(&snap.text, changes, layout_usage.as_ref())?
         }
         SeoStorage::Frontmatter => {
             return Err(EditError::Rejected(
@@ -1794,22 +1915,37 @@ pub fn write_page_seo(
     }
 
     let changes = SeoChanges::from_values(values);
-    let storage = detect_astro_seo_storage(&snap.text);
+    let is_markdown = Path::new(&normalized)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("mdx"));
+    let layout_usage = if is_markdown {
+        None
+    } else {
+        find_layout_usage(root, &full, &snap.text)
+    };
+    let storage = if is_markdown {
+        SeoStorage::Frontmatter
+    } else if layout_usage.is_some() {
+        SeoStorage::LayoutProps
+    } else {
+        detect_astro_seo_storage(&snap.text)
+    };
     let next = match storage {
         SeoStorage::PageHead => {
             let lower = snap.text.to_ascii_lowercase();
-            if !lower.contains("<title") && !lower.contains("</head>") {
+            if !has_html_tag_ci(&snap.text, "title")
+                && !has_html_tag_ci(&snap.text, "head")
+                && !lower.contains("</head>")
+            {
                 return Err(EditError::Rejected(
                     "Could not find a <head> section or <title> tag to store SEO metadata."
                         .to_string(),
                 ));
             }
-            apply_head_seo_changes(&snap.text, &changes)
+            apply_head_seo_changes(&snap.text, &changes)?
         }
         SeoStorage::LayoutProps => {
-            let preferred_tag =
-                find_layout_usage(root, &full, &snap.text).map(|usage| usage.tag_name);
-            apply_layout_prop_seo_changes(&snap.text, &changes, preferred_tag.as_deref())?
+            apply_layout_prop_seo_changes(&snap.text, &changes, layout_usage.as_ref())?
         }
         SeoStorage::Frontmatter => {
             return Err(EditError::Rejected(
@@ -1858,28 +1994,28 @@ pub fn write_page_head_seo(
         });
     }
 
-    let next = apply_head_seo_changes(&snap.text, &SeoChanges::from_values(values));
+    let next = apply_head_seo_changes(&snap.text, &SeoChanges::from_values(values))?;
     write_file_atomic(&full, &next)?;
     Ok(hash_of(&next))
 }
 
-fn apply_head_seo_changes(source: &str, changes: &SeoChanges) -> String {
+fn apply_head_seo_changes(source: &str, changes: &SeoChanges) -> Result<String, EditError> {
     let mut next = source.to_string();
     if let Some(ref title) = changes.title {
         let clean = sanitize_single_line(title);
-        next = upsert_head_title(&next, &clean);
+        next = upsert_head_title(&next, &clean)?;
     }
     if let Some(ref desc) = changes.description {
         let clean = sanitize_single_line(desc);
-        next = upsert_head_meta(&next, "name", "description", &clean);
+        next = upsert_head_meta(&next, "name", "description", &clean)?;
     }
     if let Some(ref image) = changes.image {
         let clean = sanitize_single_line(image);
-        next = upsert_head_meta(&next, "property", "og:image", &clean);
+        next = upsert_head_meta(&next, "property", "og:image", &clean)?;
     }
     if let Some(ref image_alt) = changes.image_alt {
         let clean = sanitize_single_line(image_alt);
-        next = upsert_head_meta(&next, "property", "og:image:alt", &clean);
+        next = upsert_head_meta(&next, "property", "og:image:alt", &clean)?;
     }
     if let Some(noindex) = changes.noindex {
         next = upsert_head_meta(
@@ -1887,40 +2023,47 @@ fn apply_head_seo_changes(source: &str, changes: &SeoChanges) -> String {
             "name",
             "robots",
             if noindex { "noindex, nofollow" } else { "" },
-        );
+        )?;
     }
-    next
+    Ok(next)
 }
 
-fn upsert_head_title(html: &str, title: &str) -> String {
+fn upsert_head_title(html: &str, title: &str) -> Result<String, EditError> {
     let escaped = escape_head_title(title);
     let head = inspect_head(html);
     if let Some(existing) = head.title {
         if existing.is_dynamic {
-            return html.to_string();
+            return Ok(html.to_string());
         }
         let mut out = String::with_capacity(html.len() + escaped.len());
         out.push_str(&html[..existing.inner_start]);
         out.push_str(&escaped);
         out.push_str(&html[existing.inner_end..]);
-        return out;
+        return Ok(out);
     }
     if escaped.is_empty() {
-        return html.to_string();
+        return Ok(html.to_string());
     }
-    if let Some((_, head_close)) = find_head_bounds(html) {
-        let mut out = String::with_capacity(html.len() + escaped.len() + 24);
-        out.push_str(&html[..head_close]);
-        out.push_str("  <title>");
-        out.push_str(&escaped);
-        out.push_str("</title>\n");
-        out.push_str(&html[head_close..]);
-        return out;
-    }
-    html.to_string()
+    let Some((_, head_close)) = find_head_bounds(html) else {
+        return Err(EditError::Rejected(
+            "Could not find a </head> closing tag to insert SEO metadata.".to_string(),
+        ));
+    };
+    let mut out = String::with_capacity(html.len() + escaped.len() + 24);
+    out.push_str(&html[..head_close]);
+    out.push_str("  <title>");
+    out.push_str(&escaped);
+    out.push_str("</title>\n");
+    out.push_str(&html[head_close..]);
+    Ok(out)
 }
 
-fn upsert_head_meta(html: &str, attr_key: &str, attr_val: &str, content: &str) -> String {
+fn upsert_head_meta(
+    html: &str,
+    attr_key: &str,
+    attr_val: &str,
+    content: &str,
+) -> Result<String, EditError> {
     let head = inspect_head(html);
     let existing = match attr_val {
         "description" => head.description,
@@ -1932,7 +2075,7 @@ fn upsert_head_meta(html: &str, attr_key: &str, attr_val: &str, content: &str) -
 
     if let Some(tag) = existing {
         if tag.is_dynamic {
-            return html.to_string();
+            return Ok(html.to_string());
         }
         if content.is_empty() {
             let mut cut_start = tag.start;
@@ -1948,7 +2091,7 @@ fn upsert_head_meta(html: &str, attr_key: &str, attr_val: &str, content: &str) -
             let mut out = String::with_capacity(html.len());
             out.push_str(&html[..cut_start]);
             out.push_str(&html[cut_end..]);
-            return out;
+            return Ok(out);
         }
         let escaped = escape_head_attr(content);
         let replacement = format!("<meta {attr_key}=\"{attr_val}\" content=\"{escaped}\" />");
@@ -1956,22 +2099,24 @@ fn upsert_head_meta(html: &str, attr_key: &str, attr_val: &str, content: &str) -
         out.push_str(&html[..tag.start]);
         out.push_str(&replacement);
         out.push_str(&html[tag.end..]);
-        return out;
+        return Ok(out);
     }
 
     if content.is_empty() {
-        return html.to_string();
+        return Ok(html.to_string());
     }
-    if let Some((_, head_close)) = find_head_bounds(html) {
-        let escaped = escape_head_attr(content);
-        let line = format!("  <meta {attr_key}=\"{attr_val}\" content=\"{escaped}\" />\n");
-        let mut out = String::with_capacity(html.len() + line.len());
-        out.push_str(&html[..head_close]);
-        out.push_str(&line);
-        out.push_str(&html[head_close..]);
-        return out;
-    }
-    html.to_string()
+    let Some((_, head_close)) = find_head_bounds(html) else {
+        return Err(EditError::Rejected(
+            "Could not find a </head> closing tag to insert SEO metadata.".to_string(),
+        ));
+    };
+    let escaped = escape_head_attr(content);
+    let line = format!("  <meta {attr_key}=\"{attr_val}\" content=\"{escaped}\" />\n");
+    let mut out = String::with_capacity(html.len() + line.len());
+    out.push_str(&html[..head_close]);
+    out.push_str(&line);
+    out.push_str(&html[head_close..]);
+    Ok(out)
 }
 
 fn locate_layout_tag(source: &str, preferred_tag_name: Option<&str>) -> Option<Tag> {
@@ -1982,7 +2127,34 @@ fn locate_layout_tag(source: &str, preferred_tag_name: Option<&str>) -> Option<T
 
 fn collect_layout_prop_updates(
     changes: &SeoChanges,
+    layout_usage: Option<&LayoutUsage>,
 ) -> Vec<(&'static [&'static str], &'static str, Option<String>)> {
+    let layout_head = layout_usage.map(|u| inspect_head(&u.layout_text));
+    let image_primary = layout_usage
+        .and_then(|u| {
+            consumed_layout_prop_name(
+                &u.layout_text,
+                layout_head.as_ref().and_then(|h| h.image.as_ref()),
+                &["image", "ogImage"],
+            )
+        })
+        .unwrap_or("image");
+    let image_alt_primary = layout_usage
+        .and_then(|u| {
+            consumed_layout_prop_name(
+                &u.layout_text,
+                layout_head.as_ref().and_then(|h| h.image_alt.as_ref()),
+                &["imageAlt", "ogImageAlt"],
+            )
+        })
+        .unwrap_or("imageAlt");
+    let explicit_false_noindex = layout_usage.is_some_and(|u| {
+        layout_defaults_noindex_true(
+            &u.layout_text,
+            layout_head.as_ref().and_then(|h| h.noindex.as_ref()),
+        )
+    });
+
     let mut updates = Vec::new();
     if let Some(ref title) = changes.title {
         let clean = sanitize_single_line(title);
@@ -2004,7 +2176,7 @@ fn collect_layout_prop_updates(
         let clean = sanitize_single_line(image);
         updates.push((
             ["image", "ogImage"].as_slice(),
-            "image",
+            image_primary,
             (!clean.is_empty()).then_some(clean),
         ));
     }
@@ -2012,16 +2184,19 @@ fn collect_layout_prop_updates(
         let clean = sanitize_single_line(image_alt);
         updates.push((
             ["imageAlt", "ogImageAlt"].as_slice(),
-            "imageAlt",
+            image_alt_primary,
             (!clean.is_empty()).then_some(clean),
         ));
     }
     if let Some(noindex) = changes.noindex {
-        updates.push((
-            ["noindex"].as_slice(),
-            "noindex",
-            noindex.then(|| "true".to_string()),
-        ));
+        let val = if noindex {
+            Some("true".to_string())
+        } else if explicit_false_noindex {
+            Some("false".to_string())
+        } else {
+            None
+        };
+        updates.push((["noindex"].as_slice(), "noindex", val));
     }
     updates
 }
@@ -2102,8 +2277,9 @@ fn apply_single_layout_prop_update(
 fn apply_layout_prop_seo_changes(
     source: &str,
     changes: &SeoChanges,
-    preferred_tag_name: Option<&str>,
+    layout_usage: Option<&LayoutUsage>,
 ) -> Result<String, EditError> {
+    let preferred_tag_name = layout_usage.map(|u| u.tag_name.as_str());
     if locate_layout_tag(source, preferred_tag_name).is_none() {
         return Err(EditError::Rejected(
             "Could not find a layout wrapper tag to store SEO metadata.".to_string(),
@@ -2111,7 +2287,7 @@ fn apply_layout_prop_seo_changes(
     }
 
     let mut next = source.to_string();
-    for (aliases, primary, val_opt) in collect_layout_prop_updates(changes) {
+    for (aliases, primary, val_opt) in collect_layout_prop_updates(changes, layout_usage) {
         let Some(current_tag) = locate_layout_tag(&next, preferred_tag_name) else {
             return Err(EditError::Rejected(
                 "Could not find a layout wrapper tag to store SEO metadata.".to_string(),
@@ -2731,5 +2907,160 @@ import Base from '../layouts/Base.astro';
             },
         );
         assert!(matches!(image_err, Err(EditError::Rejected(_))));
+    }
+
+    #[test]
+    fn locks_seo_fields_not_emitted_by_resolved_layout() {
+        let dir = tempdir().unwrap();
+        let layout = dir.path().join("src/layouts/Base.astro");
+        let page = dir.path().join("src/pages/minimal.astro");
+        std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+
+        let layout_src = r"---
+const { title } = Astro.props;
+---
+<!doctype html>
+<html>
+<head>
+  <title>{title}</title>
+</head>
+<body><slot /></body>
+</html>
+";
+        let page_src = r#"---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Minimal">
+  <main><h1>Minimal</h1></main>
+</Base>
+"#;
+        write_file_atomic(&layout, layout_src).unwrap();
+        write_file_atomic(&page, page_src).unwrap();
+
+        let detail = read_page_seo(dir.path(), "src/pages/minimal.astro").unwrap();
+        assert!(detail.fields.title.locked.is_none());
+        assert!(
+            detail
+                .fields
+                .image
+                .locked
+                .as_deref()
+                .is_some_and(|s| s.contains("not emitted by src/layouts/Base.astro")),
+            "{:?}",
+            detail.fields.image
+        );
+        assert!(
+            detail
+                .fields
+                .noindex
+                .locked
+                .as_deref()
+                .is_some_and(|s| s.contains("not emitted by src/layouts/Base.astro")),
+            "{:?}",
+            detail.fields.noindex
+        );
+    }
+
+    #[test]
+    fn handles_fallback_wrapper_yaml_quotes_header_tag_and_missing_head_close() {
+        // #67: Custom wrapper component with trailing whitespace still resolves via fallback.
+        let wrapper_src = "<Shell title=\"Studio\">\n  <main>Hi</main>\n</Shell>\n  \n";
+        let wrapper = find_layout_wrapper_tag(wrapper_src).expect("fallback wrapper tag");
+        assert_eq!(wrapper.name, "Shell");
+
+        // #68: Frontmatter YAML decoding keeps literal inner apostrophes.
+        let md = "---\ntitle: \"'Tis the season\"\ndescription: 'It''s warm'\n---\nHello\n";
+        let fm = extract_frontmatter_seo(md);
+        assert_eq!(fm.title, "'Tis the season");
+        assert_eq!(fm.description, "It's warm");
+
+        // #69: `<header>` is not misclassified as `<head>`.
+        let page_with_header = "---\nimport Base from '../layouts/Base.astro';\n---\n<Base title=\"Home\"><header>Nav</header></Base>\n";
+        assert_eq!(
+            detect_astro_seo_storage(page_with_header),
+            SeoStorage::LayoutProps
+        );
+
+        // #70: Inserting a new meta tag without `</head>` returns an explicit rejection.
+        let dir = tempdir().unwrap();
+        let no_head = dir.path().join("src/pages/fragment.astro");
+        std::fs::create_dir_all(no_head.parent().unwrap()).unwrap();
+        let fragment_src = "<!doctype html>\n<title>Old</title><main>Hello</main>\n";
+        write_file_atomic(&no_head, fragment_src).unwrap();
+        let err = write_page_seo_changes(
+            dir.path(),
+            "src/pages/fragment.astro",
+            &hash_of(fragment_src),
+            &SeoChanges {
+                description: Some("Needs a head tag".to_string()),
+                ..SeoChanges::default()
+            },
+        );
+        assert!(matches!(err, Err(EditError::Rejected(_))), "{err:?}");
+    }
+
+    #[test]
+    fn writes_layout_consumed_image_aliases_and_explicit_false_noindex_default() {
+        let dir = tempdir().unwrap();
+        let layout = dir.path().join("src/layouts/Base.astro");
+        let page = dir.path().join("src/pages/launch.astro");
+        std::fs::create_dir_all(layout.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+
+        let layout_src = r#"---
+const { title, ogImage, ogImageAlt, noindex = true } = Astro.props;
+---
+<!doctype html>
+<html>
+<head>
+  <title>{title}</title>
+  <meta property="og:image" content={ogImage} />
+  <meta property="og:image:alt" content={ogImageAlt} />
+  {noindex && <meta name="robots" content="noindex, nofollow" />}
+</head>
+<body><slot /></body>
+</html>
+"#;
+        let page_src = r#"---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Launch">
+  <header>Top</header>
+  <main><h1>Launch</h1></main>
+</Base>
+"#;
+        write_file_atomic(&layout, layout_src).unwrap();
+        write_file_atomic(&page, page_src).unwrap();
+
+        let initial = read_page_seo(dir.path(), "src/pages/launch.astro").unwrap();
+        assert_eq!(initial.fields.noindex.inherited, Some(true));
+
+        let next_hash = write_page_seo_changes(
+            dir.path(),
+            "src/pages/launch.astro",
+            &initial.hash,
+            &SeoChanges {
+                image: Some("/images/launch.webp".to_string()),
+                image_alt: Some("Launch hero".to_string()),
+                noindex: Some(false),
+                ..SeoChanges::default()
+            },
+        )
+        .unwrap();
+        let written = std::fs::read_to_string(&page).unwrap();
+        assert!(
+            written.contains("ogImage=\"/images/launch.webp\""),
+            "{written}"
+        );
+        assert!(written.contains("ogImageAlt=\"Launch hero\""), "{written}");
+        assert!(written.contains("noindex={false}"), "{written}");
+
+        let reread = read_page_seo(dir.path(), "src/pages/launch.astro").unwrap();
+        assert_eq!(reread.hash, next_hash);
+        assert_eq!(reread.fields.image.value, "/images/launch.webp");
+        assert_eq!(reread.fields.image_alt.value, "Launch hero");
+        assert!(!reread.fields.noindex.value);
+        assert_eq!(reread.fields.noindex.inherited, None);
     }
 }

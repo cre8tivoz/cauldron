@@ -12,9 +12,9 @@ use cauldron_edit::{
     compute_schema_hash, delete_section_in_text, duplicate_section_in_text, find_section_blocks,
     find_tag, insert_section_in_text, is_safe_responsive_value, is_valid_css_property,
     is_valid_responsive_id, list_collections, list_public_images, list_seo_pages,
-    offset_to_line_col, parse_responsive_css, read_entry, read_page_seo, reorder_sections_in_text,
-    save_entry_fields, serialize_responsive_css, set_section_anchor_in_text, snapshot_element,
-    wire_responsive_import, write_page_seo_changes,
+    normalize_css_property, offset_to_line_col, parse_responsive_css, read_entry, read_page_seo,
+    reorder_sections_in_text, save_entry_fields, serialize_responsive_css,
+    set_section_anchor_in_text, snapshot_element, wire_responsive_import, write_page_seo_changes,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -320,7 +320,7 @@ fn apply_responsive_style_to_disk(
     force: bool,
 ) -> Result<(ActiveSelection, Option<Value>), String> {
     for (prop, val) in properties {
-        let norm_prop = prop.trim().to_ascii_lowercase();
+        let norm_prop = normalize_css_property(prop);
         if !is_valid_css_property(&norm_prop) {
             return Err(format!("Unsupported CSS property: {prop}"));
         }
@@ -376,7 +376,7 @@ fn apply_responsive_style_to_disk(
     };
     let entry = target_map.entry(responsive_id.clone()).or_default();
     for (prop, val) in properties {
-        let norm_prop = prop.trim().to_ascii_lowercase();
+        let norm_prop = normalize_css_property(prop);
         let trimmed_val = val.trim();
         if trimmed_val.is_empty() {
             entry.remove(&norm_prop);
