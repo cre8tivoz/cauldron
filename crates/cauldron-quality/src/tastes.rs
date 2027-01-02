@@ -425,11 +425,30 @@ pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
             None
         };
         if let Some(bg) = target_bg {
+            let mut occluders: Vec<ShadowGeometry> = Vec::new();
             for layer in split_top_level_commas(&sample.box_shadow) {
-                if let Some((shadow_str, shadow_col)) = extract_first_colour(layer)
-                    && shadow_col.a >= 0.5
-                {
-                    let ratio = contrast_ratio(&shadow_str, bg);
+                let geom = parse_shadow_geometry(layer);
+                let Some((shadow_str, shadow_col)) = extract_first_colour(layer) else {
+                    continue;
+                };
+                if let Some(g) = geom {
+                    if !g.has_visible_footprint() {
+                        continue;
+                    }
+                    if occluders.iter().any(|front| front.occludes(&g)) {
+                        continue;
+                    }
+                    if shadow_col.a >= 0.999 && g.blur == 0.0 {
+                        occluders.push(g);
+                    }
+                }
+                if shadow_col.a >= 0.5 {
+                    let layer_bg = if geom.is_some_and(|g| g.inset) && has_own {
+                        sample.background.as_str()
+                    } else {
+                        bg
+                    };
+                    let ratio = contrast_ratio(&shadow_str, layer_bg);
                     if let Some(ok) = record_focus_candidate(&mut best_low, ratio, "box-shadow") {
                         return ok;
                     }
@@ -456,6 +475,106 @@ pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
         },
         |(_, verdict)| verdict,
     )
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ShadowGeometry {
+    inset: bool,
+    offset_x: f64,
+    offset_y: f64,
+    blur: f64,
+    spread: f64,
+}
+
+impl ShadowGeometry {
+    fn extents(&self) -> (f64, f64, f64, f64) {
+        let reach = self.spread + self.blur;
+        if self.inset {
+            (
+                reach + self.offset_x,
+                reach - self.offset_x,
+                reach + self.offset_y,
+                reach - self.offset_y,
+            )
+        } else {
+            (
+                reach - self.offset_x,
+                reach + self.offset_x,
+                reach - self.offset_y,
+                reach + self.offset_y,
+            )
+        }
+    }
+
+    fn has_visible_footprint(&self) -> bool {
+        let (l, r, t, b) = self.extents();
+        l.max(r).max(t).max(b) > 0.0
+    }
+
+    /// Returns `true` when an earlier opaque, unblurred shadow (`self`) completely
+    /// covers a later shadow (`other`) on the same side of the border box.
+    fn occludes(&self, other: &Self) -> bool {
+        if self.inset != other.inset || self.blur != 0.0 {
+            return false;
+        }
+        let (fl, fr, ft, fb) = self.extents();
+        let (bl, br, bt, bb) = other.extents();
+        fl >= bl && fr >= br && ft >= bt && fb >= bb
+    }
+}
+
+fn strip_parenthesised_segments(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut depth = 0usize;
+    for ch in value.chars() {
+        match ch {
+            '(' => {
+                depth += 1;
+                out.push(' ');
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+                out.push(' ');
+            }
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn parse_shadow_length_px(token: &str) -> Option<f64> {
+    let lower = token.trim().to_ascii_lowercase();
+    if lower == "0" || lower == "+0" || lower == "-0" {
+        return Some(0.0);
+    }
+    let px = lower.strip_suffix("px")?.parse::<f64>().ok()?;
+    px.is_finite().then_some(px)
+}
+
+fn parse_shadow_geometry(layer: &str) -> Option<ShadowGeometry> {
+    let stripped = strip_parenthesised_segments(layer);
+    let mut inset = false;
+    let mut lengths = Vec::with_capacity(4);
+    for token in stripped.split_whitespace() {
+        if token.eq_ignore_ascii_case("inset") {
+            inset = true;
+            continue;
+        }
+        if let Some(px) = parse_shadow_length_px(token) {
+            lengths.push(px);
+        }
+    }
+    if lengths.len() < 2 {
+        return None;
+    }
+    Some(ShadowGeometry {
+        inset,
+        offset_x: lengths[0],
+        offset_y: lengths[1],
+        blur: lengths.get(2).copied().unwrap_or(0.0).max(0.0),
+        spread: lengths.get(3).copied().unwrap_or(0.0),
+    })
 }
 
 fn split_top_level_commas(value: &str) -> Vec<&str> {
@@ -821,6 +940,34 @@ mod tests {
         });
         assert_eq!(verdict.state, FocusState::Ok);
         assert_eq!(verdict.indicator.as_deref(), Some("box-shadow"));
+
+        // An earlier opaque 4px white shadow completely covers a 2px dark shadow underneath.
+        let occluded = judge_focus(&FocusSample {
+            where_desc: "button.occluded".to_string(),
+            outline_style: "none".to_string(),
+            outline_width: 0.0,
+            outline_color: "transparent".to_string(),
+            outline_offset: 0.0,
+            box_shadow: "0 0 0 4px #ffffff, 0 0 0 2px #111111".to_string(),
+            background: "#ffffff".to_string(),
+            parent_background: "#ffffff".to_string(),
+            before_background: "#ffffff".to_string(),
+        });
+        assert_eq!(occluded.state, FocusState::LowContrast);
+
+        // A zero-footprint shadow is not visible at all.
+        let zero = judge_focus(&FocusSample {
+            where_desc: "button.zero".to_string(),
+            outline_style: "none".to_string(),
+            outline_width: 0.0,
+            outline_color: "transparent".to_string(),
+            outline_offset: 0.0,
+            box_shadow: "0 0 0 0 #111111".to_string(),
+            background: "#ffffff".to_string(),
+            parent_background: "#ffffff".to_string(),
+            before_background: "#ffffff".to_string(),
+        });
+        assert_eq!(zero.state, FocusState::Missing);
     }
 
     #[test]
