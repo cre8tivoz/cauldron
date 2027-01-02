@@ -657,8 +657,7 @@ mod tests {
         assert!(class_findings.iter().any(|f| f.id.contains("-type-")));
 
         // Escaped quotes in Tailwind-style selectors must not swallow subsequent rules.
-        let escaped_selector =
-            r".before\:content-\[\'hello\'\]::before { content: 'hello'; } p { font-size: 27px; padding: 13px; }";
+        let escaped_selector = r".before\:content-\[\'hello\'\]::before { content: 'hello'; } p { font-size: 27px; padding: 13px; }";
         let escaped_findings = check_taste_of_css(
             escaped_selector,
             dir,
