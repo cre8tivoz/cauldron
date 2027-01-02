@@ -203,6 +203,12 @@ fn collect_css_rules<'a>(css: &'a str, out: &mut Vec<(&'a str, &'a str)>) {
 
     while i < len {
         match bytes[i] {
+            b'\\' => {
+                i += 1;
+                if let Some(ch) = css[i..].chars().next() {
+                    i += ch.len_utf8();
+                }
+            }
             b'"' | b'\'' => {
                 let quote = bytes[i];
                 i += 1;
@@ -232,6 +238,12 @@ fn collect_css_rules<'a>(css: &'a str, out: &mut Vec<(&'a str, &'a str)>) {
                 i += 1;
                 while i < len && depth > 0 {
                     match bytes[i] {
+                        b'\\' => {
+                            i += 1;
+                            if let Some(ch) = css[i..].chars().next() {
+                                i += ch.len_utf8();
+                            }
+                        }
                         b'"' | b'\'' => {
                             let quote = bytes[i];
                             i += 1;
@@ -643,5 +655,17 @@ mod tests {
             "src/pages/index.astro",
         );
         assert!(class_findings.iter().any(|f| f.id.contains("-type-")));
+
+        // Escaped quotes in Tailwind-style selectors must not swallow subsequent rules.
+        let escaped_selector =
+            r".before\:content-\[\'hello\'\]::before { content: 'hello'; } p { font-size: 27px; padding: 13px; }";
+        let escaped_findings = check_taste_of_css(
+            escaped_selector,
+            dir,
+            FindingScope::Change,
+            "src/pages/index.astro",
+        );
+        assert!(escaped_findings.iter().any(|f| f.id.contains("-type-")));
+        assert!(escaped_findings.iter().any(|f| f.id.contains("-spacing-")));
     }
 }
