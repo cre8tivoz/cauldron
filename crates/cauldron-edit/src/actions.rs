@@ -652,10 +652,26 @@ fn relative_posix(from_dir: &Path, target: &Path) -> String {
     }
 }
 
+fn normalize_created_route(slug: &str) -> String {
+    if slug == "index" {
+        "/".to_string()
+    } else if let Some(prefix) = slug.strip_suffix("/index") {
+        format!("/{prefix}")
+    } else {
+        format!("/{slug}")
+    }
+}
+
 fn run_create_page(root: &Path, page: &str, title: &str) -> Result<ActionResult, EditError> {
     let slug = validate_page_slug(page)?;
+    let route = normalize_created_route(&slug);
     let rel = format!("src/pages/{slug}.astro");
     let full = source_at(root, &rel)?;
+    if full.exists() || list_pages(root).iter().any(|p| p.page == route) {
+        return Err(EditError::Rejected(format!(
+            "A page at `{route}` already exists."
+        )));
+    }
     let page_parent = full.parent().unwrap_or(root);
     fs::create_dir_all(page_parent).map_err(|source| CoreError::Io {
         path: page_parent.to_path_buf(),
@@ -696,7 +712,7 @@ fn run_create_page(root: &Path, page: &str, title: &str) -> Result<ActionResult,
         created: true,
     };
     Ok(ActionResult::success(
-        json!({ "page": format!("/{slug}"), "file": rel, "hash": after_hash }),
+        json!({ "page": route, "file": rel, "hash": after_hash }),
         Some(write),
     ))
 }
@@ -943,5 +959,56 @@ mod tests {
         assert!(!html.contains("Base.astro"), "{html}");
         assert!(html.contains("<title>{pageTitle}</title>"), "{html}");
         assert!(html.contains("content={pageTitle}"), "{html}");
+    }
+
+    #[test]
+    fn create_page_normalizes_index_routes_and_rejects_logical_route_collisions() {
+        let dir = tempdir().unwrap();
+
+        let blog_index = run_action(
+            dir.path(),
+            &ActionRequest::CreatePage {
+                page: "blog/index".to_string(),
+                title: "Blog".to_string(),
+            },
+        );
+        assert!(blog_index.ok, "{:?}", blog_index.problem);
+        assert_eq!(
+            blog_index
+                .data
+                .as_ref()
+                .and_then(|d| d.get("page"))
+                .and_then(Value::as_str),
+            Some("/blog")
+        );
+
+        let root_index = run_action(
+            dir.path(),
+            &ActionRequest::CreatePage {
+                page: "index".to_string(),
+                title: "Home".to_string(),
+            },
+        );
+        assert!(root_index.ok, "{:?}", root_index.problem);
+        assert_eq!(
+            root_index
+                .data
+                .as_ref()
+                .and_then(|d| d.get("page"))
+                .and_then(Value::as_str),
+            Some("/")
+        );
+
+        // `src/pages/blog/index.astro` already serves `/blog`, so creating `src/pages/blog.astro`
+        // must be rejected as a route collision.
+        let colliding = run_action(
+            dir.path(),
+            &ActionRequest::CreatePage {
+                page: "blog".to_string(),
+                title: "Duplicate Blog".to_string(),
+            },
+        );
+        assert!(!colliding.ok, "expected logical route collision to fail");
+        assert!(!dir.path().join("src/pages/blog.astro").exists());
     }
 }

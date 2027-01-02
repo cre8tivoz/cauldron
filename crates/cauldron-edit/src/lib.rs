@@ -21,8 +21,8 @@ pub use content::{
 pub use css::{
     ParsedResponsiveCss, RESPONSIVE_END, RESPONSIVE_START, ResponsiveBreakpoint, ResponsiveRuleSet,
     edit_css_rule_in_text, format_css_ast, is_safe_responsive_value, is_valid_css_property,
-    is_valid_responsive_id, parse_responsive_css, serialize_responsive_css, validate_css,
-    wire_responsive_import,
+    is_valid_responsive_id, normalize_css_property, parse_responsive_css, serialize_responsive_css,
+    validate_css, wire_responsive_import,
 };
 pub use error::EditError;
 pub use html::{

@@ -86,6 +86,17 @@ pub fn is_valid_responsive_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// Normalizes a CSS property name: preserves case for `--*` custom properties
+/// (which are case-sensitive in CSS) and lowercases standard properties.
+pub fn normalize_css_property(prop: &str) -> String {
+    let trimmed = prop.trim();
+    if trimmed.starts_with("--") {
+        trimmed.to_string()
+    } else {
+        trimmed.to_ascii_lowercase()
+    }
+}
+
 /// Validates a standard CSS property name (`^[a-z][a-z0-9-]*$` or `--*` custom prop).
 pub fn is_valid_css_property(prop: &str) -> bool {
     if let Some(custom) = prop.strip_prefix("--") {
@@ -275,7 +286,7 @@ fn parse_breakpoint_rules(
                     continue;
                 }
                 if let Some(colon) = d.find(':') {
-                    let prop = d[..colon].trim().to_ascii_lowercase();
+                    let prop = normalize_css_property(&d[..colon]);
                     let raw_val = d[colon + 1..].trim();
                     let val = raw_val
                         .strip_suffix("!important")
@@ -298,15 +309,7 @@ fn parse_breakpoint_rules(
 fn exact_responsive_selector_id(selector: &str) -> Option<&str> {
     let rest = selector.strip_prefix("[data-cauldron-r=\"")?;
     let id = rest.strip_suffix("\"]")?;
-    if !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
-    {
-        Some(id)
-    } else {
-        None
-    }
+    is_valid_responsive_id(id).then_some(id)
 }
 
 fn find_matching_brace(text: &str, open_idx: usize) -> Option<usize> {
@@ -653,5 +656,26 @@ mod tests {
         let serialized = serialize_responsive_css(&parsed.rules, &parsed.preserved);
         assert!(validate_css(&serialized).is_ok());
         assert!(serialized.contains("body .custom { color: blue; }"));
+    }
+
+    #[test]
+    fn responsive_css_preserves_uppercase_ids_and_custom_property_casing() {
+        let raw = "/* cauldron:responsive:start */\n@media (max-width: 768px) {\n  [data-cauldron-r=\"r-HERO_1\"] {\n    --BrandInk: #111 !important;\n    COLOR: red !important;\n  }\n}\n/* cauldron:responsive:end */\n";
+        let parsed = parse_responsive_css(raw);
+        let hero_props = parsed
+            .rules
+            .tablet
+            .get("r-HERO_1")
+            .expect("uppercase responsive id should parse");
+        assert_eq!(
+            hero_props.get("--BrandInk").map(String::as_str),
+            Some("#111")
+        );
+        assert_eq!(hero_props.get("color").map(String::as_str), Some("red"));
+        assert_eq!(normalize_css_property(" --Brand_Accent "), "--Brand_Accent");
+        assert_eq!(
+            normalize_css_property(" Background-Color "),
+            "background-color"
+        );
     }
 }
