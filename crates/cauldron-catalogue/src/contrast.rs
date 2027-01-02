@@ -122,26 +122,53 @@ fn parse_hex(digits: &str) -> Option<Rgba> {
     }
 }
 
+fn parse_alpha_token(tok: &str) -> Option<f64> {
+    let val = if let Some(pct) = tok.strip_suffix('%') {
+        pct.parse::<f64>().ok()? / 100.0
+    } else {
+        tok.parse::<f64>().ok()?
+    };
+    val.is_finite().then(|| val.clamp(0.0, 1.0))
+}
+
+fn parse_rgb_channel(tok: &str) -> Option<f64> {
+    let val = if let Some(pct) = tok.strip_suffix('%') {
+        pct.parse::<f64>().ok()? * 2.55
+    } else {
+        tok.parse::<f64>().ok()?
+    };
+    val.is_finite().then(|| val.clamp(0.0, 255.0))
+}
+
 fn parse_rgb_fn(inner: &str) -> Option<Rgba> {
-    let parts: Vec<f64> = inner
+    let raw: Vec<&str> = inner
         .split(|c: char| c.is_ascii_whitespace() || c == ',' || c == '/')
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<f64>().ok())
-        .collect::<Option<Vec<_>>>()?;
-    if parts.len() < 3 || !parts.iter().all(|v| v.is_finite()) {
+        .collect();
+    if raw.len() != 3 && raw.len() != 4 {
         return None;
     }
-    let a = match parts.get(3).copied() {
+    let r = parse_rgb_channel(raw[0])?;
+    let g = parse_rgb_channel(raw[1])?;
+    let b = parse_rgb_channel(raw[2])?;
+    let a = match raw.get(3) {
         None => 1.0,
-        Some(v) if v <= 1.0 => v,
-        Some(v) => v / 255.0,
+        Some(tok) => parse_alpha_token(tok)?,
     };
-    Some(Rgba {
-        r: parts[0],
-        g: parts[1],
-        b: parts[2],
-        a,
-    })
+    Some(Rgba { r, g, b, a })
+}
+
+fn parse_hsl_hue_deg(tok: &str) -> Option<f64> {
+    let deg = if let Some(v) = tok.strip_suffix("turn") {
+        v.parse::<f64>().ok()? * 360.0
+    } else if let Some(v) = tok.strip_suffix("grad") {
+        v.parse::<f64>().ok()? * 0.9
+    } else if let Some(v) = tok.strip_suffix("rad") {
+        v.parse::<f64>().ok()?.to_degrees()
+    } else {
+        tok.trim_end_matches("deg").parse::<f64>().ok()?
+    };
+    deg.is_finite().then_some(deg)
 }
 
 fn parse_hsl_fn(inner: &str) -> Option<Rgba> {
@@ -149,13 +176,13 @@ fn parse_hsl_fn(inner: &str) -> Option<Rgba> {
         .split(|c: char| c.is_ascii_whitespace() || c == ',' || c == '/')
         .filter(|s| !s.is_empty())
         .collect();
-    if raw.len() < 3 {
+    if raw.len() != 3 && raw.len() != 4 {
         return None;
     }
-    let hue: f64 = raw[0].trim_end_matches("deg").parse().ok()?;
-    let sat: f64 = raw[1].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
-    let light: f64 = raw[2].trim_end_matches('%').parse::<f64>().ok()? / 100.0;
-    if !hue.is_finite() || !sat.is_finite() || !light.is_finite() {
+    let hue = parse_hsl_hue_deg(raw[0])?;
+    let sat = (raw[1].trim_end_matches('%').parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+    let light = (raw[2].trim_end_matches('%').parse::<f64>().ok()? / 100.0).clamp(0.0, 1.0);
+    if !sat.is_finite() || !light.is_finite() {
         return None;
     }
     let chroma = (1.0 - (2.0 * light - 1.0).abs()) * sat;
@@ -175,12 +202,11 @@ fn parse_hsl_fn(inner: &str) -> Option<Rgba> {
         (chroma, 0.0, second)
     };
     let m = light - chroma / 2.0;
-    let to_byte = |v: f64| ((v + m) * 255.0 + 0.5).floor();
-    let alpha = raw
-        .get(3)
-        .and_then(|s| s.parse::<f64>().ok())
-        .filter(|v| v.is_finite())
-        .unwrap_or(1.0);
+    let to_byte = |v: f64| ((v + m) * 255.0 + 0.5).floor().clamp(0.0, 255.0);
+    let alpha = match raw.get(3) {
+        None => 1.0,
+        Some(tok) => parse_alpha_token(tok)?,
+    };
     Some(Rgba {
         r: to_byte(r1),
         g: to_byte(g1),
@@ -191,10 +217,10 @@ fn parse_hsl_fn(inner: &str) -> Option<Rgba> {
 
 /// Composites a foreground colour over an opaque background colour.
 pub fn over(front: Rgba, behind: Rgba) -> Rgba {
-    if front.a >= 1.0 {
-        return front;
+    let a = front.a.clamp(0.0, 1.0);
+    if a >= 1.0 {
+        return Rgba { a: 1.0, ..front };
     }
-    let a = front.a;
     Rgba {
         r: front.r * a + behind.r * (1.0 - a),
         g: front.g * a + behind.g * (1.0 - a),
@@ -290,6 +316,7 @@ pub fn solid_primary(primary: &str) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -308,5 +335,29 @@ mod tests {
     fn solid_primary_guarantees_readable_small_text() {
         let adjusted = solid_primary("#b84b30");
         assert!(contrast_ratio(on_primary("#b84b30"), &adjusted) >= 4.6);
+    }
+
+    #[test]
+    fn parses_percentage_rgb_and_clamps_alpha() {
+        let black = parse_colour("rgb(0%, 0%, 0%)").expect("percentage rgb parses");
+        assert!((black.r - 0.0).abs() < 1e-6);
+        assert!((black.a - 1.0).abs() < 1e-6);
+        assert!((contrast_ratio("rgb(0%, 0%, 0%)", "#ffffff") - 21.0).abs() < 1e-6);
+
+        let clamped = parse_colour("rgba(0, 0, 0, 2)").expect("clamped alpha parses");
+        assert!((clamped.a - 1.0).abs() < 1e-6);
+        assert!((contrast_ratio("rgba(0, 0, 0, 2)", "#ffffff") - 21.0).abs() < 1e-6);
+
+        let pct_alpha = parse_colour("rgb(0% 0% 0% / 50%)").expect("percentage alpha parses");
+        assert!((pct_alpha.a - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parses_percentage_alpha_in_hsl_and_rejects_malformed_alpha() {
+        let half = parse_colour("hsl(0 0% 0% / 50%)").expect("hsl percentage alpha parses");
+        assert!((half.a - 0.5).abs() < 1e-6);
+        let ratio = contrast_ratio("hsl(0 0% 0% / 50%)", "#ffffff");
+        assert!(ratio > 3.9 && ratio < 4.1, "expected ~3.98, got {ratio}");
+        assert!(parse_colour("hsl(0 0% 0% / bogus)").is_none());
     }
 }

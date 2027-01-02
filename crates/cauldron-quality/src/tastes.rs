@@ -255,21 +255,22 @@ pub fn text_contrast_required(font_size: f64, font_weight: u32) -> f64 {
 /// Evaluates text contrast across sampled nodes.
 pub fn summarise_text_contrast(nodes: &[ContrastNode]) -> ContrastSummary {
     let mut failures = Vec::new();
-    let mut lowest = 21.0_f64;
+    let mut lowest_raw = 21.0_f64;
 
     for node in nodes {
         if parse_colour(&node.color).is_none() || parse_colour(&node.background).is_none() {
             continue;
         }
-        let ratio = round1(contrast_ratio(&node.color, &node.background));
+        let raw_ratio = contrast_ratio(&node.color, &node.background);
+        let reported = round1(raw_ratio);
         let required = text_contrast_required(node.font_size, node.font_weight);
-        if ratio < lowest {
-            lowest = ratio;
+        if raw_ratio < lowest_raw {
+            lowest_raw = raw_ratio;
         }
-        if ratio < required {
+        if raw_ratio < required {
             failures.push(ContrastFailure {
                 where_desc: node.where_desc.clone(),
-                ratio,
+                ratio: reported,
                 required,
             });
         }
@@ -278,31 +279,32 @@ pub fn summarise_text_contrast(nodes: &[ContrastNode]) -> ContrastSummary {
     ContrastSummary {
         checked: nodes.len(),
         failures,
-        lowest,
+        lowest: round1(lowest_raw),
     }
 }
 
 /// Evaluates button contrast against the strict `4.5:1` threshold regardless of font size.
 pub fn summarise_button_contrast(nodes: &[ButtonNode]) -> ContrastSummary {
     let mut failures = Vec::new();
-    let mut lowest = 21.0_f64;
+    let mut lowest_raw = 21.0_f64;
 
     for node in nodes {
         if parse_colour(&node.color).is_none() || parse_colour(&node.background).is_none() {
             continue;
         }
-        let ratio = round1(contrast_ratio(&node.color, &node.background));
-        if ratio < lowest {
-            lowest = ratio;
+        let raw_ratio = contrast_ratio(&node.color, &node.background);
+        let reported = round1(raw_ratio);
+        if raw_ratio < lowest_raw {
+            lowest_raw = raw_ratio;
         }
-        if ratio < BUTTON_CONTRAST {
+        if raw_ratio < BUTTON_CONTRAST {
             failures.push(ContrastFailure {
                 where_desc: if node.name.is_empty() {
                     node.where_desc.clone()
                 } else {
                     format!("{} ({})", node.where_desc, node.name)
                 },
-                ratio,
+                ratio: reported,
                 required: BUTTON_CONTRAST,
             });
         }
@@ -311,7 +313,7 @@ pub fn summarise_button_contrast(nodes: &[ButtonNode]) -> ContrastSummary {
     ContrastSummary {
         checked: nodes.len(),
         failures,
-        lowest,
+        lowest: round1(lowest_raw),
     }
 }
 
@@ -362,10 +364,37 @@ pub struct FocusVerdict {
     pub indicator: Option<String>,
 }
 
+fn record_focus_candidate(
+    best_low: &mut Option<(f64, FocusVerdict)>,
+    raw_ratio: f64,
+    indicator: &str,
+) -> Option<FocusVerdict> {
+    let rounded = round1(raw_ratio);
+    if raw_ratio >= FOCUS_CONTRAST {
+        return Some(FocusVerdict {
+            state: FocusState::Ok,
+            ratio: rounded,
+            indicator: Some(indicator.to_string()),
+        });
+    }
+    if best_low.as_ref().is_none_or(|(best, _)| raw_ratio > *best) {
+        *best_low = Some((
+            raw_ratio,
+            FocusVerdict {
+                state: FocusState::LowContrast,
+                ratio: rounded,
+                indicator: Some(indicator.to_string()),
+            },
+        ));
+    }
+    None
+}
+
 /// Evaluates whether a focused control has a visible `>= 3:1` indicator.
 pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
     let has_parent = parse_colour(&sample.parent_background).is_some();
     let has_own = parse_colour(&sample.background).is_some();
+    let mut best_low: Option<(f64, FocusVerdict)> = None;
 
     if sample.outline_style != "none"
         && sample.outline_width >= 1.0
@@ -382,23 +411,12 @@ pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
             (_, true, false) => contrast_ratio(&sample.outline_color, &sample.background),
             _ => 0.0,
         };
-        let rounded = round1(ratio);
-        return FocusVerdict {
-            state: if rounded >= FOCUS_CONTRAST {
-                FocusState::Ok
-            } else {
-                FocusState::LowContrast
-            },
-            ratio: rounded,
-            indicator: Some("outline".to_string()),
-        };
+        if let Some(ok) = record_focus_candidate(&mut best_low, ratio, "outline") {
+            return ok;
+        }
     }
 
-    if sample.box_shadow != "none"
-        && !sample.box_shadow.trim().is_empty()
-        && let Some((shadow_str, shadow_col)) = extract_first_colour(&sample.box_shadow)
-        && shadow_col.a >= 0.5
-    {
+    if sample.box_shadow != "none" && !sample.box_shadow.trim().is_empty() {
         let target_bg = if has_parent {
             Some(sample.parent_background.as_str())
         } else if has_own {
@@ -407,16 +425,16 @@ pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
             None
         };
         if let Some(bg) = target_bg {
-            let rounded = round1(contrast_ratio(&shadow_str, bg));
-            return FocusVerdict {
-                state: if rounded >= FOCUS_CONTRAST {
-                    FocusState::Ok
-                } else {
-                    FocusState::LowContrast
-                },
-                ratio: rounded,
-                indicator: Some("box-shadow".to_string()),
-            };
+            for layer in split_top_level_commas(&sample.box_shadow) {
+                if let Some((shadow_str, shadow_col)) = extract_first_colour(layer)
+                    && shadow_col.a >= 0.5
+                {
+                    let ratio = contrast_ratio(&shadow_str, bg);
+                    if let Some(ok) = record_focus_candidate(&mut best_low, ratio, "box-shadow") {
+                        return ok;
+                    }
+                }
+            }
         }
     }
 
@@ -424,26 +442,42 @@ pub fn judge_focus(sample: &FocusSample) -> FocusVerdict {
         && has_own
         && parse_colour(&sample.before_background).is_some()
     {
-        let rounded = round1(contrast_ratio(
-            &sample.background,
-            &sample.before_background,
-        ));
-        return FocusVerdict {
-            state: if rounded >= FOCUS_CONTRAST {
-                FocusState::Ok
-            } else {
-                FocusState::LowContrast
-            },
-            ratio: rounded,
-            indicator: Some("background".to_string()),
-        };
+        let ratio = contrast_ratio(&sample.background, &sample.before_background);
+        if let Some(ok) = record_focus_candidate(&mut best_low, ratio, "background") {
+            return ok;
+        }
     }
 
-    FocusVerdict {
-        state: FocusState::Missing,
-        ratio: 0.0,
-        indicator: None,
+    best_low.map_or(
+        FocusVerdict {
+            state: FocusState::Missing,
+            ratio: 0.0,
+            indicator: None,
+        },
+        |(_, verdict)| verdict,
+    )
+}
+
+fn split_top_level_commas(value: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (idx, ch) in value.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(value[start..idx].trim());
+                start = idx + 1;
+            }
+            _ => {}
+        }
     }
+    let tail = value[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
+    }
+    parts
 }
 
 fn extract_first_colour(value: &str) -> Option<(String, cauldron_catalogue::Rgba)> {
@@ -453,11 +487,16 @@ fn extract_first_colour(value: &str) -> Option<(String, cauldron_catalogue::Rgba
             return Some((trimmed.to_string(), col));
         }
     }
-    if let Some(start) = value.find("rgb")
-        && let Some(end) = value[start..].find(')')
-    {
-        let slice = &value[start..=start + end];
-        return parse_colour(slice).map(|col| (slice.to_string(), col));
+    let lower = value.to_ascii_lowercase();
+    for prefix in ["rgba(", "rgb(", "hsla(", "hsl("] {
+        if let Some(start) = lower.find(prefix)
+            && let Some(end) = value[start..].find(')')
+        {
+            let slice = &value[start..=start + end];
+            if let Some(col) = parse_colour(slice) {
+                return Some((slice.to_string(), col));
+            }
+        }
     }
     None
 }
@@ -529,8 +568,16 @@ pub fn has_side_stripe(sample: &BoxBorderSample) -> bool {
         return true;
     }
 
-    let lower = sample.box_shadow.to_ascii_lowercase();
-    if lower.contains("inset") {
+    for layer in split_top_level_commas(&sample.box_shadow) {
+        let lower = layer.to_ascii_lowercase();
+        if !lower.split_whitespace().any(|tok| tok == "inset") {
+            continue;
+        }
+        if let Some((_, col)) = extract_first_colour(layer)
+            && col.a <= 0.0
+        {
+            continue;
+        }
         let px_vals: Vec<f64> = lower
             .split_whitespace()
             .filter_map(|tok| tok.strip_suffix("px").and_then(|n| n.parse::<f64>().ok()))
@@ -721,5 +768,82 @@ mod tests {
         });
         assert_eq!(ok.state, FocusState::Ok);
         assert!(ok.ratio >= FOCUS_CONTRAST);
+    }
+
+    #[test]
+    fn compares_raw_contrast_ratios_before_rounding() {
+        // #777777 on #ffffff has raw contrast ~4.478 (rounds to 4.5) and must fail 4.5:1.
+        let text = summarise_text_contrast(&[ContrastNode {
+            where_desc: "p.muted".to_string(),
+            color: "#777777".to_string(),
+            background: "#ffffff".to_string(),
+            font_size: 16.0,
+            font_weight: 400,
+        }]);
+        assert_eq!(text.failures.len(), 1);
+        assert!((text.failures[0].ratio - 4.5).abs() < 1e-6);
+
+        let btn = summarise_button_contrast(&[ButtonNode {
+            where_desc: "button.secondary".to_string(),
+            name: "Submit".to_string(),
+            color: "#777777".to_string(),
+            background: "#ffffff".to_string(),
+        }]);
+        assert_eq!(btn.failures.len(), 1);
+
+        // #959595 on #ffffff has raw contrast ~2.987 (rounds to 3.0) and must fail 3.0:1 focus.
+        let focus = judge_focus(&FocusSample {
+            where_desc: "a.link".to_string(),
+            outline_style: "solid".to_string(),
+            outline_width: 2.0,
+            outline_color: "#959595".to_string(),
+            outline_offset: 2.0,
+            box_shadow: "none".to_string(),
+            background: "#ffffff".to_string(),
+            parent_background: "#ffffff".to_string(),
+            before_background: "#ffffff".to_string(),
+        });
+        assert_eq!(focus.state, FocusState::LowContrast);
+    }
+
+    #[test]
+    fn checks_box_shadow_focus_ring_when_outline_has_low_contrast() {
+        let verdict = judge_focus(&FocusSample {
+            where_desc: "button.ring".to_string(),
+            outline_style: "solid".to_string(),
+            outline_width: 2.0,
+            outline_color: "#ffffff".to_string(),
+            outline_offset: 2.0,
+            box_shadow: "0 0 0 2px #ffffff, 0 0 0 4px #111111".to_string(),
+            background: "#ffffff".to_string(),
+            parent_background: "#ffffff".to_string(),
+            before_background: "#ffffff".to_string(),
+        });
+        assert_eq!(verdict.state, FocusState::Ok);
+        assert_eq!(verdict.indicator.as_deref(), Some("box-shadow"));
+    }
+
+    #[test]
+    fn ignores_fully_transparent_inset_shadow_in_side_stripe_check() {
+        let base = BoxBorderSample {
+            width: 320.0,
+            height: 120.0,
+            border_top_width: 0.0,
+            border_right_width: 0.0,
+            border_bottom_width: 0.0,
+            border_left_width: 0.0,
+            border_left_style: "none".to_string(),
+            border_right_style: "none".to_string(),
+            border_left_color: "transparent".to_string(),
+            border_right_color: "transparent".to_string(),
+            box_shadow: "rgba(0, 0, 0, 0) 4px 0px 0px 0px inset".to_string(),
+        };
+        assert!(!has_side_stripe(&base));
+
+        let visible = BoxBorderSample {
+            box_shadow: "rgba(0, 0, 0, 1) 4px 0px 0px 0px inset".to_string(),
+            ..base
+        };
+        assert!(has_side_stripe(&visible));
     }
 }
