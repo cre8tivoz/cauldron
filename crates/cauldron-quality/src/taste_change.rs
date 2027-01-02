@@ -169,9 +169,135 @@ pub fn changed_pages(changed: &[ChangedText]) -> ChangedPages {
     }
 }
 
+fn is_svg_text_selector_part(part: &str) -> bool {
+    let trimmed = part.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let last_compound = trimmed
+        .rsplit(|c: char| c.is_ascii_whitespace() || matches!(c, '>' | '+' | '~'))
+        .next()
+        .unwrap_or("")
+        .trim();
+    let tag: String = last_compound
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    tag.eq_ignore_ascii_case("text")
+}
+
 fn is_svg_text_selector(selector: &str) -> bool {
-    let lower = selector.to_ascii_lowercase();
-    lower.contains("svg text") || lower.ends_with(" text") || lower == "text"
+    let parts: Vec<&str> = selector
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    !parts.is_empty() && parts.iter().all(|part| is_svg_text_selector_part(part))
+}
+
+fn collect_css_rules<'a>(css: &'a str, out: &mut Vec<(&'a str, &'a str)>) {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut seg_start = 0usize;
+
+    while i < len {
+        match bytes[i] {
+            b'\\' => {
+                i += 1;
+                if let Some(ch) = css[i..].chars().next() {
+                    i += ch.len_utf8();
+                }
+            }
+            b'"' | b'\'' => {
+                let quote = bytes[i];
+                i += 1;
+                while i < len {
+                    if bytes[i] == b'\\' {
+                        i += 1;
+                        if let Some(ch) = css[i..].chars().next() {
+                            i += ch.len_utf8();
+                        }
+                    } else if bytes[i] == quote {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            b';' => {
+                // Skip top-level at-rule statements like `@import ...;` before the next selector.
+                seg_start = i + 1;
+                i += 1;
+            }
+            b'{' => {
+                let prelude = css[seg_start..i].trim();
+                let body_start = i + 1;
+                let mut depth = 1usize;
+                i += 1;
+                while i < len && depth > 0 {
+                    match bytes[i] {
+                        b'\\' => {
+                            i += 1;
+                            if let Some(ch) = css[i..].chars().next() {
+                                i += ch.len_utf8();
+                            }
+                        }
+                        b'"' | b'\'' => {
+                            let quote = bytes[i];
+                            i += 1;
+                            while i < len {
+                                if bytes[i] == b'\\' {
+                                    i += 1;
+                                    if let Some(ch) = css[i..].chars().next() {
+                                        i += ch.len_utf8();
+                                    }
+                                } else if bytes[i] == quote {
+                                    i += 1;
+                                    break;
+                                } else {
+                                    i += 1;
+                                }
+                            }
+                        }
+                        b'{' => {
+                            depth += 1;
+                            i += 1;
+                        }
+                        b'}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                            i += 1;
+                        }
+                        _ => i += 1,
+                    }
+                }
+                let body = &css[body_start..i];
+                if i < len && bytes[i] == b'}' {
+                    i += 1;
+                }
+                seg_start = i;
+
+                let lower = prelude.to_ascii_lowercase();
+                if lower.starts_with('@') {
+                    if !(lower.starts_with("@keyframes")
+                        || lower.starts_with("@-webkit-keyframes")
+                        || lower.starts_with("@font-face")
+                        || lower.starts_with("@property")
+                        || lower.starts_with("@page"))
+                    {
+                        collect_css_rules(body, out);
+                    }
+                } else {
+                    out.push((prelude, body));
+                }
+            }
+            _ => i += 1,
+        }
+    }
 }
 
 fn direction_palette_hexes(direction: &DesignDirection) -> BTreeSet<String> {
@@ -302,80 +428,92 @@ pub fn check_taste_of_css(
     let mut off_type = Vec::new();
     let mut off_radii = Vec::new();
 
-    let current_selector = "";
-    for cap in decl_re.captures_iter(&stripped) {
-        let prop = cap
-            .get(1)
-            .map_or("", |m| m.as_str())
-            .trim()
-            .to_ascii_lowercase();
-        let val = cap.get(2).map_or("", |m| m.as_str()).trim();
-        let val_lower = val.to_ascii_lowercase();
-        if prop.starts_with("--") || IGNORED_KEYWORDS.contains(&val_lower.as_str()) {
-            continue;
-        }
+    let mut rules = Vec::new();
+    collect_css_rules(&stripped, &mut rules);
+    if rules.is_empty() && !stripped.contains('{') {
+        rules.push(("", stripped.as_ref()));
+    }
 
-        let is_tokenizable = matches!(
-            prop.as_str(),
-            "color"
-                | "background"
-                | "background-color"
-                | "border-color"
-                | "margin"
-                | "margin-top"
-                | "margin-right"
-                | "margin-bottom"
-                | "margin-left"
-                | "padding"
-                | "padding-top"
-                | "padding-right"
-                | "padding-bottom"
-                | "padding-left"
-                | "gap"
-                | "row-gap"
-                | "column-gap"
-                | "font-size"
-        );
-        if is_tokenizable {
-            total_tokenizable += 1;
-            let uses_token = val_lower.contains("var(--cauldron-");
-            if !uses_token && (parse_colour(val).is_some() || !parse_px_lengths(val).is_empty()) {
-                hardcoded_count += 1;
+    for (current_selector, body) in rules {
+        let svg_text_rule = is_svg_text_selector(current_selector);
+        for cap in decl_re.captures_iter(body) {
+            let prop = cap
+                .get(1)
+                .map_or("", |m| m.as_str())
+                .trim()
+                .to_ascii_lowercase();
+            let val = cap.get(2).map_or("", |m| m.as_str()).trim();
+            let val_lower = val.to_ascii_lowercase();
+            if prop.starts_with("--") || IGNORED_KEYWORDS.contains(&val_lower.as_str()) {
+                continue;
             }
-        }
+            if prop == "font-size" && svg_text_rule {
+                continue;
+            }
 
-        if matches!(
-            prop.as_str(),
-            "margin"
-                | "margin-top"
-                | "margin-right"
-                | "margin-bottom"
-                | "margin-left"
-                | "padding"
-                | "padding-top"
-                | "padding-right"
-                | "padding-bottom"
-                | "padding-left"
-                | "gap"
-                | "row-gap"
-                | "column-gap"
-        ) {
-            for px in parse_px_lengths(val) {
-                if !matches_scale(px, &direction.spacing) && off_spacing.len() < 4 {
-                    off_spacing.push(format!("{prop}: {px}px"));
+            let is_tokenizable = matches!(
+                prop.as_str(),
+                "color"
+                    | "background"
+                    | "background-color"
+                    | "border-color"
+                    | "margin"
+                    | "margin-top"
+                    | "margin-right"
+                    | "margin-bottom"
+                    | "margin-left"
+                    | "padding"
+                    | "padding-top"
+                    | "padding-right"
+                    | "padding-bottom"
+                    | "padding-left"
+                    | "gap"
+                    | "row-gap"
+                    | "column-gap"
+                    | "font-size"
+            );
+            if is_tokenizable {
+                total_tokenizable += 1;
+                let uses_token = val_lower.contains("var(--cauldron-");
+                if !uses_token && (parse_colour(val).is_some() || !parse_px_lengths(val).is_empty())
+                {
+                    hardcoded_count += 1;
                 }
             }
-        } else if prop == "font-size" && !is_svg_text_selector(current_selector) {
-            for px in parse_px_lengths(val) {
-                if !matches_scale(px, &direction.type_scale) && off_type.len() < 4 {
-                    off_type.push(format!("{px}px"));
+
+            if matches!(
+                prop.as_str(),
+                "margin"
+                    | "margin-top"
+                    | "margin-right"
+                    | "margin-bottom"
+                    | "margin-left"
+                    | "padding"
+                    | "padding-top"
+                    | "padding-right"
+                    | "padding-bottom"
+                    | "padding-left"
+                    | "gap"
+                    | "row-gap"
+                    | "column-gap"
+            ) {
+                for px in parse_px_lengths(val) {
+                    if !matches_scale(px, &direction.spacing) && off_spacing.len() < 4 {
+                        off_spacing.push(format!("{prop}: {px}px"));
+                    }
                 }
-            }
-        } else if prop.starts_with("border-") && prop.ends_with("radius") {
-            let radii_f64: Vec<f64> = direction.radii.iter().map(|r| f64::from(*r)).collect();
-            for px in parse_px_lengths(val) {
-                if px < 900.0 && !matches_scale(px, &radii_f64) && off_radii.len() < 4 {
-                    off_radii.push(format!("{px}px"));
+            } else if prop == "font-size" {
+                for px in parse_px_lengths(val) {
+                    if !matches_scale(px, &direction.type_scale) && off_type.len() < 4 {
+                        off_type.push(format!("{px}px"));
+                    }
+                }
+            } else if prop.starts_with("border-") && prop.ends_with("radius") {
+                let radii_f64: Vec<f64> = direction.radii.iter().map(|r| f64::from(*r)).collect();
+                for px in parse_px_lengths(val) {
+                    if px < 900.0 && !matches_scale(px, &radii_f64) && off_radii.len() < 4 {
+                        off_radii.push(format!("{px}px"));
+                    }
                 }
             }
         }
@@ -483,5 +621,50 @@ mod tests {
         ]);
         assert_eq!(res.pages, vec!["/".to_string(), "/about".to_string()]);
         assert!(!res.shared);
+    }
+
+    #[test]
+    fn exempts_svg_text_selectors_from_type_scale_but_checks_normal_text() {
+        let Ok(dirs) = load_directions() else {
+            return;
+        };
+        let Some(dir) = dirs.first() else {
+            return;
+        };
+
+        let svg_only = "svg text { font-size: 440px; } @media (min-width: 768px) { svg > text.wordmark { font-size: 512px; } }";
+        let svg_findings =
+            check_taste_of_css(svg_only, dir, FindingScope::Change, "src/pages/index.astro");
+        assert!(
+            !svg_findings
+                .iter()
+                .any(|f| f.id.contains("-type-") || f.id.contains("-tokens-")),
+            "expected no type/token findings for svg text, got: {svg_findings:?}"
+        );
+
+        let mixed = "svg text, .hero p { font-size: 27px; }";
+        let mixed_findings =
+            check_taste_of_css(mixed, dir, FindingScope::Change, "src/pages/index.astro");
+        assert!(mixed_findings.iter().any(|f| f.id.contains("-type-")));
+
+        let class_named_text = ".text { font-size: 27px; }";
+        let class_findings = check_taste_of_css(
+            class_named_text,
+            dir,
+            FindingScope::Change,
+            "src/pages/index.astro",
+        );
+        assert!(class_findings.iter().any(|f| f.id.contains("-type-")));
+
+        // Escaped quotes in Tailwind-style selectors must not swallow subsequent rules.
+        let escaped_selector = r".before\:content-\[\'hello\'\]::before { content: 'hello'; } p { font-size: 27px; padding: 13px; }";
+        let escaped_findings = check_taste_of_css(
+            escaped_selector,
+            dir,
+            FindingScope::Change,
+            "src/pages/index.astro",
+        );
+        assert!(escaped_findings.iter().any(|f| f.id.contains("-type-")));
+        assert!(escaped_findings.iter().any(|f| f.id.contains("-spacing-")));
     }
 }
