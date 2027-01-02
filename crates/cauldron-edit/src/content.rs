@@ -253,7 +253,7 @@ pub fn is_iso_date(value: &str) -> bool {
         && bytes[8..10].iter().all(u8::is_ascii_digit)
 }
 
-fn decode_yaml_scalar(raw: &str) -> Option<String> {
+pub(crate) fn decode_yaml_scalar(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if let Some(inner) = trimmed.strip_prefix('"') {
         let body = inner.strip_suffix('"')?;

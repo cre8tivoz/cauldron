@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use cauldron_core::hash_of;
 use serde::{Deserialize, Serialize};
 
+use crate::css::{is_valid_css_property, normalize_css_property};
+
 const MAX_SCAN_DEPTH: usize = 64;
 
 const VOID_ELEMENTS: &[&str] = &[
@@ -593,7 +595,7 @@ pub fn split_style_declarations(style: &str) -> BTreeMap<String, String> {
 
     let mut push_decl = |segment: &str| {
         if let Some(colon) = segment.find(':') {
-            let prop = segment[..colon].trim().to_ascii_lowercase();
+            let prop = normalize_css_property(&segment[..colon]);
             let val = segment[colon + 1..].trim().to_string();
             if !prop.is_empty() && !val.is_empty() {
                 out.insert(prop, val);
@@ -668,7 +670,7 @@ pub fn snapshot_element(text: &str, location: &Location) -> Option<ElementSnapsh
             continue;
         };
         if attr.name.eq_ignore_ascii_case("style") {
-            style = split_style_declarations(val);
+            style = split_style_declarations(&decode_basic_entities(val));
         } else {
             attributes.push(NamedAttr {
                 name: attr.name.clone(),
@@ -692,6 +694,7 @@ fn decode_basic_entities(s: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
+        .replace("&apos;", "'")
         .replace("&amp;", "&")
 }
 
@@ -833,12 +836,12 @@ fn apply_style_op(
     }
     let mut merged = existing
         .and_then(|a| a.value.as_deref())
-        .map(split_style_declarations)
+        .map(|raw| split_style_declarations(&decode_basic_entities(raw)))
         .unwrap_or_default();
 
     for (prop, val) in properties {
-        let key = prop.trim().to_ascii_lowercase();
-        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        let key = normalize_css_property(prop);
+        if !is_valid_css_property(&key) {
             return Err(format!("Invalid CSS property `{prop}`."));
         }
         let trimmed = val.trim();
@@ -975,5 +978,89 @@ mod tests {
             name: "p".to_string(),
         };
         assert!(find_tag(doc, &loc).is_none());
+    }
+
+    #[test]
+    fn preserves_custom_property_case_underscores_and_quoted_inline_styles() {
+        let src = "<p style='font-family: \"Open Sans\"; --Brand_Ink: #111; color: red'>Hi</p>\n";
+        let loc = Location {
+            file: "src/pages/index.astro".to_string(),
+            line: 1,
+            column: 1,
+            name: "p".to_string(),
+        };
+
+        // First edit: add a mixed-case custom property with an underscore.
+        let mut first_props = BTreeMap::new();
+        first_props.insert("--Accent_Bg".to_string(), "#fafafa".to_string());
+        let EditResult::Ok {
+            text: after_first,
+            snapshot: snap_first,
+            ..
+        } = apply_edit(
+            src,
+            &loc,
+            &EditOperation::Style {
+                properties: first_props,
+            },
+        )
+        else {
+            panic!("first style edit failed");
+        };
+        assert_eq!(
+            snap_first.style.get("font-family").map(String::as_str),
+            Some("\"Open Sans\"")
+        );
+        assert_eq!(
+            snap_first.style.get("--Brand_Ink").map(String::as_str),
+            Some("#111")
+        );
+        assert_eq!(
+            snap_first.style.get("--Accent_Bg").map(String::as_str),
+            Some("#fafafa")
+        );
+        assert_eq!(
+            snap_first.style.get("color").map(String::as_str),
+            Some("red")
+        );
+
+        // Second edit must decode &quot; before splitting so font-family and color stay intact.
+        let mut second_props = BTreeMap::new();
+        second_props.insert("color".to_string(), "blue".to_string());
+        let EditResult::Ok {
+            text: after_second,
+            snapshot: snap_second,
+            ..
+        } = apply_edit(
+            &after_first,
+            &loc,
+            &EditOperation::Style {
+                properties: second_props,
+            },
+        )
+        else {
+            panic!("second style edit failed");
+        };
+        assert_eq!(
+            snap_second.style.get("font-family").map(String::as_str),
+            Some("\"Open Sans\"")
+        );
+        assert_eq!(
+            snap_second.style.get("--Brand_Ink").map(String::as_str),
+            Some("#111")
+        );
+        assert_eq!(
+            snap_second.style.get("--Accent_Bg").map(String::as_str),
+            Some("#fafafa")
+        );
+        assert_eq!(
+            snap_second.style.get("color").map(String::as_str),
+            Some("blue")
+        );
+        assert!(after_second.contains("--Brand_Ink: #111"), "{after_second}");
+        assert!(
+            after_second.contains("--Accent_Bg: #fafafa"),
+            "{after_second}"
+        );
     }
 }
